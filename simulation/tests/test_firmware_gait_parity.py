@@ -77,9 +77,8 @@ def _constexpr(text, name):
 
 
 def _tuned_stick_constants(gait_h):
-    """The TUNED stick ranges, from whichever of gait.h and motion.h defines them."""
-    text = gait_h + _read(MOTION_H)
-    return {name: _constexpr(text, name) for name in
+    """gait.h's TUNED stick ranges."""
+    return {name: _constexpr(gait_h, name) for name in
             ("TUNED_CMD_VX_MAX", "TUNED_CMD_VY_MAX", "TUNED_CMD_YAW_MAX", "TUNED_LIFT_TRIM_MM")}
 
 
