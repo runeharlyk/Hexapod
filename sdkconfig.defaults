@@ -84,10 +84,8 @@ CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 CONFIG_COMPILER_STACK_CHECK_MODE_NORM=y
 
-# Core dumps go to the coredump partition of the partition table, in ELF so idf.py coredump-info
-# can decode them after a crash.
+# Core dumps go to the coredump partition of the partition table, as the ELF that idf.py coredump-info decodes.
 CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
-CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
 # app_main checks the dump once for the status page (core_dump::Readout); the IDF's own boot check would read it twice.
 CONFIG_ESP_COREDUMP_CHECK_BOOT=n
 # The dump names the crashed firmware by its ELF's SHA-256 in this many hex digits, from a RAM copy of the string

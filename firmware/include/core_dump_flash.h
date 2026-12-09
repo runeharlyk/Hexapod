@@ -1,9 +1,10 @@
 #pragma once
 
 // The coredump partition the panic handler writes, read and erased through the IDF's esp_core_dump_* calls
-// (components/espcoredump/include/esp_core_dump.h in IDF 5.4), and GET /api/coredump, which streams it.
+// (components/espcoredump/include/esp_core_dump.h in IDF 6.1), and GET /api/coredump, which streams it.
 
 #include <esp_core_dump.h>
+#include <esp_idf_version.h>
 #include <esp_http_server.h>
 #include <esp_log.h>
 #include <esp_partition.h>
@@ -11,8 +12,8 @@
 #include <core_dump.h>
 #include <communication/webserver.h>
 
-#if !CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH || !CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF || !CONFIG_ESP_COREDUMP_CHECKSUM_CRC32
-#error "the core-dump readout reads ELF dumps with a CRC32 checksum from flash (core_dump::ELF_CRC32)"
+#if !CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH || ESP_IDF_VERSION_MAJOR < 6
+#error "the core-dump readout reads IDF 6's ELF dumps with a SHA-256 checksum from flash (core_dump::ELF_SHA256)"
 #endif
 #if !CONFIG_IDF_TARGET_ARCH_XTENSA
 #error "the backtrace is read from the Xtensa summary; a RISC-V dump holds the stack instead"

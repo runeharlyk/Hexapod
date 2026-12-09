@@ -1,4 +1,14 @@
 dependencies:
+  espressif/cjson:
+    component_hash: e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.7.19~2
   espressif/esp-dsp:
     component_hash: ed9ac175b14e0414399a2b33c525579414b5bad19a2a67b12ea212def96f9a98
     dependencies:
@@ -70,7 +80,7 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 5.5.6
+    version: 6.1.1
   joltwallet/littlefs:
     component_hash: 98b5f96bcfbbfad65630fc3c47374e1b0da438c85432f76c7f4676010247576b
     dependencies:
@@ -82,12 +92,13 @@ dependencies:
       type: service
     version: 1.23.4
 direct_dependencies:
+- espressif/cjson
 - espressif/esp-dsp
 - espressif/esp32-camera
 - espressif/mdns
 - h2zero/esp-nimble-cpp
 - idf
 - joltwallet/littlefs
-manifest_hash: 2269d352af84f1641540bf3562ce3b896704654b0a25da2ab24f3963106b0a4b
+manifest_hash: 6d43e2f077771aa0cd5dcbbf8e161822faf81ca40ebfd24209d99480c2208929
 target: esp32s3
 version: 3.0.0

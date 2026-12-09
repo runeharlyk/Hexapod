@@ -54,17 +54,17 @@ inline void copyTerminated(char (&into)[N], const char (&from)[M]) {
 }
 
 // The format this firmware writes, in the low half of the dump header's second word (core_dump_header_t.version):
-// COREDUMP_VERSION_ELF_CRC32 in the IDF's esp_core_dump_types.h, an ELF dump with a CRC32 checksum. The high half
+// COREDUMP_VERSION_ELF_SHA256 in the IDF's esp_core_dump_types.h, an ELF dump with a SHA-256 checksum. The high half
 // is the chip's ID.
 constexpr uint32_t VERSION_OFFSET = 4;
-constexpr uint32_t ELF_CRC32 = 0x0102;
+constexpr uint32_t ELF_SHA256 = 0x0104;
 
 // esp_core_dump_get_summary parses any dump as an ELF one, so a BIN dump would have its offsets followed wherever
 // they point.
-inline bool elfCrc32(Store& store) {
+inline bool isElfSha256(Store& store) {
     uint32_t version = 0;
     return store.read(VERSION_OFFSET, reinterpret_cast<uint8_t*>(&version), sizeof(version)) &&
-           (version & 0xFFFF) == ELF_CRC32;
+           (version & 0xFFFF) == ELF_SHA256;
 }
 
 inline void report(Store& store, const char* runningElfSha256, socket_message_CoreDumpReport& out) {
@@ -73,7 +73,7 @@ inline void report(Store& store, const char* runningElfSha256, socket_message_Co
     out.stored = out.size > 0;
     if (!out.stored) return;
     Summary crash {};
-    out.readable = elfCrc32(store) && store.summary(crash);
+    out.readable = isElfSha256(store) && store.summary(crash);
     if (!out.readable) return;
     copyTerminated(out.task, crash.task);
     out.pc = crash.pc;
