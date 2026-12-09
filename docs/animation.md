@@ -130,7 +130,7 @@ The base does enter every foot-to-joint conversion: `legJointsDeg` (`leg_joints_
 Entry converts its start at the live base and its target at the base held once Entry ends (the file's `ride_height` when set, else the live base); Exit converts both ends at the live base.
 
 The stance itself has only about 5 mm of femur travel left at the crouched (`+50` mm) end of the slider, so no bundled animation fits the whole slider range, and all seven set `ride_height: 0`.
-`simulation/test_animation_library.py` checks every keyframe and midpoint on each base the runner may add: the fixed `ride_height`, or both slider ends (`-50` and `+50` mm) for an animation that follows the slider.
+`simulation/tests/test_animation_library.py` checks every keyframe and midpoint on each base the runner may add: the fixed `ride_height`, or both slider ends (`-50` and `+50` mm) for an animation that follows the slider.
 The robot's validate request sweeps the same bases and reports the union of the clamped joints.
 
 ### Puppeteering

@@ -447,7 +447,7 @@ class AnimationRunner {
 
     // The validator's clamp sweep: every keyframe plus 32 evenly spaced times per segment, on every
     // base the runner may add: the clip's ride height, or both ends of the STAND slider for a clip
-    // that follows it, as simulation/test_animation_library.py checks. `touch` is the first frame
+    // that follows it, as simulation/tests/test_animation_library.py checks. `touch` is the first frame
     // that brings two legs together.
     uint32_t sweepClampMask(const anim::Clip &clip, const float (*feet)[4], Touch &touch) {
         const float sliderEnds[2] = {-SLIDER_RANGE_MM, SLIDER_RANGE_MM};

@@ -789,7 +789,7 @@ default stance polygon does not rotate into a turn.
 | `gait_state_t.phase_rate` — explicit cadence, 0 = legacy law | `gait.h` |
 | WALK branch: velocity command → `velocity_to_gait` → stride/lift/cadence/ride | `motion.h` |
 | generated constants | `firmware/include/gait_tuned.h` ← `simulation/export_gait.py` |
-| drift guard | `simulation/test_firmware_gait_parity.py` |
+| drift guard | `simulation/tests/test_firmware_gait_parity.py` |
 
 Three things the port had to confront that the sim study had not:
 

@@ -10,7 +10,7 @@ from src.envs.hexapod_mj_env import BaseGait, HexapodMjEnv, firmware_policy_para
 from src.sim.firmware_loop import imu_reading
 from src.sim.firmware_policy import DMP_ANGLE_SIGNS, FirmwarePolicy, dmp_angles
 
-IMU_FRAME_H = Path(__file__).resolve().parents[1] / "firmware" / "include" / "imu_frame.h"
+IMU_FRAME_H = Path(__file__).resolve().parents[2] / "firmware" / "include" / "imu_frame.h"
 TILT = math.radians(15)
 
 

@@ -9,7 +9,7 @@ from src.robot.animation_files import load_json, save_json
 from src.robot.firmware_gait import BodyState, Kinematics
 from src.sim.mj_runtime import HexapodSim
 
-LIBRARY = Path(__file__).resolve().parents[1] / "animations"
+LIBRARY = Path(__file__).resolve().parents[2] / "animations"
 
 
 def hard_roll():

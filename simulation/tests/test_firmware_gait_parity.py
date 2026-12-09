@@ -15,8 +15,8 @@ As a pytest module it checks:
   * the nominal-stance IK against the properties the firmware host test pins.
 
 As a script it runs the header check only:
-  python test_firmware_gait_parity.py            # checks the key recorded in the header
-  python test_firmware_gait_parity.py --key flat_tripod
+  python -m tests.test_firmware_gait_parity            # checks the key recorded in the header
+  python -m tests.test_firmware_gait_parity --key flat_tripod
 """
 
 import argparse
@@ -39,13 +39,13 @@ from src.robot.gait_schedule import GaitSchedule
 from src.sim.mj_runtime import HexapodSim
 from src.sim.virtual_robot import native_library
 
-FIRMWARE_INCLUDE = os.path.join(os.path.dirname(__file__), "..", "firmware", "include")
+FIRMWARE_INCLUDE = os.path.join(os.path.dirname(__file__), "..", "..", "firmware", "include")
 HDR = os.path.join(FIRMWARE_INCLUDE, "gait_tuned.h")
 GAIT_H = os.path.join(FIRMWARE_INCLUDE, "gait.h")
 MOTION_H = os.path.join(FIRMWARE_INCLUDE, "motion.h")
 KINEMATICS_H = os.path.join(FIRMWARE_INCLUDE, "kinematics.h")
 GAIT_SPEED_H = os.path.join(FIRMWARE_INCLUDE, "gait_speed.h")
-LIB = os.path.join(os.path.dirname(__file__), "src", "resources", "gait_library.json")
+LIB = os.path.join(os.path.dirname(__file__), "..", "src", "resources", "gait_library.json")
 TOL = 1e-4
 
 PARITY_COMMANDS = [(0.15, 0, 0), (0.30, 0, 0), (0.42, 0, 0), (-0.20, 0, 0),

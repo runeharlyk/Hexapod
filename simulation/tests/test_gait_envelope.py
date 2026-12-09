@@ -22,9 +22,9 @@ from src.robot import firmware_gait as fg
 from src.robot import gait_envelope as ge
 from src.robot.animation import JOINT_LIMIT_DEG, foot_reachable
 
-FIRMWARE_INCLUDE = os.path.join(os.path.dirname(__file__), "..", "firmware", "include")
+FIRMWARE_INCLUDE = os.path.join(os.path.dirname(__file__), "..", "..", "firmware", "include")
 HEADER = os.path.join(FIRMWARE_INCLUDE, "gait_envelope.h")
-TABLE_JSON = os.path.join(os.path.dirname(__file__), "src", "resources", "gait_envelope.json")
+TABLE_JSON = os.path.join(os.path.dirname(__file__), "..", "src", "resources", "gait_envelope.json")
 TOL = 1e-4
 GRID_N = 9
 MID = GRID_N // 2

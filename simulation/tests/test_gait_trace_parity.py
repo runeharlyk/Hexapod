@@ -6,7 +6,7 @@ starts while the feet are still easing home, walk full left, stop, for the tripo
 through the command ramp and GaitController::step at the 5 ms tick. Every tick is run; every
 `record_every`-th is recorded, as the feet's offsets from the stance.
 Regenerate it from the repository root with
-    GAIT_TRACE_OUT=simulation/fixtures/gait_trace.json pio test -e native -f test_gait
+    GAIT_TRACE_OUT=simulation/tests/fixtures/gait_trace.json pio test -e native -f test_gait
 The constant-level checks in test_firmware_gait_parity.py cannot see a changed formula; this one
 fails on any law the port does not reproduce.
 """

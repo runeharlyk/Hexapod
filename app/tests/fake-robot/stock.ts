@@ -332,7 +332,7 @@ export class StockRobot extends FakeRobot {
   }
 
   /**
-   * Takes a mode, a gait or a stance as the firmware does (firmware/test/test_stance), as simulation/test_real_backend.py's
+   * Takes a mode, a gait or a stance as the firmware does (firmware/test/test_stance), as simulation/tests/test_real_backend.py's
    * fake robot does: the crab, or feet that still stand on it, refuses AUTO and TUNED, answered with the gait in force,
    * and WALK_NN, the mode in force restated; WALK_NN refuses the crab, answered with the stance in force; the crab asked
    * for in AUTO or TUNED switches the gait to TRI_GATE first, pushed. The default stance asked for outside STAND and WALK

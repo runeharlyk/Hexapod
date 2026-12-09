@@ -61,7 +61,7 @@ uv run python train_mj.py --smoke            # RL training (SB3 PPO); drop --smo
 uv run python eval_policy.py --run <name>    # evaluate / visualize a trained policy
 uv run python export_policy.py --run <name>  # export trained actor as a C++ header for the firmware
 uv run python optimize_gait.py               # retune analytic command->gait coefficients
-uv run pytest -q                             # firmware/sim gait parity tests (test_firmware_gait_parity.py)
+uv run pytest -q                             # firmware/sim gait parity tests (tests/test_firmware_gait_parity.py)
 uv run python check_animation.py             # run every bundled animation through the servo model
 uv run python gen_animation_fixtures.py      # regenerate the animation parity fixtures
 uv run python scripts/compile_protos.py      # regenerate src/platform_shared/animation_pb2.py (also runs on first import)
@@ -82,7 +82,7 @@ Read it before changing the firmware; what follows is only what an agent needs o
   The six settings groups are state topics too, written by their update request; a push replaces the whole group (`firmware/include/settings/settings_topics.h`).
 - `MOTION_STATE` crosses the wire as its `ModesEnum` value and `GaitType` as its position, so firmware and app must be deployed together when those enums change.
   `MOTION_STATE`'s values are explicit because the proto reserves POSE's 2 (`firmware/include/motion_state_wire.h`, the app's `modeToWire`/`modeFromWire` in `app/src/lib/motion.ts`); never reuse 2 or close the gap.
-  `simulation/test_wire_golden.py` fails on any renumbered enum value or field until `simulation/gen_wire_golden.py` regenerates `platform_shared/wire_golden.json`.
+  `simulation/tests/test_wire_golden.py` fails on any renumbered enum value or field until `simulation/gen_wire_golden.py` regenerates `platform_shared/wire_golden.json`.
 - Never hand-edit `firmware/include/gait_tuned.h` (from `simulation/export_gait.py`), `firmware/include/gait_envelope.h` (from `simulation/export_envelope.py`) or `firmware/include/policy/hexapod_policy.h` (from `simulation/export_policy.py`); regenerate them.
   The same holds for `firmware/include/gait_climb.h` (from `simulation/export_climb.py`).
 - Internal DMA RAM is the binding limit: measure with `logHeap()`, not `esp_get_free_heap_size()`, and delete the generated `sdkconfig.esp32-wroom-camera` after editing `sdkconfig.defaults`, or the change is silently ignored.

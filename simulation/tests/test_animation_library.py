@@ -7,7 +7,7 @@ from src.robot import animation as an
 from src.robot.animation_files import load_json
 from src.robot.firmware_gait import STANCE_CRAB, Kinematics, stance_feet
 
-LIBRARY = Path(__file__).resolve().parents[1] / "animations"
+LIBRARY = Path(__file__).resolve().parents[2] / "animations"
 FILES = sorted(LIBRARY.glob("*.json"))
 KIN = Kinematics()
 

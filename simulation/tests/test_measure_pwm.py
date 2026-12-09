@@ -12,7 +12,7 @@ from src.hexapod import Mode, Robot
 from src.hexapod.backends.sim import SimBackend
 from src.hexapod.servos import FACTORY
 
-SERVO_FACTORY_H = Path(__file__).resolve().parents[1] / "firmware" / "include" / "settings" / "servo_factory.h"
+SERVO_FACTORY_H = Path(__file__).resolve().parents[2] / "firmware" / "include" / "settings" / "servo_factory.h"
 
 
 class ReportedRoll:

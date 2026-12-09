@@ -19,7 +19,7 @@ from google.protobuf import descriptor_pb2
 PROTO_DIR = Path(__file__).resolve().parents[1] / "platform_shared"
 GOLDEN = PROTO_DIR / "wire_golden.json"
 ABOUT = ("Every enum value and message field number of platform_shared/*.proto, which the app and the firmware "
-         "exchange as numbers. simulation/test_wire_golden.py fails when the protos differ; after an intentional "
+         "exchange as numbers. simulation/tests/test_wire_golden.py fails when the protos differ; after an intentional "
          "wire change, which the app and the firmware must ship together, run "
          "`uv run python gen_wire_golden.py` in simulation/ and commit the result with it.")
 TYPE_NAMES = {number: name.removeprefix("TYPE_").lower()

@@ -12,9 +12,9 @@ uv sync                 # core MuJoCo + SB3 + torch (cu126) stack, plus pytest (
 
 Run anything with `uv run`, e.g. `uv run python train_mj.py --smoke`.
 `uv run pytest -q` runs the sim-to-firmware parity tests (`test_firmware_gait_parity.py`).
-`test_gait_trace_parity.py` replays `fixtures/gait_trace.json`, the feet the firmware gait commands through a scripted stand, walk and stop session (every tick run, every third recorded), through `firmware_gait.py` and holds every coordinate within 1e-3 mm.
+`test_gait_trace_parity.py` replays `tests/fixtures/gait_trace.json`, the feet the firmware gait commands through a scripted stand, walk and stop session (every tick run, every third recorded), through `firmware_gait.py` and holds every coordinate within 1e-3 mm.
 That bound assumes the float32 firmware and the float64 port drift apart no further than over the fixture's 695 ticks (4.5e-4 mm measured); a law change moves the feet by millimetres.
-After a change to `gait.h`, regenerate the fixture from the repository root with `GAIT_TRACE_OUT=simulation/fixtures/gait_trace.json pio test -e native -f test_gait`.
+After a change to `gait.h`, regenerate the fixture from the repository root with `GAIT_TRACE_OUT=simulation/tests/fixtures/gait_trace.json pio test -e native -f test_gait`.
 
 ## Workflow
 
@@ -238,7 +238,7 @@ The command is a body-frame velocity vector `[vx, vy]` (m/s) + yaw rate (rad/s).
   The firmware's `gait_speed.h` reads the header and computes each gait's top cadence at the stroke the stride slider picks (0 is the speed-optimal stroke, +1 the longest, -1 0.3 of the optimum); regenerating the header changes the speed model, so rerun `measure_speed_model.py` afterwards.
 - `export_climb.py` - measure the climb walk's one posture in the default stance (`--lift`, default 80 mm, on a body at `--h`, default -0.75) by the same checks and write its strokes and joint-rate factors to `firmware/include/gait_climb.h`; `test_climb.py` measures the climb against a sharp-edged step.
 - `test_firmware_gait_parity.py` - pytest module (and CLI) checking `gait_tuned.h` against the library and `firmware_gait.py` against the firmware headers.
-- `test_gait_trace_parity.py` - replays the firmware's tick-by-tick gait trace (`fixtures/gait_trace.json`) through `firmware_gait.py`.
+- `test_gait_trace_parity.py` - replays the firmware's tick-by-tick gait trace (`tests/fixtures/gait_trace.json`) through `firmware_gait.py`.
 - `ik_feasibility.py` - fraction of a gait's commanded joint angles outside the servo range.
 - `servo_feasibility.py` / `servo_margin.py` - whether the real servos can run a gait, and how much torque margin it leaves.
 - `reward_alignment.py` / `reward_resolution.py` - whether the training reward ranks gaits like the benchmark, globally and near the optimum.

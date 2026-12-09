@@ -1185,11 +1185,11 @@ void test_feet_moved_while_standing_are_eased_back() {
     for (int i = 0; i < 6; ++i) TEST_ASSERT_EQUAL_FLOAT(STAND[i][2], body.feet[i][2]);
 }
 
-// The foot targets of a scripted session, which simulation/test_gait_trace_parity.py replays
+// The foot targets of a scripted session, which simulation/tests/test_gait_trace_parity.py replays
 // through firmware_gait.py coordinate by coordinate. The first stop is cut short, so the lateral
 // walk starts while the feet are still easing home. From the repository root, regenerate
-// simulation/fixtures/gait_trace.json with
-//   GAIT_TRACE_OUT=simulation/fixtures/gait_trace.json pio test -e native -f test_gait
+// simulation/tests/fixtures/gait_trace.json with
+//   GAIT_TRACE_OUT=simulation/tests/fixtures/gait_trace.json pio test -e native -f test_gait
 // Without GAIT_TRACE_OUT the test writes nothing and only checks that the session ends at rest.
 
 namespace {

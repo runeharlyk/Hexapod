@@ -1,7 +1,7 @@
 // The stock fake robot takes the mode, the gait and the stance as the firmware does (firmware/test/test_stance), so the
 // Playwright tests of the controller run against its rules: AUTO, TUNED and WALK_NN refused while the crab is in force
 // or its feet still stand on it, the crab refused in WALK_NN, the crab asked for in AUTO or TUNED switching the gait to
-// TRI_GATE first, and every refusal answered with the value in force on its topic. simulation/test_real_backend.py's
+// TRI_GATE first, and every refusal answered with the value in force on its topic. simulation/tests/test_real_backend.py's
 // fake robot holds the same rules.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {

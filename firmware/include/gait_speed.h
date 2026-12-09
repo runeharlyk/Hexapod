@@ -230,7 +230,7 @@ void clampAlongRay(float& s1, float& h, float& fd, Feasible feasible) {
 
 // Pulls a posture the stance cannot walk into its walkable region, which keeps the legs apart: a walkable grid point
 // strides with every leg pair LEG_CLEARANCE_MM apart over every classic timing's cycle, and both resting stances keep
-// more than 30 mm at every posture (simulation/test_leg_clearance.py).
+// more than 30 mm at every posture (simulation/tests/test_leg_clearance.py).
 inline void clampPosture(float& s1, float& h, float& fd, Stance stance) {
     clampAlongRay(s1, h, fd, [stance](float a, float b, float c) { return postureWalkable(a, b, c, stance); });
 }

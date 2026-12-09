@@ -504,7 +504,7 @@ def test_capture_pose_reads_offsets_from_a_body_state():
 
 # The runner adds a ride-height base to the body z before IK; every foot-to-joint conversion must see it.
 BASE_MM = 30.0
-WAVE = Path(__file__).resolve().parents[1] / "animations" / "wave.json"
+WAVE = Path(__file__).resolve().parents[2] / "animations" / "wave.json"
 
 
 def based_angles(pose, base=BASE_MM):
