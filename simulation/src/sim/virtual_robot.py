@@ -125,7 +125,7 @@ class VirtualRobot:
 
     def command(self, lx=0.0, ly=0.0, rx=0.0, ry=0.0, h=0.0, s=0.0, s1=0.0, fd=0.0, stride=0.0,
                 hold_heading=False, climb=False) -> None:
-        """A ControllerInputData message, as main.cpp's handler turns it into a CommandMsg."""
+        """A ControllerInputData message, as request_handlers.cpp's handler turns it into a CommandMsg."""
         self._lib.command(lx, ly, rx, ry, h, s, s1, fd, stride, int(hold_heading), int(climb))
 
     def set_imu(self, rpy_rad, gravity_up, gyro_rad) -> None:

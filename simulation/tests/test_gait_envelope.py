@@ -3,9 +3,9 @@
 The sampled joint-rate factors replace a rollout per posture, so the first test pins them to one.
 The remaining tests pin the table's reference values, its walkable region in each stance, the legs' clearance and the
 static margin that bound a stroke, the servo scaling of the speed, the per-stroke geometry samples the firmware
-interpolates, and the agreement of the generated header with the generated JSON, and walk the port at full stick and at the shortest, the
-speed-optimal and the longest stride in random walkable postures of each stance, between the grid points the table was
-measured at.
+interpolates, and the agreement of the generated header with the generated JSON, and walk the port at full stick and
+at the shortest, the speed-optimal and the longest stride in random walkable postures of each stance, between the
+grid points the table was measured at.
 """
 
 import json
@@ -22,9 +22,9 @@ from src.robot import firmware_gait as fg
 from src.robot import gait_envelope as ge
 from src.robot.animation import JOINT_LIMIT_DEG, foot_reachable
 
-FIRMWARE_INCLUDE = os.path.join(os.path.dirname(__file__), "..", "firmware", "include")
+FIRMWARE_INCLUDE = os.path.join(os.path.dirname(__file__), "..", "..", "firmware", "include")
 HEADER = os.path.join(FIRMWARE_INCLUDE, "gait_envelope.h")
-TABLE_JSON = os.path.join(os.path.dirname(__file__), "src", "resources", "gait_envelope.json")
+TABLE_JSON = os.path.join(os.path.dirname(__file__), "..", "src", "resources", "gait_envelope.json")
 TOL = 1e-4
 GRID_N = 9
 MID = GRID_N // 2
@@ -358,10 +358,9 @@ def _worst_excursion(gait_type, stick, s1, h, fd, stride, stance):
 @pytest.fixture(scope="module")
 def full_stick_walks():
     """{(stance, gait, axis, stride, posture): (worst, reachable, least clearance, least static margin)} over 40
-    walkable postures of each
-    stance, at the shortest, the speed-optimal and the longest stride. Between the grid points the envelope is
-    interpolated, so a stroke read inside a walkable cell has to hold for the posture actually walked, not only at the
-    corners it was measured at."""
+    walkable postures of each stance, at the shortest, the speed-optimal and the longest stride. Between the grid points
+    the envelope is interpolated, so a stroke read inside a walkable cell has to hold for the posture actually walked,
+    not only at the corners it was measured at."""
     walks = {}
     for stance in STANCES:
         for posture in _walkable_postures(40, 4, stance):

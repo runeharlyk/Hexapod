@@ -50,8 +50,6 @@ class WebServer {
 
     void addDefaultHeader(const char* key, const char* value);
 
-    httpd_handle_t getHandle() { return server_; }
-
     static esp_err_t sendError(httpd_req_t* req, int status, const char* message);
     static esp_err_t sendOk(httpd_req_t* req);
     static esp_err_t send(httpd_req_t* req, int status, const uint8_t* data, size_t len);

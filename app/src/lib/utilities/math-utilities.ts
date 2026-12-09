@@ -10,13 +10,6 @@ export const toInt8 = (number: number, min: number, max: number) => {
   return Math.max(-128, Math.min(127, Math.round(scaled))) | 0
 }
 
-export const fromInt8 = (int8: number, min: number, max: number) => {
-  int8 = Math.max(-128, Math.min(127, int8))
-  const scaled = (int8 + 128) / 255
-  const number = scaled * (max - min) + min
-  return number
-}
-
 /** The shortest decimal that is the same float32 as `value`, as a float32 field's reply reads best. */
 export const shortestFloat32 = (value: number) => {
   const single = Math.fround(value)

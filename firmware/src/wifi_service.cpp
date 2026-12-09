@@ -11,7 +11,7 @@ WiFiService::WiFiService()
                    api_WifiSettings_size, WiFiSettings_defaults()),
       _lastConnectionAttempt(0),
       _stopping(false) {
-    addUpdateHandler([&](const std::string &originId) { reconfigureWiFiConnection(); }, false);
+    addUpdateHandler([&](const std::string &originId) { reconfigureWiFiConnection(); });
 }
 
 WiFiService::~WiFiService() {}

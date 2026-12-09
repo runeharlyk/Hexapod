@@ -29,26 +29,6 @@ inline void mat_mult_f32_portable(const float *A, const float *B, float *result,
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof(arr[0]))
 #endif
 
-#define COPY_2D_ARRAY_4x4(dest, src) \
-    do {                             \
-        (dest)[0][0] = (src)[0][0];  \
-        (dest)[0][1] = (src)[0][1];  \
-        (dest)[0][2] = (src)[0][2];  \
-        (dest)[0][3] = (src)[0][3];  \
-        (dest)[1][0] = (src)[1][0];  \
-        (dest)[1][1] = (src)[1][1];  \
-        (dest)[1][2] = (src)[1][2];  \
-        (dest)[1][3] = (src)[1][3];  \
-        (dest)[2][0] = (src)[2][0];  \
-        (dest)[2][1] = (src)[2][1];  \
-        (dest)[2][2] = (src)[2][2];  \
-        (dest)[2][3] = (src)[2][3];  \
-        (dest)[3][0] = (src)[3][0];  \
-        (dest)[3][1] = (src)[3][1];  \
-        (dest)[3][2] = (src)[3][2];  \
-        (dest)[3][3] = (src)[3][3];  \
-    } while (0)
-
 #define COPY_2D_ARRAY_6x4(dest, src) \
     do {                             \
         (dest)[0][0] = (src)[0][0];  \
@@ -90,15 +70,7 @@ inline void mat_mult_f32_portable(const float *A, const float *B, float *result,
 
 #define DEG_TO_RAD_F(deg) ((deg) * DEG2RAD_F)
 
-#define COS_DEG_F(deg) (cosf(DEG_TO_RAD_F(deg)))
-
-#define SIN_DEG_F(deg) (sinf(DEG_TO_RAD_F(deg)))
-
 inline float lerpf(float start, float end, float t) { return (1 - t) * start + t * end; }
-
-inline bool isEqual(float a, float b, float epsilon) { return std::fabs(a - b) < epsilon; }
-
-inline float round2(float value) { return (int)(value * 100 + 0.5) / 100.0; }
 
 static constexpr float combinatorial_constexpr(const int n, int k) {
     if (k < 0 || k > n) return 0.0f;

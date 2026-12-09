@@ -12,7 +12,7 @@ from src.envs.hexapod_mj_env import (ACTION_TAU, BODY_ZM_MM, BaseGait, HexapodMj
 from src.sim.firmware_policy import FirmwarePolicy
 from src.sim.mj_runtime import HexapodSim
 
-HEADER = Path(__file__).resolve().parents[1] / "firmware" / "include" / "policy" / "hexapod_policy.h"
+HEADER = Path(__file__).resolve().parents[2] / "firmware" / "include" / "policy" / "hexapod_policy.h"
 DT = 0.02
 ALPHA = math.exp(-DT / ACTION_TAU)
 LEVEL = ([0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])

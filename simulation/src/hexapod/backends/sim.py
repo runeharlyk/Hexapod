@@ -22,7 +22,7 @@ from .base import (Gait, Goal, GoalStatus, Mode, Odometry, RobotDisconnected, Ro
 from .messages import pb
 
 POWERED = (Mode.STAND, Mode.WALK, Mode.IDLE)
-# Why the firmware refuses a goal (main.cpp goalRefusal), for the transport the simulation has none of.
+# Why the firmware refuses a goal (request_handlers.cpp goalRefusal), for the transport the simulation has none of.
 REFUSALS = {400: "a malformed goal or style", 409: "only a standing or walking robot takes a goal",
             422: "no goal walks in this style: TUNED, or no speed at its posture"}
 BATCH_TICKS = 5  # platform_shared/message.options: TelemetryBatch.ticks max_count

@@ -27,7 +27,8 @@ dependencies = [
 dev = ["pytest", "grpcio-tools"]
 
 [tool.pytest.ini_options]
-testpaths = ["."]
+testpaths = ["tests"]
+pythonpath = ["."]
 python_files = ["test_*.py"]
 norecursedirs = [".*", "runs", "runs_test", "logs", "docs", "__pycache__"]
 

@@ -5,6 +5,9 @@ file(GLOB PROTO_SRCS "platform_shared/*.pb.c")
 
 set(SRCS
     "main.cpp"
+    "system_info.cpp"
+    "request_handlers.cpp"
+    "transport_setup.cpp"
     "features.cpp"
     "filesystem.cpp"
     "wifi/wifi_idf.cpp"

@@ -3,7 +3,7 @@
   import { fly } from 'svelte/transition'
   import { onMount, onDestroy } from 'svelte'
   import RssiIndicator from '$lib/components/statusbar/RSSIIndicator.svelte'
-  import type { NetworkItem } from '$lib/types/models'
+  import type { WifiNetworkScan } from '$lib/platform_shared/api'
   import { dataBroker } from '$lib/transport/databroker'
   import { ask, RequestFailed } from '$lib/transport/reply'
   import type { CorrelationResponse } from '$lib/platform_shared/message'
@@ -13,7 +13,7 @@
 
   interface Props extends ModalProps {
     storeNetwork: (ssid: string) => void
-    connect: (network: NetworkItem) => void
+    connect: (network: WifiNetworkScan) => void
   }
 
   let { isOpen, storeNetwork, connect }: Props = $props()
@@ -30,7 +30,7 @@
     'WAPI PSK'
   ]
 
-  let listOfNetworks: NetworkItem[] = $state([])
+  let listOfNetworks: WifiNetworkScan[] = $state([])
 
   let scanActive = $state(false)
   let scanError = $state('')
@@ -110,13 +110,7 @@
       return true
     }
 
-    listOfNetworks = networks.map((n): NetworkItem => ({
-      rssi: n.rssi,
-      ssid: n.ssid,
-      bssid: n.bssid,
-      channel: n.channel,
-      encryption_type: n.encryptionType
-    }))
+    listOfNetworks = networks
     stopPolling()
     scanActive = false
     return true
@@ -167,7 +161,7 @@
                     <div>
                       <div class="font-bold">{network.ssid}</div>
                       <div class="text-sm opacity-75">
-                        Security: {encryptionType[network.encryption_type]}, Channel: {network.channel}
+                        Security: {encryptionType[network.encryptionType]}, Channel: {network.channel}
                       </div>
                     </div>
                     <div class="grow"></div>

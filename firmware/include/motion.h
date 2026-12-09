@@ -58,8 +58,8 @@ class MotionService {
 
   private:
     // Control task, at the start of the tick after the gait arrived; the goal it ends was ended on arrival. A gait that
-    // walks the default stance alone is refused in the crab, and the gait in force published again as its reply: a
-    // client's is checked before it is published (requestGait), so one gets here only past a crab taken since.
+    // walks only the default stance is refused in the crab, and the gait in force is published again as the reply.
+    // requestGait already refuses such a gait from a client, so one reaches here only if the crab was taken after it.
     void handleInputGait(GaitType gait) {
         if (defaultStanceOnly(gait) && crab()) {
             _gaitRefused = gait;
@@ -67,10 +67,7 @@ class MotionService {
             return;
         }
         _requestedGait = gait;
-        // Swapping a schedule mid-stride is the hazard updateAutoGait() documents: offset[] reassigns
-        // every leg's phase at once, so a leg at the top of its swing becomes a stance leg and its
-        // foot is commanded straight down. Defer to the next tick that may swap instead, which
-        // updateAutoGait() handles from the stepping loops.
+        // A schedule swap waits for a tick that may take it (updateAutoGait).
         if (!gaitSwappable()) return;
         applyRequestedGait();
     }
@@ -138,8 +135,9 @@ class MotionService {
     // (animation/mode_arbiter.h); this executes them. The goal a mode ends was ended on arrival
     // (MotionInbox::postMode). Every mode applied, and the mode a refused borrow keeps, is published as APPLIED: the
     // robot reports a mode only once it is in it, and the observers that show the mode forward APPLIED alone. The mode
-    // is noted for the replies before it is reported, so a client that heard the report finds it in force. The ease out
-    // of IDLE a mode of this tick borrowed has not begun yet, and is busy already: a mode after it waits for it.
+    // is noted for the replies before it is reported, so a client that heard the report finds it in force. An ANIMATE
+    // applied earlier in the tick from a held IDLE has not begun its ease yet but counts as busy, so a later mode
+    // waits.
     void handleInputMode(ModeMsg const &m) {
         _handbackSent = false;
         const ModeArbiterDecision d = decideMode({motionState, _borrowedMode, _previousMode, m.mode, m.kind,
@@ -341,19 +339,18 @@ class MotionService {
                 if (tuned) {
                     // It rides at its own height and lift, so a classic walk after it cannot start in the stand's.
                     _atRest = false;
-                    // The searched gait is a VELOCITY -> gait map, not a direct stride map: stride
-                    // and cadence were optimized together, so driving stride from the stick while
-                    // leaving cadence to the legacy law reproduces neither. The stick therefore
-                    // becomes a velocity command over the range the search covered.
-                    // Forward, rightward and counter-clockwise, as classicWalkTarget signs its stroke.
+                    // The searched gait maps a velocity to stride and cadence, which were optimized together: a stride
+                    // from the stick under the stride-derived cadence reproduces neither. The stick is read as a
+                    // velocity over the range the search covered, forward, rightward and counter-clockwise, as
+                    // classicWalkTarget signs its stroke.
                     const float cmd[3] = {c.ly * TUNED_CMD_VX_MAX, c.lx * TUNED_CMD_VY_MAX, -c.rx * TUNED_CMD_YAW_MAX};
                     float a[6];
                     tuned_gait::velocity_to_gait(cmd, a);
                     target_gait_state.step_x = a[0] * tuned_gait::STEP_XY_MM;
                     target_gait_state.step_y = a[1] * tuned_gait::STEP_XY_MM;
                     target_gait_state.step_angle = a[2] * tuned_gait::STEP_ANGLE_RAD;
-                    // s1 trims foot lift around the searched value rather than setting it from
-                    // zero; the old (s1+1)*20 mapping tops out at 40 mm and cannot express 68 mm.
+                    // s1 trims the lift around the searched value: the classic walk's (s1+1)*20 tops out at 40 mm,
+                    // short of the searched 68 mm.
                     target_gait_state.step_height =
                         CLIP(tuned_gait::STEP_HEIGHT_MM + c.s1 * TUNED_LIFT_TRIM_MM, tuned_gait::STEP_HEIGHT_MIN_MM,
                              tuned_gait::STEP_HEIGHT_MAX_MM);
@@ -390,15 +387,13 @@ class MotionService {
     // whichever gait walks it.
     float commandSpeed01() const { return _walkSpeed01; }
 
-    // Schedules cannot be swapped while stepping: changing offset[] reassigns every leg's phase at
-    // once, and a leg at the top of its swing in one gait is a stance leg in the next, so its foot is
-    // commanded straight down -- measured at 78 mm in a single tick. Retiming legs individually to
-    // avoid that is a real transition problem and is deliberately not attempted here.
-    //
-    // Instead switch only while the gait is not stepping. AUTO chooses from the TARGET command,
-    // so the ramp's window at each start and stop is enough to choose the gait for the walk about to
-    // happen. The cost is that changing gait at speed needs a brief stop, and a stick pushed past the
-    // top of the gait in effect walks at that top until the next stop (autoWalkTarget).
+    // Schedules cannot be swapped while stepping: changing offset[] reassigns every leg's phase at once, and a leg at
+    // the top of its swing in one gait is a stance leg in the next, so its foot is commanded straight down, 78 mm in a
+    // single tick as measured. Retiming legs one by one is deliberately not attempted; the swap waits for a tick the
+    // gait is not stepping. AUTO picked while a classic gait steps chooses from the TARGET command, so the ramp's
+    // window at each start and stop is enough to choose the gait for the walk about to happen: changing gait at speed
+    // needs a brief stop, and a stick pushed past the top of the gait walks at that top until the next stop
+    // (autoWalkTarget).
     void updateAutoGait() {
         if (!gaitSwappable()) return;
 
@@ -492,8 +487,8 @@ class MotionService {
                 // travel under the stroke still being stepped. The stand steps a stance change at its own lift.
                 if (!gaitIsCommanded(gait_state)) target_gait_state.step_height = DEFAULT_STEP_HEIGHT_MM;
                 takeStandPosture();
-                // STAND is not stepping, so this is where a gait selection deferred by
-                // handleInputGait gets honoured -- otherwise leaving WALK would strand it.
+                // STAND is not stepping, so a gait selection handleInputGait deferred is taken here; leaving WALK would
+                // otherwise strand it.
                 updateAutoGait();
                 _commandRamp.step(gait_state, target_gait_state, dt, GAIT_COMMAND_TAU_S);
                 stepFeet(dt);
@@ -721,7 +716,7 @@ class MotionService {
     gait_state_t gait_state = {
         DEFAULT_STEP_HEIGHT_MM,  0, 0, 0, 1, DEFAULT_STEP_DEPTH, default_stand_frac, GaitType::TRI_GATE,
         {0, 0.5, 0, 0.5, 0, 0.5}};
-    // Commands land here; gait_state eases toward it every tick (issue #7).
+    // The command gait_state eases toward every tick (_commandRamp).
     gait_state_t target_gait_state = gait_state;
     GaitCommandRamp _commandRamp; // control task
     FusedOdometry _odometry;      // control task
@@ -1253,7 +1248,7 @@ class MotionService {
         lastWalkCommand_ = _goalTaken.style;
         walkClassic(_goalTaken.style);
         _goalStyleTaken = true;
-        // For the app and the controller.
+        // A changed gait is published, for the app and the handheld to show.
         if (newGait)
             selectGait(_goalTaken.gait);
         else

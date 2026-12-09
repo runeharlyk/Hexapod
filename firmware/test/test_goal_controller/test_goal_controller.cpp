@@ -346,7 +346,7 @@ void test_it_slows_over_the_last_stretch_down_to_a_floor() {
 }
 
 // A fast goal's slowdown zone is the distance its speed covers in two stops' coasts, when that is longer than
-// SLOW_DOWN, and a pass from rest drives at its floor even on a remainder shorter than that coast.
+// SLOW_DOWN_M, and a pass from rest drives at its floor even on a remainder shorter than that coast.
 void test_a_fast_goal_slows_early() {
     constexpr float FAST_MM = 600; // about BI's top at the default posture
     const float zone = 2 * FAST_MM / 1000 * GoalController::STOP_S;

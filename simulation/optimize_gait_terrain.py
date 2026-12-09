@@ -1,7 +1,7 @@
 """Search the best OPEN-LOOP gait for each terrain, so the learned policy has a real opponent.
 
 Comparing a trained policy against one hand-tuned gait proves only that the policy beats *that*
-gait. The honest question is whether it beats the best open-loop gait that terrain admits -- an
+gait. The honest question is whether it beats the best open-loop gait that terrain admits: an
 oracle baseline that is told which ground it is on and gets to pick stride, cadence, step height,
 duty factor, leg phasing and ride height accordingly. That is what this produces.
 
@@ -28,7 +28,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 from src.envs.hexapod_mj_env import GAIT_COEF
-from src.robot.gait_schedule import (BOUNDS, BOUNDS_FREE, NAMES, NAMES_FREE, DIM, DIM_FREE,
+from src.robot.gait_schedule import (BOUNDS, BOUNDS_FREE, NAMES, NAMES_FREE, DIM_FREE,
                                      FREE_OFFSET_NAMES, GaitSchedule, seed_schedule, NAMED_PATTERNS)
 from src.sim.mj_runtime import CONTROL_DT
 from src.sim.rollout import (
@@ -38,15 +38,15 @@ from src.sim.rollout import (
 
 OUT = os.path.join(os.path.dirname(__file__), "src", "resources", "gait_library.json")
 # Active search space: swapped to the free-offset variant by --free-offsets (see gait_schedule).
-ACTIVE_NAMES, ACTIVE_BOUNDS = NAMES, BOUNDS
+ACTIVE_NAMES = NAMES
 LO = np.array([BOUNDS[k][0] for k in NAMES])
 HI = np.array([BOUNDS[k][1] for k in NAMES])
 
 
 def use_free_offsets():
-    global ACTIVE_NAMES, ACTIVE_BOUNDS, LO, HI, FREE
+    global ACTIVE_NAMES, LO, HI, FREE
     FREE = True
-    ACTIVE_NAMES, ACTIVE_BOUNDS = NAMES_FREE, BOUNDS_FREE
+    ACTIVE_NAMES = NAMES_FREE
     LO = np.array([BOUNDS_FREE[k][0] for k in NAMES_FREE])
     HI = np.array([BOUNDS_FREE[k][1] for k in NAMES_FREE])
 
@@ -70,7 +70,6 @@ def params_to_unit(p):
     return np.clip((np.asarray(p, dtype=float) - LO) / (HI - LO), 0.0, 1.0)
 
 
-# --------------------------------------------------------------------------- evaluation
 # A "condition" is (name, [(kind, height), ...], is_curb). Per-terrain conditions carry one cell;
 # the `single` condition carries the whole suite, because the gait that has to serve every terrain
 # at once is the one a policy is actually competing against.
@@ -90,7 +89,7 @@ def _evaluate(payload):
             setattr(sched, k, float(v))
     predict = zero_predict()
     # Joint-feasibility penalty. MuJoCo clamps commands to jnt_range silently, so a gait can score
-    # well while executing a trajectory its own IK never asked for -- and on hardware the clamp is
+    # well while executing a trajectory its own IK never asked for, and on hardware the clamp is
     # the servo calibration, which will not match exactly. Penalising the fraction of out-of-range
     # commands keeps the search inside what the legs can actually do.
     feas_pen = 0.0
@@ -126,7 +125,6 @@ def evaluate_batch(pool, cands, cond, seeds, randomize, weights=None):
     return list(pool.map(_evaluate, jobs))
 
 
-# --------------------------------------------------------------------------- optimizers
 def run_cma(pool, cond, seeds, randomize, budget, popsize, x0, sigma, rng_seed):
     from cmaes import CMA
 
@@ -149,7 +147,7 @@ def run_cma(pool, cond, seeds, randomize, budget, popsize, x0, sigma, rng_seed):
 
 
 def run_tpe(pool, cond, seeds, randomize, budget, popsize, x0, rng_seed):
-    """Optuna TPE -- a Bayesian (density-ratio) surrogate, batched to keep the pool busy."""
+    """Optuna TPE: a Bayesian (density-ratio) surrogate, batched to keep the pool busy."""
     import optuna
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -196,7 +194,6 @@ def run_de(pool, cond, seeds, randomize, budget, popsize, rng_seed):
     return state["best_u"], state["best_f"], state["used"], state["history"]
 
 
-# --------------------------------------------------------------------------- candidate seeds
 def seed_points():
     """Starting points the search is given for free: the tuned coefficients on each named gait
     pattern, at a duty factor appropriate to it. A search that cannot beat these is reported as
@@ -215,7 +212,6 @@ def seed_points():
     return pts
 
 
-# --------------------------------------------------------------------------- driver
 def optimize_condition(pool, cond, args):
     name, cells, is_curb = cond
     search_seeds = list(range(args.search_seeds))
@@ -280,7 +276,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["per-terrain", "single", "curb"], default="per-terrain",
                     help="per-terrain: one gait per condition (oracle upper bound); "
-                         "single: ONE gait maximizing the mean over the whole suite -- the honest "
+                         "single: ONE gait maximizing the mean over the whole suite, the honest "
                          "opponent for a policy, which is also a single controller; "
                          "curb: the step-climb fixture, swept by height")
     ap.add_argument("--terrains", nargs="*", default=None,
@@ -317,7 +313,7 @@ def main():
                     help="search all five leg phase offsets directly instead of the 3-parameter "
                          "metachronal family, to test whether that family costs anything")
     ap.add_argument("--fix-pattern", choices=list(NAMED_PATTERNS), default=None,
-                    help="pin the leg phase pattern and search only the other 15 parameters -- "
+                    help="pin the leg phase pattern and search only the other 15 parameters: it "
                          "answers 'what is the BEST tripod (or bipod)?', which is a different "
                          "question from 'what is the best gait?'")
     args = ap.parse_args()

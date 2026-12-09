@@ -7,12 +7,10 @@ import { GEAR_FRICTION, servoTorque } from './servo'
 import { DMP_ANGLE_SIGNS, TICK_SECONDS, type SimImu, type VirtualRobot } from './virtual-robot'
 
 /** MuJoCo's joint and actuator names, in the firmware's angle order. */
-export const JOINTS = [0, 1, 2, 3, 4, 5].flatMap(leg =>
-  ['coxa', 'femur', 'tibia'].map(j => `${j}_${leg}`)
-)
+const JOINTS = [0, 1, 2, 3, 4, 5].flatMap(leg => ['coxa', 'femur', 'tibia'].map(j => `${j}_${leg}`))
 
 /** The most simulated time one call may advance, so a tab returning from the background resumes instead of replaying. */
-export const MAX_FRAME_SECONDS = 0.05
+const MAX_FRAME_SECONDS = 0.05
 const FALLEN_TILT_COS = Math.cos((60 * Math.PI) / 180)
 const DEG = Math.PI / 180
 

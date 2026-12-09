@@ -6,7 +6,7 @@
 export const SERVO = { kp: 250, kv: 1.5, jEff: 0.004, stall: 0.34, kHold: 2.5, noload: 16 }
 
 // The motor gives the mean of stall and hold; the gear's friction adds the rest when a load back-drives it.
-export const MOTOR_TORQUE_CAP = 0.5 * (1 + SERVO.kHold) * SERVO.stall
+const MOTOR_TORQUE_CAP = 0.5 * (1 + SERVO.kHold) * SERVO.stall
 export const GEAR_FRICTION = 0.5 * (SERVO.kHold - 1) * SERVO.stall
 
 /** The torque (N.m) a powered servo applies to a joint at `position` and `velocity` holding `target`. */

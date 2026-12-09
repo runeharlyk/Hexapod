@@ -9,17 +9,14 @@ export const capitalize = (str: string): string => {
 }
 
 export const convertSeconds = (seconds: number) => {
-  // Calculate the number of seconds, minutes, hours, and days
   let minutes = Math.floor(seconds / 60)
   let hours = Math.floor(minutes / 60)
   const days = Math.floor(hours / 24)
 
-  // Calculate the remaining hours, minutes, and seconds
   hours = hours % 24
   minutes = minutes % 60
   seconds = seconds % 60
 
-  // Create the formatted string
   let result = ''
   if (days > 0) {
     result += days + ' day' + (days > 1 ? 's' : '') + ' '

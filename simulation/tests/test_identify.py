@@ -26,7 +26,7 @@ COMPUTE_US = 900
 IMU_EVERY_TICKS = 5  # the firmware polls the IMU every 25 ms
 BATCH_TICKS = 5
 PRE_SETTLE_S = 1.0  # the robot stood before the recording began
-STAND, WALK = 3, 4  # MOTION_STATE positions
+STAND, WALK = 3, 4  # MOTION_STATE wire values (ModesEnum)
 
 TRUTH = dict(stall=0.9, hold=1.1, kp=1.15, noload=1.0, deadband=0.012, lag_ms=8.0,
              gyro_bias=(0.02, -0.01, 0.005), gyro_noise=0.04, rpy_noise_deg=0.8, gravity_noise=0.01)

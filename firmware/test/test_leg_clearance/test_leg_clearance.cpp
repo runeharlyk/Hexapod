@@ -1,6 +1,6 @@
 // Host test of the leg-to-leg clearance check (leg_clearance.h) against platform_shared/leg_clearance_fixtures.txt,
 // which simulation/gen_leg_clearance_fixtures.py writes from simulation/src/robot/clearance.py and
-// simulation/test_leg_clearance.py holds to it, so the firmware and the simulation judge a pose alike.
+// simulation/tests/test_leg_clearance.py holds to it, so the firmware and the simulation judge a pose alike.
 
 #include <unity.h>
 

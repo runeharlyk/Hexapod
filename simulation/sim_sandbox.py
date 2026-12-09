@@ -1,11 +1,11 @@
-"""Manual kinematics/gait sandbox + speed/stability tester for the hexapod -- no RL.
+"""Manual kinematics/gait sandbox + speed/stability tester for the hexapod, without RL.
 
 Drives the classical firmware kinematics + gait engine directly with sliders. Modes:
 
   - Stand : pose the body directly (height, roll/pitch/yaw, x/y shift).
   - Gait  : classical walking with every gait param exposed as a slider, plus the pattern
             (tripod/bipod/wave/ripple). Telemetry shows achieved body speed and holds the peak.
-  - Jump  : a kinematic jump -- a scripted crouch-then-extend body-height trajectory.
+  - Jump  : a kinematic jump, a scripted crouch-then-extend body-height trajectory.
   - Policy: run a trained policy through the env, driven by the command sliders (loaded lazily).
   - Animate: play, stop or scrub a bundled animation (animations/*.json) with its parameter sliders.
 
@@ -76,7 +76,6 @@ class Sandbox:
         self.base_id = mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_BODY, "base")
         self.sim.reset_to_stand()
 
-    # ------------------------------------------------------------------ helpers
     def _schedule(self):
         """The searched base gait the run was trained on, if any. Dropping it would run the policy
         on a different gait from the one eval_policy.py uses."""
@@ -223,7 +222,6 @@ class Sandbox:
         self._clamp_mask = mask
         self._animation_angles = np.radians(angles_deg)
 
-    # ------------------------------------------------------------------ per-tick control
     def _apply_stand(self, zm_override=None):
         self.body.feet = DEFAULT_FEET.copy()  # planted stance; body pose is what moves
         self.body.zm = self._height_to_zm(self.v("height")) if zm_override is None else zm_override
@@ -310,7 +308,6 @@ class Sandbox:
             f"PEAK speed {self.peak_speed:.3f} m/s      body {h:.0f} mm (stand 66)"
         )
 
-    # ------------------------------------------------------------------ ui
     def _slider(self, parent, name, lo, hi, default, fmt="{:.0f}"):
         row = ttk.Frame(parent)
         row.pack(fill="x", padx=6, pady=1)
@@ -330,7 +327,7 @@ class Sandbox:
         self.root.geometry("430x760")
         pad = dict(padx=8, pady=3)
 
-        # --- fixed top: mode + live telemetry (never scrolled away) ---
+        # Fixed above the scrollable body, so the mode and the live telemetry never scroll away.
         mf = ttk.LabelFrame(self.root, text="Mode")
         mf.pack(fill="x", **pad)
         self.mode_var = tk.StringVar(value=self.mode)
@@ -353,7 +350,7 @@ class Sandbox:
         self._slider(cf, "yaw", -1.0, 1.0, 0.0, fmt="{:.2f}")     # yaw rate rad/s
 
         # terrain: pick a type + height, hit "New terrain" to compare the gait on uneven ground
-        terf = ttk.LabelFrame(self.root, text="Terrain -- pick type + height, then New terrain")
+        terf = ttk.LabelFrame(self.root, text="Terrain: pick type + height, then New terrain")
         terf.pack(fill="x", **pad)
         self.terrain_type = tk.StringVar(value="flat")
         row = ttk.Frame(terf); row.pack(fill="x", padx=6, pady=1)
@@ -364,7 +361,6 @@ class Sandbox:
         self._slider(terf, "bumpiness", 0.5, 3.0, 1.0, fmt="{:.1f}")    # feature density / frequency
         ttk.Button(terf, text="New terrain", command=self.regen_terrain).pack(fill="x", padx=8, pady=2)
 
-        # --- scrollable body: all the sliders ---
         outer = ttk.Frame(self.root)
         outer.pack(fill="both", expand=True)
         canvas = tk.Canvas(outer, borderwidth=0, highlightthickness=0)
@@ -386,7 +382,7 @@ class Sandbox:
         self._slider(bf, "x", -40, 40, 0)
         self._slider(bf, "y", -40, 40, 0)
 
-        gf = ttk.LabelFrame(panel, text="Gait (Walk) -- all firmware gait params")
+        gf = ttk.LabelFrame(panel, text="Gait (Walk): all firmware gait params")
         gf.pack(fill="x", **pad)
         self.gait_type = tk.StringVar(value="tripod")
         row = ttk.Frame(gf); row.pack(fill="x", padx=6)
@@ -401,7 +397,7 @@ class Sandbox:
         self._slider(gf, "step_depth", 0, 6, 0, fmt="{:.1f}")  # stance downward push (mm, traction)
         self._slider(gf, "cadence", 0, 8, 1.5, fmt="{:.2f}")   # step speed (cycles/s)
 
-        sf = ttk.LabelFrame(panel, text="Servo model (LIVE) -- strength / stiffness")
+        sf = ttk.LabelFrame(panel, text="Servo model (LIVE): strength / stiffness")
         sf.pack(fill="x", **pad)
         self._slider(sf, "kp", 50, 400, SERVO_KP)               # position->velocity gain (stiffness)
         # driving torque (N.m); above ~0.85 the motor share of the hold exceeds the model's 1.5 N.m ctrlrange

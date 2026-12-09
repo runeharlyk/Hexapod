@@ -1,7 +1,7 @@
 """Rough-terrain benchmark: policies vs the best open-loop gait, over a paired terrain matrix.
 
-Falls do not discriminate on a statically stable hexapod -- it high-centers and stalls instead of
-tipping over -- so the headline metrics are PROGRESS (distance made good along the commanded
+Falls do not discriminate on a statically stable hexapod (it high-centers and stalls instead of
+tipping over), so the headline metrics are PROGRESS (distance made good along the commanded
 direction, as a fraction of the commanded distance) and SCORE (`src/sim/rollout.score`: tracking
 minus stalling minus plowing, zeroed for the part of an episode spent fallen).
 
@@ -9,7 +9,7 @@ Arms:
   --baseline                 the legacy analytic gait (gait_coef.json + firmware tripod/bipod blend)
   --gait-library <json>      adds `tuned_oracle` (the per-terrain gait from optimize_gait_terrain.py,
                              i.e. an open-loop baseline that is TOLD which terrain it is on) and
-                             `tuned_single` (the one gait with the best mean across the suite -- what
+                             `tuned_single` (the one gait with the best mean across the suite: what
                              you could actually ship without terrain classification)
   --runs A B                 trained policies
   --reflex                   duplicates every open-loop arm with contact reflexes in the gait engine
@@ -46,7 +46,7 @@ _POLICY_CACHE = {}
 
 def _load_policy(logdir, run):
     """(predict_fn, env_config) for a run dir, or the open-loop gait when run is None.
-    Cached per worker process -- model loading dominates the cost of a 10 s episode otherwise."""
+    Cached per worker process: model loading dominates the cost of a 10 s episode otherwise."""
     if (logdir, run) not in _POLICY_CACHE:
         _POLICY_CACHE[(logdir, run)] = _build_policy(logdir, run)
     return _POLICY_CACHE[(logdir, run)]
@@ -90,7 +90,6 @@ def _job(payload):
                     gait_schedule=sched))
 
 
-# --------------------------------------------------------------------------- arms
 def _terrain_key(kind, height):
     return "flat" if height <= 0 else f"{kind}_{int(round(height*1000))}"
 
@@ -108,7 +107,7 @@ def _library_arms(args):
     single_key = args.single_from or SINGLE_KEY
     single = lib.get(single_key)
     if single is None:
-        raise SystemExit(f"{args.gait_library} has no '{single_key}' entry -- run "
+        raise SystemExit(f"{args.gait_library} has no '{single_key}' entry: run "
                          f"optimize_gait_terrain.py --mode single (or pass --single-from)")
     single_params = single["params"]
     arms.append(("tuned_single", None, lambda k, h: single_params))
@@ -121,7 +120,7 @@ def _library_arms(args):
         arms.append((f"gait[{key.strip('_')}]", None, lambda k, h, p=params: p))
 
     # The oracle is told which terrain it is on. Where the library has no entry for a cell it falls
-    # back to the single gait, NOT to the legacy gait -- an oracle silently degrading to the old
+    # back to the single gait, NOT to the legacy gait: an oracle silently degrading to the old
     # baseline would read as "terrain knowledge is worthless".
     if any(k not in (single_key,) and not v.get("curb") for k, v in lib.items()):
         missing = set()
@@ -178,7 +177,6 @@ def _run(jobs, workers):
     return [_job(j) for j in jobs]
 
 
-# --------------------------------------------------------------------------- curb
 def curb_sweep(args):
     """How tall a step can it actually climb? A full-width curb 0.6 m ahead, height swept upward."""
     from src.sim.terrain import CURB_AT
@@ -245,7 +243,7 @@ def main():
         rows = curb_sweep(args)
     else:
         steps = int(EPISODE_S / CONTROL_DT)
-        # at height 0 the ground is a flat plane, so the kind is meaningless -- run it once
+        # at height 0 the ground is a flat plane, so the kind is meaningless: run it once
         cells = [(kind, h) for h in args.heights
                  for kind in (args.kinds if h > 0 else args.kinds[:1])]
         jobs = _make_jobs(args, cells, commands, steps)

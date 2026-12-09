@@ -1,5 +1,5 @@
 {
- "about": "Every enum value and message field number of platform_shared/*.proto, which the app and the firmware exchange as numbers. simulation/test_wire_golden.py fails when the protos differ; after an intentional wire change, which the app and the firmware must ship together, run `uv run python gen_wire_golden.py` in simulation/ and commit the result with it.",
+ "about": "Every enum value and message field number of platform_shared/*.proto, which the app and the firmware exchange as numbers. simulation/tests/test_wire_golden.py fails when the protos differ; after an intentional wire change, which the app and the firmware must ship together, run `uv run python gen_wire_golden.py` in simulation/ and commit the result with it.",
  "enums": {
   "animation.Ease": {
    "LINEAR": 0,

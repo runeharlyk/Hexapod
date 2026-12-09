@@ -54,7 +54,7 @@ The drag holds each joint within the servo's travel, the firmware's `JOINT_LIMIT
 The turn row is the cross product: a foot at `(rx, ry)` moves by `-step_angle * (-ry, rx)`, which is clockwise about the body centre, so the body turns counter-clockwise.
 
 The fixture stores, for each of the three commands, the stick input, the gait command, the sign of each leg's mean stance displacement, and the signs of the body velocity and yaw rate those planted feet imply.
-It is asserted on the firmware gait (`firmware/test/test_sign_convention`), the simulation's port (`simulation/test_sign_convention.py`) and the app, which runs the firmware's code as WebAssembly and is checked from the stick on (`app/tests/unit/sign-convention.spec.ts`).
+It is asserted on the firmware gait (`firmware/test/test_sign_convention`), the simulation's port (`simulation/tests/test_sign_convention.py`) and the app, which runs the firmware's code as WebAssembly and is checked from the stick on (`app/tests/unit/sign-convention.spec.ts`).
 
 ## Stick signs
 
@@ -99,7 +99,7 @@ That reading is an inference consistent with the 2026-10-16 floor check and the 
 Self-levelling also takes back part of a commanded tilt on flat ground, since it adds the measured tilt to the command: the simulation settles at 3.6 deg for a half stick that commands 7.3 deg.
 
 The fixture's `stand` rows hold each stick from a settled stand and store the signs of the body's shift and tilt.
-The native test (`firmware/test/test_sign_convention`) and the app test (`app/tests/unit/sign-convention.spec.ts`) read them from the feet the firmware's kinematics solves the legs for, through the virtual robot; the simulation test (`simulation/test_sign_convention.py`) reads them from the MuJoCo robot's base under the firmware's control loop and self-levelling.
+The native test (`firmware/test/test_sign_convention`) and the app test (`app/tests/unit/sign-convention.spec.ts`) read them from the feet the firmware's kinematics solves the legs for, through the virtual robot; the simulation test (`simulation/tests/test_sign_convention.py`) reads them from the MuJoCo robot's base under the firmware's control loop and self-levelling.
 
 ## Floor confirmation
 

@@ -7,7 +7,7 @@ export type GamepadState = {
 
 const supports = typeof navigator !== 'undefined' && 'getGamepads' in navigator
 
-export const gamepads = readable<GamepadState>({ available: supports, gamepads: [] }, set => {
+const gamepads = readable<GamepadState>({ available: supports, gamepads: [] }, set => {
   if (!supports) return
 
   let raf: number | null = null
@@ -80,7 +80,7 @@ export const gamepads = readable<GamepadState>({ available: supports, gamepads: 
   }
 })
 
-export const gamepad = derived(gamepads, $gamepads =>
+const gamepad = derived(gamepads, $gamepads =>
   $gamepads.available && $gamepads.gamepads.length > 0 ? $gamepads.gamepads[0] : null
 )
 

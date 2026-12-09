@@ -1,5 +1,4 @@
-// The calibration page's "Centre all servos" (src/lib/servo-centre.ts), which replaced the POSE mode: a request the
-// robot carries out in IDLE alone.
+// The calibration page's "Centre all servos" (src/lib/servo-centre.ts): a request the robot carries out in IDLE alone.
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -18,8 +17,11 @@ const answering = (statusCode: number, errorMessage = '') => {
 
 // The reason the firmware gives with its 409, read from its handler so a change there fails here.
 const firmwareRefusal = () => {
-  const main = readFileSync(resolve(__dirname, '../../../firmware/src/main.cpp'), 'utf-8')
-  const handler = main.slice(main.indexOf('CorrelationRequest_servo_centre_tag'))
+  const handlers = readFileSync(
+    resolve(__dirname, '../../../firmware/src/request_handlers.cpp'),
+    'utf-8'
+  )
+  const handler = handlers.slice(handlers.indexOf('CorrelationRequest_servo_centre_tag'))
   return handler
     .slice(0, handler.indexOf('break;'))
     .match(/strncpy\(res\.error_message, "([^"]+)"/)?.[1]

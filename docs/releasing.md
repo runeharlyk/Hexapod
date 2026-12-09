@@ -30,7 +30,7 @@ The flasher serves neither the ELF nor the plain app image.
 
 The firmware's version is `APP_VERSION` in `firmware/factory_settings.ini`, currently `0.0.1`.
 It is the only place to edit.
-The firmware reports it in the features response, the static system information and the mDNS TXT record (`firmware/src/main.cpp`, `firmware/src/features.cpp`, `firmware/include/settings/mdns_settings.h`).
+The firmware reports it in the features response, the static system information and the mDNS TXT record (`firmware/src/main.cpp`, `firmware/src/request_handlers.cpp`, `firmware/src/system_info.cpp`, `firmware/src/features.cpp`, `firmware/include/settings/mdns_settings.h`).
 The other occurrences in the repository are untracked editor IntelliSense files and do not affect a build.
 
 Nothing derives the version from the tag.

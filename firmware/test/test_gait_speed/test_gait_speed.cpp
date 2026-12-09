@@ -352,8 +352,8 @@ void test_stick_scales_every_axis_by_its_own_share() {
 // stick: the L1 norm takes 1 % of the main share, and the small axis's weight of 1 % slows the cadence by at most a
 // few percent more, where its top cadence is a fraction of the main one (measured worst 0.975 in the default stance, BI
 // at the longest stride; 0.990, the L1 norm's alone, in the crab, whose sideways cadence is its slowest). Stepping at
-// the slowest axis's own top cadence, as walkAtShares once did, cost the default stance's forward walk up to 61 %, 18 %
-// on TRI's speed-optimal stride at neutral.
+// the slowest axis's own top cadence would cost the default stance's forward walk up to 61 %, 18 % on TRI's
+// speed-optimal stride at neutral.
 void test_a_small_cross_axis_costs_the_walked_axis_little() {
     struct Walk {
         Stance stance;
@@ -807,8 +807,8 @@ void test_auto_demand_is_the_sticks_share_of_bi() {
 // AUTO picks the slowest of RIPPLE, TRI and BI whose top speed at the stride covers the demand, and that gait walks the
 // demand: exactly along one axis, and on a combined stick the demand's shares of the gait's top speeds in sum, the
 // axis with the faster top cadence below its demand and the slower above it. The speed rises with the stick across
-// both band edges. The old bands, set on the
-// share of the gait in effect's own top speed, jumped from 21 to 103 mm/s at half stick.
+// both band edges. Bands set on the share of the gait in effect's own top speed would jump from 21 to 103 mm/s at half
+// stick.
 void test_auto_walks_the_stick_monotonically_across_the_bands() {
     const float postures[][3] = {{0, 0, 0}, {1, -1, -1}, {-0.5f, 0.25f, 0.5f}};
     const float sticks[][3] = {{0, 1, 0}, {1, 0, 0}, {0, 0, 1}, {0.4f, -1, 0.3f}};

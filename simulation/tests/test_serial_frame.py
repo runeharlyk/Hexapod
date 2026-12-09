@@ -8,7 +8,7 @@ import pytest
 from src.robot import serial_frame
 
 VECTORS = json.loads(
-    (Path(__file__).resolve().parents[1] / "platform_shared" / "serial_frame_vectors.json").read_text()
+    (Path(__file__).resolve().parents[2] / "platform_shared" / "serial_frame_vectors.json").read_text()
 )["vectors"]
 
 

@@ -6,13 +6,13 @@ with a flat disk at the origin so the robot always spawns cleanly.
 
 Kinds:
   bumps  smooth random hills          (feature = spatial frequency)
-  rocks  scattered flat-topped blocks (feature = density)   -- step-over obstacles
-  steps  tiled plateaus               (feature = tiles/m)   -- discrete footholds, sharp edges
-  waves  sinusoidal rolling ground    (feature = waves/m)   -- sustained up/down grades
+  rocks  scattered flat-topped blocks (feature = density)      step-over obstacles
+  steps  tiled plateaus               (feature = tiles/m)      discrete footholds, sharp edges
+  waves  sinusoidal rolling ground    (feature = waves/m)      sustained up/down grades
   mixed  one of the above, sampled per episode (training)
 
-Equal nominal height is not equal difficulty -- a sharp-edged step is far harder than a smooth
-hill of the same amplitude -- so each kind carries an amplitude factor that makes one curriculum
+Equal nominal height is not equal difficulty (a sharp-edged step is far harder than a smooth
+hill of the same amplitude), so each kind carries an amplitude factor that makes one curriculum
 `max_height` roughly comparable across kinds.
 """
 
@@ -48,7 +48,7 @@ def _bumps(nrow, rng, feature):
 
 
 def _rocks(nrow, rng, feature):
-    """Scattered flat-topped blocks with gaps between them -- step-over obstacles."""
+    """Scattered flat-topped blocks with gaps between them: step-over obstacles."""
     h = np.zeros((nrow, nrow))
     n = max(1, int(400 * feature))         # dense field; more/closer rocks with higher 'feature'
     for _ in range(n):

@@ -24,7 +24,6 @@ def ensure_protobuf_installed():
 
 
 def project_root():
-    # firmware/scripts/compile_protos.py -> firmware/scripts -> firmware -> repo root
     return Path(__file__).parent.parent.parent
 
 

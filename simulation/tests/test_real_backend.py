@@ -958,8 +958,6 @@ def test_a_refused_request_fails_the_connect_and_leaves_no_connection(fake, targ
     assert not any(port.is_open for port in fake.ports)
 
 
-# --- the serial link ---------------------------------------------------------------------------------------------
-
 @pytest.mark.parametrize("name, is_serial", [
     ("COM5", True), ("com12", True), ("/dev/ttyACM0", True), ("/dev/cu.usbmodem101", True),
     ("192.168.4.1", False), ("hexapod.local", False), ("127.0.0.1:8080", False), ("COMPUTER", False),
@@ -1050,8 +1048,6 @@ def test_robot_animate_follows_each_command_of_a_shell_without_waiting_for_acks_
     assert robot_animate.main(["--port", SERIAL_PORT, "shell"]) == 0
     assert time.monotonic() - started < robot_animate.ACK_WAIT_S
 
-
-# --- goal moves ----------------------------------------------------------------------------------------------------
 
 @pytest.fixture
 def goal_fake():

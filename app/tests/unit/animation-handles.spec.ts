@@ -36,7 +36,7 @@ describe('foot handle mapping', () => {
     }
   })
 
-  it('places a hand-computed point by the orient_robot mapping [y, z + 66, x] / 12', () => {
+  it('places a hand-computed point by the body-to-scene mapping [y, z + 66, x] / 12', () => {
     expectClose(stanceToScene([12, 24, -66]), [2, 0, 1])
     expectClose(sceneToOffset([2, 0, 1], [0, 0, -66]), [12, 24, 0])
   })

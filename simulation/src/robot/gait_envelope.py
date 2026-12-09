@@ -30,7 +30,7 @@ from src.robot import firmware_gait as fg
 from src.robot.animation import JOINT_LIMIT_DEG
 
 DEFAULT_SERVO_RAD_S = 13.1  # MG92B 0.08 s / 60 deg at the 6 V servo rail
-CADENCE_MAX = 3.0  # cycles/s, the ceiling of the legacy step_speed law (2 x 1.5)
+CADENCE_MAX = 3.0  # cycles/s, the ceiling of the stride-derived step_speed law (2 x 1.5)
 # Travel kept in reserve on every joint. The table is measured at grid points and sampled curves, and the firmware
 # interpolates it between them, where the feasible stroke can fall short of the interpolated one: with a 50.5 deg
 # coxa, 0.21 deg of tibia past travel at a 2 deg margin over 400 walkable postures of each stance (every classic gait

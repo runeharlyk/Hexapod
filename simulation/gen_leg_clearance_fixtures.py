@@ -195,7 +195,7 @@ def cases() -> list[Case]:
 def fixture_text() -> str:
     lines = [
         "# Leg-to-leg clearance fixtures, written by simulation/gen_leg_clearance_fixtures.py from src/robot/clearance.py",
-        "# and read by simulation/test_leg_clearance.py and firmware/test/test_leg_clearance. Regenerate, never edit.",
+        "# and read by simulation/tests/test_leg_clearance.py and firmware/test/test_leg_clearance. Regenerate, never edit.",
         "# radii: coxa femur tibia foot capsule radii, mm. margin: LEG_CLEARANCE_MM.",
         "# case: name, closest pair (two legs), clear (1 or 0), clearance mm, 18 joint angles in degrees (coxa, femur,",
         "# tibia per leg, in leg order).",

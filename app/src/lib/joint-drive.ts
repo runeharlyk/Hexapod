@@ -15,8 +15,8 @@ export const servoOfUrdfJoint = (index: number) => URDF_SERVOS[index]
  * Each leg's joint travel in degrees, coxa, femur and tibia per leg: a copy of the firmware's kinematics.h
  * JOINT_LIMIT_DEG, which tests/unit/joint-drive.spec.ts keeps equal to it. A corner coxa turns 90 degrees, its servo's
  * travel, a middle coxa 45, short of its servo connections meeting the body; the robot holds each coxa within its own
- * calibration's safe pulses as well. The URDF model's limits are this travel or wider (the test keeps every joint's no
- * narrower), the femur's down to -152.8.
+ * calibration's safe pulses as well. The URDF model's limits are this travel or wider, which the test checks for every
+ * joint; the femur's reaches down to -152.8.
  */
 export const JOINT_LIMIT_DEG = [
   [90, 90, 149],
@@ -87,7 +87,7 @@ export const limpServos = writable(0)
  * A joint as the robot takes it: the newest angle of each servo goes out, and while a write is under way only that
  * waits (DataBroker.emitVolatile), so a drag sends no backlog and its last angle always arrives while the link is up.
  */
-export const sendJoint = (joint: JointAngleData) =>
+const sendJoint = (joint: JointAngleData) =>
   dataBroker.emitVolatile(JointAngleData, joint, joint.servo)
 
 /** Sends the joints a 3D view's drag moves, for as long as `driving` holds and no longer. */

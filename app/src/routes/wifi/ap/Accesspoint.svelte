@@ -15,7 +15,6 @@
   import { topicSource } from '$lib/robot/settings-sources'
   import { watch } from '$lib/robot/watch'
 
-  // The robot answers the subscribe with its current status and pushes every change.
   const apState = watch(APStatus)
 
   const STATUS: { variant: 'success' | 'error' | 'warning'; label: string }[] = [

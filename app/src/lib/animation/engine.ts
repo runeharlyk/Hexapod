@@ -5,7 +5,7 @@ import { Animation, type Ease, type ParamId } from '$lib/platform_shared/animati
 import type { VirtualRobotModule } from '$lib/simulation/virtual-robot/virtual_robot.mjs'
 import type { Pose, Stance, Vec3 } from './model'
 
-export type ParamValues = ReadonlyMap<ParamId, number> | undefined
+type ParamValues = ReadonlyMap<ParamId, number> | undefined
 
 /**
  * The clamp mask's bit for angles that bring two legs within the firmware's clearance (animation.h LEGS_TOUCH), which

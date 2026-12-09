@@ -2,7 +2,7 @@
 
 `analytic_gait_action` in the env is the firmware's hand-written command->gait map with a fixed
 tripod<->bipod blend. That map is what the residual policies sit on top of, but it cannot express
-things the policy CAN do -- raise the body, change the duty factor, or re-phase the legs into a
+things the policy CAN do: raise the body, change the duty factor, or re-phase the legs into a
 wave/ripple gait. Benchmarking a policy against it therefore compares unequal authority and
 flatters the policy.
 
@@ -12,7 +12,7 @@ produce the *best open-loop gait for that terrain* and the policy has to beat th
 Leg phase pattern
 -----------------
 Legs are ordered [RF, RM, RR, LF, LM, LR] (robot faces +Y, +X is right). Rather than six free
-phases -- which mostly generate gaits with no support polygon -- the pattern is the standard
+phases (which mostly generate gaits with no support polygon), the pattern is the standard
 metachronal family:
 
     right: phi = [0, lag_r, 2*lag_r]          left: phi = contra + [0, lag_l, 2*lag_l]
@@ -38,7 +38,7 @@ import numpy as np
 # name -> (low, high) search bounds. Order defines the vector layout.
 BOUNDS = {
     # Stride gains: commanded m/s -> normalized stride, at blend 0 and 1. NOTE the inherited naming
-    # inversion from gait_coef.json -- `gx` gains the FORWARD axis (a[1] = step_y = body-Y) and `gy`
+    # inversion from gait_coef.json: `gx` gains the FORWARD axis (a[1] = step_y = body-Y) and `gy`
     # the LATERAL axis (a[0] = step_x = body-X), because the robot faces +Y. Kept as-is so existing
     # gait_coef.json files stay loadable.
     "gx0": (0.15, 0.70),
@@ -68,16 +68,17 @@ DIM = len(NAMES)
 
 # Free-phase variant. The metachronal family is a 3-parameter prior on a 5-dimensional space (leg 0
 # pins the clock), and sensitivity analysis showed phasing is the most influential thing in the whole
-# vector -- `lag_r` alone spans 0.85 of score, more than any other parameter. That is exactly when an
+# vector: `lag_r` alone spans 0.85 of score, more than any other parameter. That is exactly when an
 # unmeasured structural prior is worth testing, so this variant searches all five offsets directly.
 FREE_OFFSET_NAMES = ("o1", "o2", "o3", "o4", "o5")
 BOUNDS_FREE = {**BOUNDS, **{n: (0.0, 1.0) for n in FREE_OFFSET_NAMES}}
 NAMES_FREE = tuple(BOUNDS_FREE)
 DIM_FREE = len(NAMES_FREE)
 
-# The firmware's shipped tripod is SKEWED -- offsets [0, .52, .08, .58, .16, .66] rather than the
-# ideal [0, .5, 0, .5, 0, .5] -- and is not exactly representable in the metachronal family (the
-# closest member is lag_r=.52, lag_l=.58, contra=.58, off by up to .08 of a cycle on one leg).
+# The legacy analytic gait's tripod (firmware_gait.TRI_OFFSET, which hexapod_policy.h was trained
+# on) is SKEWED, offsets [0, .52, .08, .58, .16, .66] rather than the ideal [0, .5, 0, .5, 0, .5],
+# and is not exactly representable in the metachronal family (the closest member is lag_r=.52,
+# lag_l=.58, contra=.58, off by up to .08 of a cycle on one leg).
 # It is therefore NOT the origin of this search space. The legacy gait remains available exactly,
 # as the env's `gait_schedule=None` path, and is always benchmarked as its own arm; the search
 # reports whether anything in this family beats it.
@@ -119,7 +120,6 @@ class GaitSchedule:
     o4: float = float("nan")
     o5: float = float("nan")
 
-    # ------------------------------------------------------------------ vector interface
     @staticmethod
     def from_vector(x) -> "GaitSchedule":
         return GaitSchedule(**{k: float(v) for k, v in zip(NAMES, x)})
@@ -138,7 +138,6 @@ class GaitSchedule:
                 setattr(s, k, float(v))
         return s
 
-    # ------------------------------------------------------------------ gait engine interface
     def offsets(self) -> np.ndarray:
         """Per-leg phase offsets in [0,1) for legs [RF, RM, RR, LF, LM, LR]."""
         free = np.array([self.o1, self.o2, self.o3, self.o4, self.o5])
@@ -153,7 +152,7 @@ class GaitSchedule:
 
         a = [step_x, step_y, step_angle, step_height, gait_blend, phase_rate]. `gait_blend` is
         retained only as the stride-gain interpolator; the schedule supplies offsets/duty
-        directly, so it no longer selects the coordination pattern.
+        directly, so it does not select the coordination pattern.
         """
         vx, vy, yaw = float(cmd[0]), float(cmd[1]), float(cmd[2])
         speed = float(np.hypot(vx, vy))
@@ -177,9 +176,3 @@ def seed_schedule(coef: dict | None = None) -> GaitSchedule:
             if hasattr(s, k):
                 setattr(s, k, float(v))
     return s
-
-
-def clip_to_bounds(x) -> np.ndarray:
-    lo = np.array([BOUNDS[k][0] for k in NAMES])
-    hi = np.array([BOUNDS[k][1] for k in NAMES])
-    return np.clip(np.asarray(x, dtype=float), lo, hi)

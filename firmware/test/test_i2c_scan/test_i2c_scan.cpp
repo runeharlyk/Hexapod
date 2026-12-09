@@ -50,7 +50,7 @@ void test_the_scan_reports_exactly_the_devices_that_answer() {
     TEST_ASSERT(reported(found) == (std::vector<uint8_t> {0x1E, 0x40, 0x41, 0x68}));
 }
 
-// The reply was cut at 16 without a word, so 16 false hits below 0x1E hid every real device.
+// A reply cut at 16 without a word would let 16 false hits below 0x1E hide every real device.
 void test_more_than_sixteen_devices_are_all_reported() {
     std::vector<uint8_t> expected;
     for (uint8_t a = 0x10; a < 0x10 + 20; a++) {

@@ -329,7 +329,7 @@ def test_the_clearance_sweep_finds_a_touch_between_keyframes():
     params = an.resolve_params(a, None)
     assert all(an.pose_to_angles(an.evaluate(a, params, k.time, KIN), KIN)[1] == 0 for k in a.keyframes)
     assert an.pose_to_angles(an.evaluate(a, params, 0.5, KIN), KIN)[1] == an.LEGS_TOUCH
-    # The firmware's validation names the same frame: firmware/test/test_animation_validate.
+    # The firmware's validation names the same frame: firmware/test/test_animation_runner.
     assert an.clearance_error(a, KIN) == TOUCHING_CLIP_REFUSAL
 
 
@@ -504,7 +504,7 @@ def test_capture_pose_reads_offsets_from_a_body_state():
 
 # The runner adds a ride-height base to the body z before IK; every foot-to-joint conversion must see it.
 BASE_MM = 30.0
-WAVE = Path(__file__).resolve().parents[1] / "animations" / "wave.json"
+WAVE = Path(__file__).resolve().parents[2] / "animations" / "wave.json"
 
 
 def based_angles(pose, base=BASE_MM):

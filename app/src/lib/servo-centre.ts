@@ -5,7 +5,8 @@ export type CentreResult = { ok: true } | { ok: false; error: string }
 
 /**
  * Every servo to its calibrated centre pulse, for lining the joints up with their marks on the calibration page. The
- * robot does it at its next tick and only in IDLE; otherwise it refuses with its reason (firmware/src/main.cpp).
+ * robot does it at its next tick and only in IDLE; otherwise it refuses with its reason
+ * (firmware/src/request_handlers.cpp).
  */
 export const centreServos = async (
   link: RequestLink<{ servoCentre: object }, Reply> = dataBroker

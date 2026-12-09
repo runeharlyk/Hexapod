@@ -14,8 +14,8 @@ class CpuMonitor {
         float total;
     };
 
-    // Recomputes the window. The baselines below are not shared state -- exactly one task may call
-    // this; every other reader takes latest().
+    // Recomputes the window. The baselines below are not shared state: exactly one task may call this; every other
+    // reader takes latest().
     Usage sample() {
         Usage usage {0.f, 0.f, 0.f};
         int64_t now = esp_timer_get_time();

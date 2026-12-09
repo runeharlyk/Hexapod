@@ -129,10 +129,10 @@ class MotionInbox {
     // walk (gaitOffered), or refused for a style judged in a stance other than the one selected since.
     enum class GoalPost { ACCEPTED, HANDHELD_DRIVES, NOT_OFFERED, STANCE_CHANGED };
 
-    // Adapter task: a goal whose style was judged in `stance`, accepted, replacing one not yet taken, unless the
-    // handheld drives, its gait walks the default stance alone in the crab, or the stance selected is no longer
-    // `stance`, all decided under the one lock a stance posted meanwhile takes too. It drives the walk's sticks from
-    // now until it ends or an operator takes the walk back.
+    // Adapter task: accepts a goal whose style was judged in `stance`, replacing one not yet taken, unless the handheld
+    // drives, its gait walks only the default stance while in the crab, or the selected stance is no longer `stance`.
+    // All three are decided under the lock that a stance posted meanwhile takes too. An accepted goal drives the walk's
+    // sticks until it ends or an operator takes the walk back.
     GoalPost postGoal(const Goal &goal, const CommandMsg &style, GaitType gait, Stance stance, GoalOwner owner,
                       unsigned long nowMs) {
         std::lock_guard<std::mutex> lock(_mutex);
@@ -166,21 +166,24 @@ class MotionInbox {
         if (_goalDrives && owner == _goalOwner) _ownerHeardMs = nowMs;
     }
 
-    // Command worker. Each command is a full snapshot of the sticks and sliders, so the newest replaces one not yet
-    // taken. While the handheld drives, a client's command is dropped, centred or not: the app's heartbeat would stop
-    // the handheld's walk for a tick and move its posture. The handheld's own centred frame is its stop, and is walked.
-    // After the window the robot stays stopped: a client's stick off centre is dropped until a client has sent a
-    // centred command, so neither a script's keep-alive nor a stick the app held through the drive walks the robot
-    // again by itself while that client is the only one. Commands carry no client's identity, so one centred command
-    // ends the wait for every client, as the app and the scripts are last-writer between themselves anyway. A command
-    // dropped is no command to the dead-man either. Outside the window the handheld's centred frames, which it sends
-    // whenever it is switched on, are dropped whole while a client's command is in force, one the handheld left
-    // through, a goal's swallowed heartbeat included, so an idle handheld neither stops that client's walk nor moves
-    // its posture; with no client in force they are the handheld's commands, so a handheld on its own holds its trim
-    // and the dead-man watches it (roadmap 11.1b). While a goal drives the walk, a centred command is no command, its
-    // posture and the rest of it too: the heartbeats of the app, the facade and the ESP-NOW controller. A stick off
-    // centre, or the handheld moving any of its own, takes the walk back, so the goal ends and never writes the sticks
-    // again, and the command is walked.
+    // Command worker. A command is a full snapshot of the sticks and sliders, so the newest replaces one not yet taken.
+    //
+    // While the handheld drives, a client's command is dropped, centred or not: the app's heartbeat would stop the
+    // handheld's walk for a tick and move its posture. The handheld's own centred frame is its stop, and is walked.
+    // After the window the robot stays stopped: a client's off-centre stick is dropped until a client has sent a
+    // centred command, so neither a script's keep-alive nor a stick the app held through the drive restarts the walk
+    // by itself while that client is the only one. Commands carry no client identity, so one centred command ends the
+    // wait for every client; the app and the scripts are last-writer-wins between themselves anyway. A dropped command
+    // is no command to the dead-man either.
+    //
+    // Outside the window, the handheld's centred frames, which it sends whenever it is switched on, are dropped whole
+    // while a client's command that got past the handheld is in force (a heartbeat a goal swallowed included), so an
+    // idle handheld neither stops that client's walk nor moves its posture. With no client command in force they are
+    // the handheld's commands, so a handheld on its own holds its trim and the dead-man watches it.
+    //
+    // While a goal drives the walk, a centred command is dropped whole, posture included: these are the heartbeats of
+    // the app, the facade and the ESP-NOW controller. An off-centre stick, or the handheld moving any of its own,
+    // takes the walk back: the goal ends, never writes the sticks again, and the command is walked.
     void postCommand(const CommandMsg &c, unsigned long nowMs) {
         std::lock_guard<std::mutex> lock(_mutex);
         const bool handheldMoving = c.origin == CommandOrigin::HANDHELD_MOVING;
@@ -209,11 +212,11 @@ class MotionInbox {
         _commandMs = nowMs;
     }
 
-    // Mode worker, and the control task for its own hand-back, which so queues behind every mode that arrived before
-    // it. Modes are never merged, since a borrow and a hand-back are decided against the mode they find. One that the
-    // arbiter, from the mode applied last and with the runner's `busy` now, has apply a mode other than WALK ends the
-    // goal driving the walk on arrival, as a goal walks in WALK. An APPLIED is no request. Full, the queue drops its
-    // oldest, so the newest intent, a DEACTIVATED above all, is kept.
+    // Mode worker, and the control task for its own hand-back, so the hand-back queues behind every mode that arrived
+    // before it. Modes are never merged, since a borrow and a hand-back are decided against the mode they find. A mode
+    // for which the arbiter, judging from the mode applied last and the runner's `busy` now, applies anything but WALK
+    // ends the goal driving the walk on arrival, since a goal walks in WALK. An APPLIED is no request. A full queue
+    // drops its oldest, so the newest intent, a DEACTIVATED above all, is kept.
     void postMode(const ModeMsg &m, bool busy) {
         if (m.kind == ModeMsgKind::APPLIED) return;
         std::lock_guard<std::mutex> lock(_mutex);
@@ -291,9 +294,9 @@ class MotionInbox {
         _gait = gait;
     }
 
-    // Adapter task, before a gait is published or a goal accepted: whether the robot offers it, which a gait that walks
-    // the default stance alone (defaultStanceOnly) it does not while the crab is selected, a crab posted but not yet
-    // taken included, or the feet still stand on or step from it.
+    // Adapter task, before a gait is published or a goal accepted: whether the robot offers the gait. A gait that walks
+    // only the default stance (defaultStanceOnly) is not offered while the crab is selected (a crab posted but not yet
+    // taken included) or while the feet still stand on or step from it.
     bool gaitOffered(GaitType gait) const {
         std::lock_guard<std::mutex> lock(_mutex);
         return gaitOfferedLocked(gait);

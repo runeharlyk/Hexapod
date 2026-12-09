@@ -107,9 +107,9 @@ describe('isFieldless', () => {
 })
 
 // The 501 is what makes "firmware too old" exact, so it must mean nothing else: the `default:` of the correlation
-// handler in firmware/src/main.cpp answers it, without a message, and no other firmware code answers a 501. The handler
-// is part of setup() and does not build on the host, so its source is read; a structure the reading does not find
-// fails the test rather than passing it.
+// handler in firmware/src/request_handlers.cpp answers it, without a message, and no other firmware code answers a 501.
+// The handler does not build on the host, so its source is read; a structure the reading does not find fails the test
+// rather than passing it.
 const firmware = resolve(__dirname, '../../../firmware')
 
 const withoutCommentsAndStrings = (source: string) =>
@@ -120,7 +120,7 @@ const withoutCommentsAndStrings = (source: string) =>
     .replace(/'(?:\\.|[^'\\\n])*'/g, "''")
 
 const mustFind = (index: number, what: string) => {
-  if (index < 0) throw new Error(`firmware/src/main.cpp: ${what} not found`)
+  if (index < 0) throw new Error(`firmware/src/request_handlers.cpp: ${what} not found`)
   return index
 }
 
@@ -131,28 +131,30 @@ const block = (source: string, open: number) => {
     if (source[i] === '{') depth++
     else if (source[i] === '}' && --depth === 0) return source.slice(open + 1, i)
   }
-  throw new Error(`firmware/src/main.cpp: the block at ${open} is not closed`)
+  throw new Error(`firmware/src/request_handlers.cpp: the block at ${open} is not closed`)
 }
 
 // The `default:` arm of the switch over the request, at the switch's own depth: a nested switch's is not it.
 const unknownRequestArm = () => {
-  const main = withoutCommentsAndStrings(readFileSync(join(firmware, 'src/main.cpp'), 'utf-8'))
+  const handlers = withoutCommentsAndStrings(
+    readFileSync(join(firmware, 'src/request_handlers.cpp'), 'utf-8')
+  )
   const handler = mustFind(
-    main.indexOf('c.on<socket_message_CorrelationRequest>'),
+    handlers.indexOf('c.on<socket_message_CorrelationRequest>'),
     'the correlation handler'
   )
   const switchAt = mustFind(
-    main.indexOf('switch (req.which_request)', handler),
+    handlers.indexOf('switch (req.which_request)', handler),
     "the handler's switch over the request"
   )
-  const body = block(main, mustFind(main.indexOf('{', switchAt), "the switch's body"))
+  const body = block(handlers, mustFind(handlers.indexOf('{', switchAt), "the switch's body"))
   let depth = 0
   for (let i = 0; i < body.length; i++) {
     if (body[i] === '{') depth++
     else if (body[i] === '}') depth--
     else if (depth === 0 && /^default\s*:/.test(body.slice(i))) return body.slice(i)
   }
-  throw new Error("firmware/src/main.cpp: the switch's default: arm not found")
+  throw new Error("firmware/src/request_handlers.cpp: the switch's default: arm not found")
 }
 
 const firmwareSources = (dir: string): string[] =>
@@ -180,7 +182,7 @@ describe("the firmware's answer to a request it does not know", () => {
           )
         ].map(() => relative(firmware, path).replaceAll('\\', '/'))
       )
-    expect(found).toEqual(['src/main.cpp'])
+    expect(found).toEqual(['src/request_handlers.cpp'])
   })
 })
 

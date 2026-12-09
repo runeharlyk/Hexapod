@@ -139,11 +139,11 @@ const answersHttp = async (address: string, timeoutMs: number, signal?: AbortSig
 }
 
 // A robot is at the address when anything answers HTTP there and then the robot's socket greets.
-export const robotAnswersAt = async (address: string, signal?: AbortSignal) =>
+const robotAnswersAt = async (address: string, signal?: AbortSignal) =>
   (await answersHttp(address, SWEEP_TIMEOUT_MS, signal)) &&
   (await probeAddress(address, CONFIRM_TIMEOUT_MS, signal))
 
-export const candidateAddresses = () => [...new Set([...WELL_KNOWN_HOSTS, ...savedAddresses()])]
+const candidateAddresses = () => [...new Set([...WELL_KNOWN_HOSTS, ...savedAddresses()])]
 
 export interface CandidateStatus {
   address: string

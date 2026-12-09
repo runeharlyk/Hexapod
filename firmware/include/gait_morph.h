@@ -11,7 +11,7 @@
  * top. While it walks, a foot on the floor never moves on it, so no foot slips: the gait changes through the legs'
  * timing alone; once the stroke has eased away, the feet ease home as after any classic walk. A foot
  * lifts when the current pattern says, its swing stretched, or shortened as far as the servos allow, to land on the
- * current pattern's phase. Explored on a feet-only bench first; the firmware's virtual robot is the judge.
+ * current pattern's phase. The firmware's virtual robot is the judge.
  */
 namespace auto_morph {
 
@@ -46,7 +46,7 @@ inline float cyclic(float a, float b) { return wrap01(a - b + 0.5f) - 0.5f; }
  * The wave family's leg offsets at duty d: k(1 - d) front to rear down each side, the left side half a cycle on. TRI's
  * pattern at TRI_DUTY and WAVE's at WAVE_DUTY, the overlap shrinking to none at WAVE, where five feet stand anyway. It
  * is anchored at the middle legs, so as the duty moves the front and rear legs retime in opposite directions, each half
- * as far as anchored at either end; anchored at the front, the bench lost a leg's support in every transition.
+ * as far as anchored at either end; anchored at the front, a feet-only bench lost a leg's support in every transition.
  */
 inline void familyOffsets(float d, float (&out)[6]) {
     const float spacing = 1.0f - d + TRI_OVERLAP * (WAVE_DUTY - d) / (WAVE_DUTY - TRI_DUTY);

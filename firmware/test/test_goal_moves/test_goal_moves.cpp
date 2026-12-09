@@ -242,7 +242,8 @@ void test_a_slow_gaits_turn_arrives_within_its_tolerance_without_crawling() {
     }
 }
 
-// A transport's client registry as main.cpp wires it: a client that leaves is reported with its adapter and id.
+// A transport's client registry as transport_setup.cpp wires it: a client that leaves is reported with its adapter and
+// id.
 class FakeAdapter : public CommAdapterBase {
   public:
     bool hasClient() const override { return true; }
@@ -407,10 +408,10 @@ void test_every_gait_ends_an_arc_on_it() {
 // within 3.4 mm and 1.9 deg, and five of each are walked here. The pass count is held as a budget, at most one second
 // pass among the ten goals of a gait and speed: another toolchain's float functions can move an arrival by one 20 ms
 // call, about the 1.1 deg BI's full-speed turns have left, while a systematic return of corrective passes still fails;
-// the arrival on a predicted coast that this replaced took seven in TRI's ten at half speed. At a quarter of the speed
-// the stop steps too slowly to move the feet off their stance and a corrective pass may walk on until a step has
-// carried the robot to where the ease home sets it down, so only TRI's and BI's metre and right angle are walked, with
-// no pass budget; WAVE's and RIPPLE's metre outlasts GOAL_LIMIT_S there. Returns the passes the goal took.
+// an arrival judged on a predicted coast took seven in TRI's ten at half speed. At a quarter of the speed the stop
+// steps too slowly to move the feet off their stance and a corrective pass may walk on until a step has carried the
+// robot to where the ease home sets it down, so only TRI's and BI's metre and right angle are walked, with no pass
+// budget; WAVE's and RIPPLE's metre outlasts GOAL_LIMIT_S there. Returns the passes the goal took.
 static int walkToTarget(GaitType gait, const Goal &goal) {
     Rig &rig = newRig();
     standUp(rig);
@@ -456,11 +457,11 @@ void test_fast_and_slow_goals_reach_their_targets() {
 // what remains (test_stance holds the cap): its sideways walk, the crab's own axis, its turn and a short forward walk
 // end in one pass at full and half speed, as the default stance's goals do. Measured 2026-11-03 on TRI and BI, five
 // sideways targets (0.90 to 1.10 m), five turns (70 to 110 deg) and a forward 0.2 m per gait and speed ended in one
-// pass, within 2.5 mm and 0.7 deg; the arrival on a predicted coast that this replaced took three corrective passes in
-// TRI's five sideways targets at half speed, and three in BI's. A prediction that eased home onto the default stance's
-// feet ended TRI's 1.05 m at both speeds and its 0.95 m at half speed, and BI's 90 deg turn at full speed, TIMED_OUT,
-// while TRI's 1.0 m still reached it. The pass count is held to the budget of
-// test_fast_and_slow_goals_reach_their_targets, at most one second pass among a gait's eight goals here.
+// pass, within 2.5 mm and 0.7 deg; an arrival judged on a predicted coast took three corrective passes in TRI's five
+// sideways targets at half speed, and three in BI's. A prediction that eased home onto the default stance's feet ended
+// TRI's 1.05 m at both speeds and its 0.95 m at half speed, and BI's 90 deg turn at full speed, TIMED_OUT, while TRI's
+// 1.0 m still reached it. The pass count is held to the budget of test_fast_and_slow_goals_reach_their_targets, at most
+// one second pass among a gait's eight goals here.
 void test_a_goal_in_the_crab_ends_in_one_pass() {
     for (const GaitType gait : {GaitType::TRI_GATE, GaitType::BI_GATE}) {
         int corrective = 0;
@@ -529,8 +530,8 @@ void test_a_goal_of_a_centimetre_or_a_few_degrees_reaches_it() {
     }
 }
 
-// Review focus 1: the app's heartbeat, the facade's keep-alive and the ESP-NOW controller's centred packets carry a
-// posture, a speed, a stride and a tilt of their own; during a goal none of it changes a single joint angle.
+// The app's heartbeat, the facade's keep-alive and the ESP-NOW controller's centred packets carry a posture, a speed, a
+// stride and a tilt of their own; during a goal none of it changes a single joint angle.
 void test_centred_commands_during_a_goal_change_nothing() {
     const CommandMsg centred {0, 0, 0, 0.7f, -0.5f, -1, 1, 0.5f, -1};
     socket_message_ControllerInputData input = socket_message_ControllerInputData_init_zero;
@@ -613,7 +614,7 @@ void test_an_idle_handheld_after_a_goal_walks_no_stale_stick() {
     }
 }
 
-// Review focus 1: any stick off centre, from any source, cancels the goal and walks as the operator asks at once.
+// Any stick off centre, from any source, cancels the goal and walks as the operator asks at once.
 void test_an_off_centre_stick_cancels_the_goal_and_drives_the_walk() {
     for (int axis = 0; axis < 3; ++axis) {
         Rig &rig = newRig();
@@ -729,8 +730,8 @@ void test_an_auto_swap_at_rest_does_not_cancel_the_goal() {
     TEST_ASSERT_EQUAL(GoalState::REACHED, rig.state());
 }
 
-// Review focus 3: the dead-man stop guards the operator's stick; a goal walks on with no command at all, in the posture
-// of its style, after both the steering and the link timeouts would have stopped a walk.
+// The dead-man stop guards the operator's stick; a goal walks on with no command at all, in the posture of its style,
+// after both the steering and the link timeouts would have stopped a walk.
 void test_the_dead_man_timeout_does_not_stop_a_goal() {
     Rig &rig = newRig();
     standUp(rig);
@@ -776,8 +777,8 @@ void test_a_goal_ends_the_dead_man_stop_and_the_stop_returns_after_it() {
     TEST_ASSERT_INT_WITHIN(1, ticksFor(2.0f), silent);
 }
 
-// Ruling R19: the pose is a running goal's origin, so a reset is refused, and resets nothing, from the goal's
-// acceptance until it ends; one after it is taken.
+// The pose is a running goal's origin, so a reset is refused, and resets nothing, from the goal's acceptance until it
+// ends; one after it is taken.
 void test_an_odometry_reset_is_refused_while_a_goal_runs() {
     Rig &rig = newRig();
     standUp(rig);
@@ -800,7 +801,7 @@ void test_an_odometry_reset_is_refused_while_a_goal_runs() {
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0, rig.robot.odometry().y);
 }
 
-// Review focus 3: a cancel mid-stride stops the walk through the stop ramp and leaves no cadence.
+// A cancel mid-stride stops the walk through the stop ramp and leaves no cadence.
 void test_a_cancelled_goal_stops_with_no_cadence_left() {
     Rig &rig = newRig();
     walkingForward(rig);
@@ -813,8 +814,8 @@ void test_a_cancelled_goal_stops_with_no_cadence_left() {
     assertAtRest(rig);
 }
 
-// Review focus 2: a goal belongs to the client that asked for it, by transport and id. Another client leaving, on the
-// same transport or with the same id on another, leaves it walking; its own leaving cancels it.
+// A goal belongs to the client that asked for it, by transport and id. Another client leaving, on the same transport or
+// with the same id on another, leaves it walking; its own leaving cancels it.
 void test_the_owner_leaving_cancels_the_goal_and_another_client_leaving_does_not() {
     Rig &rig = newRig();
     // Each holds a Message and an encode buffer, some 4 KB: on the heap.
@@ -845,8 +846,8 @@ void test_the_owner_leaving_cancels_the_goal_and_another_client_leaving_does_not
     assertAtRest(rig);
 }
 
-// Ruling R8: a USB serial port the script closed is not reported while the host still polls the bus, so an owner that
-// sends nothing for OWNER_SILENCE_MS has gone. Its keep-alive every 0.2 s keeps the goal; another client's does not.
+// A USB serial port the script closed is not reported while the host still polls the bus, so an owner that sends
+// nothing for OWNER_SILENCE_MS has gone. Its keep-alive every 0.2 s keeps the goal; another client's does not.
 void test_an_owner_that_falls_silent_loses_its_goal() {
     Rig &rig = newRig();
     const auto serial = std::make_unique<FakeAdapter>();
@@ -894,7 +895,7 @@ void test_a_goal_stops_a_tuned_walk_and_walks_its_own_gait() {
     TEST_ASSERT_LESS_THAN_FLOAT(0.5f, relative(start, rig.robot.odometry()).distance);
 }
 
-// Review focus 4: the stance change and the body height a style settles into before the walk are no travel.
+// The stance change and the body height a style settles into before the walk are no travel.
 void test_settling_into_the_style_adds_no_travel() {
     Rig &rig = newRig();
     standUp(rig);
@@ -916,8 +917,7 @@ void test_settling_into_the_style_adds_no_travel() {
     TEST_ASSERT_EQUAL(GoalState::REACHED, rig.state());
 }
 
-// Review focus 5: a style outside the walkable region walks exactly as the walkable posture the sliders' clamp gives
-// it.
+// A style outside the walkable region walks exactly as the walkable posture the sliders' clamp gives it.
 void test_an_unwalkable_style_is_clamped_like_the_sliders() {
     float s1 = 0, h = 1, fd = -1;
     TEST_ASSERT_FALSE(postureWalkable(s1, h, fd, Stance::DEFAULT));
@@ -929,7 +929,7 @@ void test_an_unwalkable_style_is_clamped_like_the_sliders() {
     TEST_ASSERT_EQUAL_FLOAT(bodyHeightMm(h), asked.bodyHeight);
 }
 
-// Review focus 5: TUNED has no speed envelope to walk a goal on; it is refused, and nothing changes.
+// TUNED has no speed envelope to walk a goal on; it is refused, and nothing changes.
 void test_a_tuned_style_is_refused() {
     Rig &rig = newRig();
     standUp(rig);
@@ -942,7 +942,7 @@ void test_a_tuned_style_is_refused() {
     TEST_ASSERT_EQUAL(0, rig.pushes.size());
 }
 
-// Review focus 5: only a stand or a classic walk takes a goal: not deactivated, idle, animating or walking the policy.
+// Only a stand or a classic walk takes a goal: not deactivated, idle, animating or walking the policy.
 void test_a_goal_is_refused_unless_standing_or_walking() {
     for (const MOTION_STATE mode :
          {MOTION_STATE::DEACTIVATED, MOTION_STATE::IDLE, MOTION_STATE::ANIMATE, MOTION_STATE::WALK_NN}) {

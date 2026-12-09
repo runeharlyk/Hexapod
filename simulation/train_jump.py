@@ -2,7 +2,7 @@
 
 Direct 18-joint position control (bypasses the walking gait engine). Two tasks:
   --env vertical : crouch, explode straight up, land upright (hexapod_jump_env).
-  --env charge   : loaded directional leap -- charge/lean-back, then launch in a
+  --env charge   : loaded directional leap: charge/lean-back, then launch in a
                    commanded direction on release (hexapod_charge_jump_env).
 
   python train_jump.py --env vertical --timesteps 3_000_000 --num-envs 16 --tag jump_v2
@@ -25,8 +25,8 @@ from stable_baselines3.common.callbacks import EvalCallback, CheckpointCallback,
 from src.envs.hexapod_jump_env import make_jump_env
 from src.envs.hexapod_charge_jump_env import make_charge_jump_env, make_body_jump_env
 
-# "bodyjump": directional charge-jump driven by 7-D body kinematics (height/x/y/rpy/foot-spread)
-# instead of 18 joints -- same phased reward + curriculum, much smaller action space.
+# "bodyjump": directional charge-jump driven by 6-D body kinematics (foot-spread/height/x/y/roll/pitch)
+# instead of 18 joints: the same phased reward + curriculum, much smaller action space.
 ENV_FACTORY = {"vertical": make_jump_env, "charge": make_charge_jump_env, "bodyjump": make_body_jump_env}
 # per-env scalar to surface as terms/peak (best achievement this window)
 PEAK_KEY = {"vertical": "peak_air", "charge": "dist", "bodyjump": "dist"}
@@ -97,7 +97,7 @@ def main():
     ap.add_argument("--init-std", type=float, default=0.5,
                     help="initial action std (exploration around the standing start)")
     ap.add_argument("--target-kl", type=float, default=None,
-                    help="PPO early-stop KL per update (e.g. 0.02) -- caps update size, prevents "
+                    help="PPO early-stop KL per update (e.g. 0.02); it caps update size and prevents "
                          "catastrophic collapse from large sparse terminal rewards")
     ap.add_argument("--curriculum", action="store_true",
                     help="charge: ramp difficulty (vertical jump+land -> directional leap + random start)")

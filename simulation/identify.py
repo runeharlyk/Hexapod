@@ -48,7 +48,7 @@ from src.sim.mj_runtime import HexapodSim
 from src.sim.recording import Recording, load
 
 TICK_S = telemetry_stats.CONTROL_PERIOD_US / 1e6
-DEACTIVATED = 0           # MOTION_STATE position: the servos are off
+DEACTIVATED = 0           # MOTION_STATE wire value (ModesEnum): the servos are off
 STILL_DEG = 1e-3          # a written angle changing by more than this in a tick is a move
 STILL_MARGIN_S = 0.5      # the body settles for this long after a move
 MIN_STILL_SAMPLES = 40    # fresh IMU samples a noise estimate needs (1 s at the firmware's 40 Hz)

@@ -35,10 +35,6 @@ import time
 
 import numpy as np
 
-# --------------------------------------------------------------------------- #
-# LD500 / LDROBOT serial protocol
-# --------------------------------------------------------------------------- #
-
 HEADER = 0x54
 VERLEN = 0x2C
 POINTS_PER_PACKET = 12
@@ -122,17 +118,16 @@ class LD500Driver:
             pass
 
     def _read_packet(self):
+        """Sync to a header and return the next valid 47-byte packet."""
         import serial
 
-        """Sync to a header and return the next valid 47-byte packet."""
         while True:
-            # Refill buffer.
             need = PACKET_LEN - len(self._buf)
             if need > 0:
                 try:
                     chunk = self.ser.read(max(need, 256))
                 except serial.SerialException as e:
-                    print(f"  serial error: {e} -- attempting reconnect ...")
+                    print(f"  serial error: {e}; attempting reconnect ...")
                     if not self._reopen():
                         return None
                     continue
@@ -140,7 +135,6 @@ class LD500Driver:
                     return None
                 self._buf.extend(chunk)
 
-            # Find header pair.
             i = 0
             n = len(self._buf)
             found = -1
@@ -215,10 +209,6 @@ class LD500Driver:
         return ang[valid], dist[valid], q[valid]
 
 
-# --------------------------------------------------------------------------- #
-# Synthetic LiDAR (for --simulate, no hardware)
-# --------------------------------------------------------------------------- #
-
 class SimulatedLiDAR:
     """Ray-casts a fake room so the SLAM pipeline can run without hardware."""
 
@@ -239,7 +229,6 @@ class SimulatedLiDAR:
     def _cast(self, ox, oy, ang):
         best = 30.0
         dx, dy = math.cos(ang), math.sin(ang)
-        # Outer room interior walls.
         room = self.walls[0]
         for d in self._box_hits(ox, oy, dx, dy, room, inside=True):
             best = min(best, d)
@@ -280,10 +269,6 @@ class SimulatedLiDAR:
             yield angles.copy(), dist, q
 
 
-# --------------------------------------------------------------------------- #
-# Occupancy-grid SLAM
-# --------------------------------------------------------------------------- #
-
 class OccupancyGridSLAM:
     def __init__(self, size_m=16.0, res=0.03, max_range=12.0):
         self.res = res
@@ -295,7 +280,6 @@ class OccupancyGridSLAM:
         self.pose = np.array([0.0, 0.0, 0.0])  # x, y, theta (m, m, rad)
         self._prev_pts = None
 
-    # --- coordinate helpers --------------------------------------------------
     def _to_grid(self, x, y):
         ix = np.round(x / self.res).astype(int) + self.origin
         iy = np.round(y / self.res).astype(int) + self.origin
@@ -305,7 +289,6 @@ class OccupancyGridSLAM:
     def _polar_to_xy(ang, dist):
         return np.column_stack((dist * np.cos(ang), dist * np.sin(ang)))
 
-    # --- scan matching (ICP) -------------------------------------------------
     def _icp(self, cur_pts, prev_pts, iters=8):
         """Estimate the rigid (dx, dy, dtheta) that aligns cur onto prev."""
         if prev_pts is None or len(cur_pts) < 30 or len(prev_pts) < 30:
@@ -340,7 +323,6 @@ class OccupancyGridSLAM:
             return 0.0, 0.0, 0.0
         return tx, ty, theta
 
-    # --- main update ---------------------------------------------------------
     def update(self, ang, dist, lock_pose=False):
         pts_local = self._polar_to_xy(ang, dist)
 
@@ -352,7 +334,6 @@ class OccupancyGridSLAM:
             self.pose[2] += dth
         self._prev_pts = pts_local
 
-        # Transform endpoints into world frame.
         c, s = math.cos(self.pose[2]), math.sin(self.pose[2])
         wx = self.pose[0] + c * pts_local[:, 0] - s * pts_local[:, 1]
         wy = self.pose[1] + s * pts_local[:, 0] + c * pts_local[:, 1]
@@ -361,7 +342,6 @@ class OccupancyGridSLAM:
         return self.pose.copy()
 
     def _integrate(self, px, py, wx, wy, dist):
-        # Mark occupied endpoints (within range only).
         hit = dist < self.max_range
         ex, ey = self._to_grid(wx[hit], wy[hit])
         inb = (ex >= 0) & (ex < self.n) & (ey >= 0) & (ey < self.n)
@@ -381,10 +361,6 @@ class OccupancyGridSLAM:
     def prob_map(self):
         return 1.0 - 1.0 / (1.0 + np.exp(self.log))   # occupancy probability
 
-
-# --------------------------------------------------------------------------- #
-# Visualisation
-# --------------------------------------------------------------------------- #
 
 def run_slam(source, lock_pose=False, title="LD500 SLAM"):
     import matplotlib.pyplot as plt
@@ -457,10 +433,6 @@ def run_raw(source, title="LD500 raw scan"):
     plt.ioff()
 
 
-# --------------------------------------------------------------------------- #
-# Port auto-detection
-# --------------------------------------------------------------------------- #
-
 def autodetect_port(baud=DEFAULT_BAUD):
     import serial
 
@@ -478,10 +450,6 @@ def autodetect_port(baud=DEFAULT_BAUD):
             continue
     return None
 
-
-# --------------------------------------------------------------------------- #
-# Main
-# --------------------------------------------------------------------------- #
 
 def main():
     ap = argparse.ArgumentParser(description="LD500 LiDAR SLAM")

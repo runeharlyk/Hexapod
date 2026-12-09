@@ -206,7 +206,7 @@ const UPDATES = {
 
 export type SettingsUpdate = keyof typeof UPDATES
 
-// The firmware's reply to an mDNS update that names no valid host name (firmware/src/main.cpp).
+// The firmware's reply to an mDNS update that names no valid host name (firmware/src/request_handlers.cpp).
 const MDNS_HOSTNAME_REFUSAL = 'the hostname must be one DNS label: a-z, 0-9 and -'
 
 // firmware/include/settings/servo_settings.h, Servo_isValid: a coxa's centre within the servo's safe 500 to 2500 us,
@@ -225,7 +225,7 @@ const servoIsValid = (servo: Servo, id: number) => {
   )
 }
 
-// firmware/src/main.cpp, the camera settings update.
+// firmware/src/request_handlers.cpp, the camera settings update.
 const CAMERA_RANGE_REFUSAL = "a camera setting is out of the sensor's range"
 
 // firmware/include/settings/camera_settings.h, CameraSettings_valid.
@@ -308,7 +308,7 @@ const STOCK_HELD: Held = {
 }
 
 /**
- * The stock robot's stored settings, kept and served as the firmware does (firmware/src/main.cpp,
+ * The stock robot's stored settings, kept and served as the firmware does (firmware/src/request_handlers.cpp,
  * firmware/include/settings/settings_topics.h). Each group is a state topic: a subscribe is answered with the stored
  * group and then the ack, and a stored change is pushed to every subscribed client, never an update that leaves the
  * stored value as it was or one that is refused. A read, a snapshot, a push and an update's reply leave the passwords
@@ -332,7 +332,7 @@ export class StockRobot extends FakeRobot {
   }
 
   /**
-   * Takes a mode, a gait or a stance as the firmware does (firmware/test/test_stance), as simulation/test_real_backend.py's
+   * Takes a mode, a gait or a stance as the firmware does (firmware/test/test_stance), as simulation/tests/test_real_backend.py's
    * fake robot does: the crab, or feet that still stand on it, refuses AUTO and TUNED, answered with the gait in force,
    * and WALK_NN, the mode in force restated; WALK_NN refuses the crab, answered with the stance in force; the crab asked
    * for in AUTO or TUNED switches the gait to TRI_GATE first, pushed. The default stance asked for outside STAND and WALK

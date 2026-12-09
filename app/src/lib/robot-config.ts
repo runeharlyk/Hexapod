@@ -40,8 +40,8 @@ async function askOr(payload: RequestPayload, feature: string, refusal: string) 
   }
 }
 
-// What the robot holds now, from the topic's snapshot; a robot that cannot send one is named after this module's sentence.
-// With no link it fails at once, rather than after the feature flags' read has waited for one.
+// What the robot holds now, from the topic's snapshot; when the robot cannot send one, the error is `refusal` and the
+// reason. With no link it fails at once, rather than after the feature flags' read has waited for one.
 async function robotHolds<F extends StateTopic>(
   topic: F,
   feature: string,
@@ -130,7 +130,8 @@ const validI2c = ({ sda, scl, frequency }: PeripheralSettings) =>
 /**
  * Writes the calibration, then the peripheral settings. A calibration is only meaningful for the
  * servo layout it was made on, so a file with another servo count, or with I2C settings the robot
- * would refuse, is refused before anything is written. The robot answers a refused calibration with the one it kept, so the echo is checked.
+ * would refuse, is refused before anything is written. The robot answers a refused calibration
+ * with the one it kept, so the echo is checked.
  */
 export async function applyConfig(config: RobotConfig) {
   const current = await robotServos()

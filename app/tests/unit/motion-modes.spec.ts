@@ -1,5 +1,5 @@
 // The modes as they cross the wire (src/lib/motion.ts): each by its ModesEnum value, which the firmware's MOTION_STATE
-// carries too (firmware/include/motion_state_wire.h). POSE is gone and its 2 reserved, so the later modes keep their
+// carries too (firmware/include/motion_state_wire.h). The proto reserves POSE's 2, so the later modes keep their
 // numbers and a robot that reports 2 reports no mode this app knows.
 import { describe, expect, it } from 'vitest'
 import { ModesEnum } from '$lib/platform_shared/message'

@@ -4,8 +4,8 @@ Generating the model (rather than hand-authoring 6 legs) keeps it consistent wit
 `firmware_gait.py` / `firmware/include/kinematics.h`. Units are SI (firmware mm / 1000).
 
 Mass budget (total ~0.68 kg, measured on the real robot):
-  - base/body (chassis + battery + ESP32): ~0.35 kg
-  - per leg: coxa 0.010 + femur 0.030 + tibia 0.015 = 0.055 kg  -> 6 * 0.055 = 0.33 kg
+  - base/body (chassis + battery + ESP32 + the 6 body-mounted hip servos): 0.218 kg
+  - per leg: coxa 0.010 + femur 0.042 + tibia 0.025 = 0.077 kg  -> 6 * 0.077 = 0.462 kg
 
 MG92B servo model (@6V): ~0.08 s/60deg -> w_max ~ 13 rad/s; stall ~3.5 kg.cm ~ 0.34 N.m.
 
@@ -18,7 +18,7 @@ import math
 import os
 import sys
 
-# --- geometry (mm), from firmware/include/kinematics.h ---
+# Geometry (mm), from firmware/include/kinematics.h.
 MOUNT_X = [44.82, 61.03, 44.82, -44.82, -61.03, -44.82]
 MOUNT_Y = [74.82, 0.0, -74.82, 74.82, 0.0, -74.82]
 MOUNT_ANGLE_DEG = [45.0, 0.0, -45.0, -225.0, -180.0, -135.0]
@@ -28,20 +28,19 @@ J3_TIP = 97.0
 
 MM = 1e-3  # mm -> m
 
-# --- masses (kg) ---  measured: total 0.68, each LEG 0.077.
+# Masses (kg), measured: total 0.68, each LEG 0.077.
 # The hip/coxa servo is body-mounted (does NOT move with the leg) so its mass is in the base and the
 # coxa link is a light bracket; the two lower-leg servos (femur+tibia) move with the leg.
 M_BASE = 0.218   # whole body incl. the 6 body-mounted hip servos (split out as M_HIP below for inertia)
 M_HIP = 0.016    # each body-mounted coxa/hip servo, placed at its leg MOUNT so base rotational inertia
-                 # is realistic -- a uniform box under-estimates it badly (see build())
+                 # is realistic: a uniform box under-estimates it badly (see build())
 M_COXA = 0.010   # light bracket only (hip servo mass is in the base)
 M_FEMUR = 0.042  # femur link + its servo
 M_TIBIA = 0.025  # tibia link + servo; foot tip passive
 
-# --- actuator (MG92B) ---
 # Motor (torque) actuators; the servo PD + torque-speed clamp lives in mj_runtime (incl. position gain
 # SERVO_KP), so the values here are only backstops for the XML.
-CTRL_LIMIT = 1.5      # N.m motor ctrlrange -- loose backstop above the randomized motor torque
+CTRL_LIMIT = 1.5      # N.m motor ctrlrange, a loose backstop above the randomized motor torque
                       # (mj_runtime motor_torque_cap); the real limit is the clamp in mj_runtime._apply_servo
 NOLOAD_SPEED = 13.0   # rad/s, no-load speed (~0.08 s/60deg for MG92B @6V)
 ARMATURE = 0.003      # kg.m^2, reflected rotor+gearbox inertia (estimate; DR-scaled)
@@ -52,20 +51,19 @@ FRICTIONLOSS = 0.005
 # well, and TUNED's and WALK_NN's within 31.5 deg (kinematics.h TRAINED_COXA_LIMIT_DEG), which the model leaves to the
 # paths that drive them.
 COXA_RANGE = tuple(math.radians(limit) for limit in (90.0, 45.0, 90.0, 90.0, 45.0, 90.0))
-# Hinge limits follow the SERVO's travel, since the firmware applies no clamp of its own: a hobby
+# Hinge limits follow the SERVO's travel, as kinematics.h's JOINT_LIMIT_DEG does: a hobby
 # servo covers ~+/-90 deg about its center, and the firmware offsets the tibia command by +90 deg
-# (servo_controller.h), so the tibia's usable IK range is shifted far negative. The old symmetric
-# 2.2 rad tibia limit was inside the range a normal gait asks for (~134 deg at max step height), so
-# MuJoCo silently clamped the swing and the simulated foot never lifted as far as commanded.
-FEMUR_RANGE = 1.571   # rad, 90 deg: the real servo limit -- caps foot lift at ~52 mm
+# (servo_controller.h), so the tibia's usable IK range is shifted far negative. A symmetric
+# 2.2 rad tibia limit would sit inside the range a normal gait asks for (~134 deg at max step
+# height), so MuJoCo would silently clamp the swing and the foot would not lift as far as commanded.
+FEMUR_RANGE = 1.571   # rad, 90 deg: the real servo limit, which caps foot lift at ~52 mm
 TIBIA_RANGE = 2.6     # rad, 149 deg: clear of the ~134 deg the gait uses, short of folding back
 
-# --- init/contact ---
 INIT_Z = 0.075        # base spawn height (m); feet ~ -0.066 -> small clearance
 FOOT_RADIUS = 0.006   # m
 # Collision masks: feet (group 2) and the leg links/chassis (group 4) both collide with the
 # ground/terrain (group 1, affinity 6) but never with each other, so obstacles are solid against
-# shins and body while self-collision stays off (cheap, and legs cannot physically interfere).
+# shins and body while self-collision stays off (cheap; leg_clearance.py checks leg-to-leg contact).
 CT_GROUND, CA_GROUND = 1, 6
 CT_FOOT, CA_FOOT = 2, 1
 CT_LINK, CA_LINK = 4, 1
@@ -74,12 +72,12 @@ CT_LINK, CA_LINK = 4, 1
 # friction) keeps it grippy, not sticky: the foot won't slide but can still pivot freely.
 FOOT_FRICTION = "2.0 0.02 0.001"
 
-# --- terrain heightfield (model_terrain.xml) ---
+# Terrain heightfield (model_terrain.xml).
 HF_RADIUS = 5.0       # m, half-extent (matches the plane's rendered size)
 # m, max elevation at hfield data = 1.0. Physically neutral: randomize_hfield writes h*(amp/zmax)
-# so the realized height is amp regardless of this value -- it only sets the ceiling the curb sweep
-# can probe. Raised 0.15 -> 0.30 because the searched gaits cleared a 140 mm step, i.e. the old
-# ceiling was measuring the model, not the robot.
+# so the realized height is amp regardless of this value: it only sets the ceiling the curb sweep
+# can probe. It stays above the 140 mm step the searched gaits clear, so the sweep measures the
+# robot, not the model.
 HF_ZMAX = 0.30
 HF_N = 257            # grid rows/cols -> ~39 mm cells
 

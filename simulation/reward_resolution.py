@@ -1,7 +1,7 @@
 """How well does the training reward resolve gaits NEAR the optimum?
 
 `reward_alignment.py` measures rank agreement over a broad population of gaits, and gets rho ~= 0.81.
-That number is reassuring and misleading. A warm-started residual policy never visits a bad gait --
+That number is reassuring and misleading. A warm-started residual policy never visits a bad gait:
 it lives in a small neighbourhood of an already-good one, and the question that decides whether it
 can improve anything is whether the reward can order gaits *inside that neighbourhood*.
 

@@ -1,6 +1,6 @@
 """MuJoCo Gymnasium env for hexapod locomotion, designed for sim-to-real.
 
-Command: body-frame velocity vector [vx, vy] (m/s) + yaw rate (rad/s) -- what the reward tracks.
+Command: body-frame velocity vector [vx, vy] (m/s) + yaw rate (rad/s): what the reward tracks.
 
 Control modes (action space):
   - "foot":       18-D per-leg foot-position offsets (m) from the default stance -> IK -> joints.
@@ -16,10 +16,10 @@ Control modes (action space):
                   filters and decodes the action, runs the gait and solves the joints, so what the policy
                   learns on is the code it deploys onto.
 
-Observation (hardware-available ONLY -- open-loop servos have no encoders):
-  a HISTORY of the fast sensor frame -- gravity vector in body frame (3) + gyro (3)
+Observation (hardware-available ONLY: open-loop servos have no encoders):
+  a HISTORY of the fast sensor frame: gravity vector in body frame (3) + gyro (3)
   [+ per-foot contact (6) when obs_contact] at `obs_history` frames spaced HIST_STRIDE control
-  steps apart -- then rpy (3) + previous commanded joint angles (18) + gait phase clock
+  steps apart, then rpy (3) + previous commanded joint angles (18) + gait phase clock
   [sin, cos] (2) + control dt (1) + command (3) + previous action (act_dim).
   The history is what makes blind rough-terrain walking work: a single IMU frame cannot tell a
   slope from a bump mid-stance, whereas the recent trajectory can (implicit terrain estimation).
@@ -61,7 +61,7 @@ from src.robot.firmware_gait import (
 
 # residual_gait: analytic base sets velocity/turn direction, policy adjusts gait params + body height (6)
 # and adds foot residuals (18); zero action = the analytic gait, so it stays deploy-safe.
-# residual_sched: residual_gait plus authority over the coordination pattern itself -- duty factor
+# residual_sched: residual_gait plus authority over the coordination pattern itself: duty factor
 # and the metachronal leg phasing. The per-terrain gait search finds duty ~0.7-0.75 optimal on rough
 # ground, which residual_gait cannot reach: its blend axis only interpolates tripod(0.52)->bipod(0.35),
 # so it can make the duty LOWER and never higher.
@@ -70,7 +70,7 @@ ACT_DIM = {"foot": 18, "phase_gait": 6, "residual": 24, "residual_pure": 18, "re
 # The modes the robot's PolicyRunner decodes; they run the firmware's WALK_NN path.
 FIRMWARE_MODES = ("residual_pure", "residual_gait")
 
-# --- action scaling (m unless noted) ---
+# Action scaling (m unless noted).
 FOOT_XY_RANGE = 0.060
 FOOT_Z_RANGE = 0.050
 FOOT_RESIDUAL = 0.015  # per-leg residual authority; small so the policy nudges the analytic gait rather
@@ -78,7 +78,7 @@ FOOT_RESIDUAL = 0.015  # per-leg residual authority; small so the policy nudges 
 BODY_ZM_MM = 25.0      # mm, body ride-height authority (residual_gait): +action = taller/more clearance
 # residual_gait adds its deltas to the analytic gait's NORMALIZED params before clipping to [-1,1].
 # The analytic base parks step_height near the bottom of the range (~-0.95), so a unit delta could
-# only ever reach the lower half of the available lift -- hence extra gain on that one channel.
+# only ever reach the lower half of the available lift, hence extra gain on that one channel.
 # Order: [step_x, step_y, step_height, gait_blend, phase_rate].
 GAIT_DELTA_GAIN = (1.0, 1.0, 2.0, 1.0, 1.0)
 # residual_sched coordination authority, as deltas on the base schedule (zero action = base gait).
@@ -86,14 +86,14 @@ SCHED_DUTY_RANGE = 0.22    # +-, on stance fraction, clipped to PG_STAND_FRAC
 SCHED_LAG_RANGE = 0.25     # +-, on the metachronal lag and the left/right offset, in cycles
 # Leg phase offsets enter the gait as (clock + offset) mod 1, so a step change in an offset
 # teleports that foot along its trajectory. The policy therefore commands a TARGET phasing and the
-# env slews the actual offsets toward it -- retiming a leg is a physical act with a speed limit.
+# env slews the actual offsets toward it: retiming a leg is a physical act with a speed limit.
 SCHED_LAG_RATE = 0.6       # cycles/s of offset change
 
 # Firmware self-levelling (motion.h): the commanded body attitude tracks target + measured tilt,
 # lerped at `smoothing_factor` per 5 ms control tick. Without it here the policy trains against a
 # body that never auto-levels and then deploys onto one that does, competing for the same joints.
 # LEVEL_SIGN is +1 to match the firmware, which adds the body-frame pitch (imu_frame.h); the direction that
-# actually reduces tilt is measured, not assumed -- see check_self_level.py.
+# actually reduces tilt is measured, not assumed (check_self_level.py).
 SELF_LEVEL_SMOOTHING = 0.06   # firmware smoothing_factor
 SELF_LEVEL_TICK_S = 0.005     # firmware control period the factor was tuned at
 LEVEL_SIGN = 1.0
@@ -109,7 +109,7 @@ PG_HEIGHT = (10.0, 80.0)
 PG_STAND_FRAC = (0.35, 0.85)
 PG_PHASE_RATE = (0.0, 3.5)  # cyc/s; servo supports ~3.0-3.5 for fast walking (~0.55 m/s stable)
 
-# --- command sampling ranges (within the robot's achievable envelope so tracking is meaningful) ---
+# Command sampling ranges, within the robot's achievable envelope so tracking is meaningful.
 CMD_VX = (-0.25, 0.45)  # servo does ~0.55 m/s fwd; command near it so the policy pushes cadence
 CMD_VY = (-0.12, 0.12)
 CMD_YAW = (-1.0, 1.0)
@@ -118,11 +118,11 @@ ZERO_CMD_PROB = 0.05
 # parks the tracking kernel in its flat tail (no gradient) and teaches thrashing instead of care.
 # So the sampled translation range shrinks with terrain roughness.
 # MEASURED 2026-08-02: this throttle was calibrated against the legacy analytic gait, which could
-# not make good on fast commands over rough ground. It is wrong for a competent base gait -- the
-# searched gait achieves 0.92 of a 0.30 m/s command on 120 mm terrain -- and it was actively
+# not make good on fast commands over rough ground. It is wrong for a competent base gait (the
+# searched gait achieves 0.92 of a 0.30 m/s command on 120 mm terrain), and it was actively
 # crippling training: pinned at 0.12 m by the adaptive curriculum, it capped commands at 0.225 m/s
 # and the policy trained at a mean |vx| of 0.085 m/s, then had to be benchmarked at 0.15-0.30 m/s.
-# Default is now OFF (floor 1.0); pass terrain_speed_floor<1 to restore the old behaviour.
+# The default is therefore off (floor 1.0); a terrain_speed_floor below 1 turns the throttle on.
 TERRAIN_SPEED_REF = 0.09   # m of roughness at which the top commanded speed is cut to the floor
 TERRAIN_SPEED_FLOOR = 1.0  # fraction of the flat-ground command range that survives
 
@@ -131,11 +131,11 @@ TERRAIN_SPEED_FLOOR = 1.0  # fraction of the flat-ground command range that surv
 CTRL_DT_RANGE = (0.0125, 0.025)  # s -> 40..80 Hz control (nominal 50 Hz = 0.02)
 ACTION_TAU = 0.056               # s, output-filter time constant (alpha = exp(-dt/tau) ~ 0.7 at 50 Hz)
 
-# --- proprioceptive history (implicit terrain estimation) ---
+# Proprioceptive history (implicit terrain estimation).
 HIST_STRIDE = 3   # control steps between stacked frames: 4 frames span ~180 ms at 50 Hz
 
-# --- foot contact sensing (candidate hardware: FSR or microswitch under each silicone foot) ---
-# Faults are a property of the sensor, not of domain randomization, so they are ALWAYS applied --
+# Foot contact sensing (candidate hardware: FSR or microswitch under each silicone foot).
+# Faults are a property of the sensor, not of domain randomization, so they are ALWAYS applied:
 # evaluating a contact policy on a noise-free sensor would overstate what the hardware buys. They
 # are drawn from a dedicated RNG so that adding contact sensors does not shift the terrain/push
 # stream, keeping the with/without comparison paired.
@@ -158,7 +158,7 @@ STAND_Z = 0.066  # target body height (m)
 
 # Reward weights, overridable per-env so they can be TUNED AGAINST THE EVALUATION OBJECTIVE rather
 # than guessed. MEASURED 2026-08-02: under these defaults the searched gait and the legacy gait
-# score 2.818 vs 2.756 -- a 2 % gap -- while `rollout.score` rates them 0.90 vs 0.17 at 80 mm. The
+# score 2.818 vs 2.756 (a 2 % gap) while `rollout.score` rates them 0.90 vs 0.17 at 80 mm. The
 # tracking advantage (+0.51 r_vel) is cancelled by agitation, knock and yaw-drift penalties, so PPO
 # has almost no gradient toward the better gait and plenty toward suppressing body rate. That is
 # why policies started at the good gait converged well below it. See docs/terrain-locomotion.md.
@@ -170,8 +170,9 @@ REWARD_WEIGHTS = {
 
 # MuJoCo clamps a joint target outside jnt_range for free, so a policy (and the CMA-ES gait search
 # before it) is rewarded for motion the servos cannot make: the shipped gait asks 68.2 mm of foot
-# lift against a ~52 mm femur limit. On hardware that command is not clamped, it drives the servo
-# into its end stop and stalls there. Price the overshoot so the search stops buying it.
+# lift against a ~52 mm femur limit. On hardware ServoController::setAngles clips that command to
+# the joint's travel, so the foot never lifts as far as the search assumed. Price the overshoot so
+# the search stops buying it.
 
 # Analytic command -> gait-params map (deterministic; used by residual_pure mode and BC).
 # Coefficients live in GAIT_COEF so they can be tuned by optimize_gait.py (DE/CMA search) and
@@ -182,7 +183,7 @@ GAIT_COEF = {
     "blend_speed": 0.30, "pr_base": 0.2, "pr_slope": 2.0, "step_height": -0.5, "yaw_comp": 0.0,
     "step_depth": 0.002,  # mm; stance-phase downward push (traction). ~0 = off.
     "pr_yaw": 1.5,  # cadence gain for TURNING: an in-place turn has speed~0, so without this it barely
-                    # steps. Mirrors firmware advance_phase max(|len|/25, |angle|*1.5).
+                    # steps. Mirrors the firmware's phase advance (gait.h) max(|len|/25, |angle|*1.5).
 }
 _coef_file = os.path.join(os.path.dirname(__file__), "..", "resources", "gait_coef.json")
 if os.path.exists(_coef_file):
@@ -373,7 +374,6 @@ class HexapodMjEnv(gym.Env):
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, shape=(obs_dim,), dtype=np.float32)
         self.current_step = 0
 
-    # ------------------------------------------------------------------ reset
     def reset(self, *, seed=None, options=None):
         if seed is not None:
             self.np_random_, _ = gym.utils.seeding.np_random(seed)
@@ -463,7 +463,6 @@ class HexapodMjEnv(gym.Env):
         if self.firmware is not None:
             self.firmware.set_command(*self.cmd)
 
-    # ------------------------------------------------------------------ step
     def step(self, action):
         if self.firmware is not None:
             # The robot's path clips and filters the action itself.
@@ -647,10 +646,9 @@ class HexapodMjEnv(gym.Env):
         self.body.phi += k * (level_pitch - self.body.phi)
         self.body.omega += k * (level_roll - self.body.omega)
 
-    # ------------------------------------------------------------------ obs
     def _foot_contact_sensor(self):
         """Binary per-foot contact as a real switch/FSR would report it: a force threshold, plus
-        dropouts, false closes and (under DR) dead sensors -- the policy must treat it as a hint,
+        dropouts, false closes and (under DR) dead sensors: the policy must treat it as a hint,
         not ground truth, or it will not transfer."""
         c = (self._foot_force > CONTACT_FORCE_THRESH).astype(np.float32)
         r = self._contact_rng
@@ -670,9 +668,9 @@ class HexapodMjEnv(gym.Env):
         q = self.sim.base_quat()
         grav = _gravity_in_body(q)
         # The firmware path reads the gyro as FirmwareLoop feeds the firmware: the MPU6050's output, low-passed at
-        # 188 Hz (mpu6050.h DLPF_CFG = 1), as the mean over the 5 ms before this step. The robot reads its IMU only
-        # every 25 ms (hexapod.h readSensors) and PolicyCore takes that sample, up to 25 ms old, so this gyro is
-        # fresher than the robot's.
+        # 188 Hz (DLPF_CFG 1: mpu6050.h writes REG_CONFIG = 0x01), as the mean over the 5 ms before this step.
+        # The robot reads its IMU only every 25 ms (hexapod.h readSensors) and PolicyCore takes that sample, up to
+        # 25 ms old, so this gyro is fresher than the robot's.
         now = self.sim.data.time
         gyro = self.sim.mean_gyro(now - FIRMWARE_DT, now) if self.firmware is not None else self.sim.gyro()
         rpy = _quat_to_rpy(q)
@@ -693,7 +691,6 @@ class HexapodMjEnv(gym.Env):
                               np.array([self.dt], dtype=np.float32), self.cmd, self.prev_action])
         return obs.astype(np.float32)
 
-    # ------------------------------------------------------------------ reward
     def _reward_and_done(self):
         d = self.sim.data
         q = self.sim.base_quat()
@@ -780,7 +777,7 @@ class HexapodMjEnv(gym.Env):
             "bvx": fwd_vel,   # report forward (body-Y) as "bvx" so eval compares it to cmd[0]
             "bvy": lat_vel,   # lateral (body-X) vs cmd[1]
             "gait_blend": self.gait_blend,
-            # what the policy actually asked the gait engine for -- the adaptivity readout
+            # what the policy actually asked the gait engine for: the adaptivity readout
             "step_h": self.applied_step_height,
             "cadence": self.applied_cadence,
             "duty": self.applied_duty,

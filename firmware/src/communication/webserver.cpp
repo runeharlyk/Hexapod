@@ -28,7 +28,7 @@ void WebServer::config(size_t maxUriHandlers, size_t stackSize) {
     config_.open_fn = &WebServer::sessionOpened;
     config_.close_fn = &WebServer::sessionClosed;
     // A peer that vanished without closing is found within about 11 s instead of after minutes of
-    // retransmissions, so the control-loss stop in main.cpp follows it promptly.
+    // retransmissions, so the control-loss stop in transport_setup.cpp follows it promptly.
     config_.keep_alive_enable = true;
     config_.keep_alive_idle = 5;
     config_.keep_alive_interval = 2;
@@ -113,8 +113,8 @@ esp_err_t WebServer::httpHandler(httpd_req_t* req) {
         httpd_resp_set_hdr(req, "Vary", "Origin");
     }
 
-    // req->uri still carries the query string, so match on the path portion only -- otherwise every
-    // endpoint taking a query parameter falls through to the 404.
+    // req->uri still carries the query string, so match on the path portion only; otherwise every endpoint taking a
+    // query parameter falls through to the 404.
     const char* queryStart = strchr(req->uri, '?');
     const size_t pathLen = queryStart ? static_cast<size_t>(queryStart - req->uri) : strlen(req->uri);
 

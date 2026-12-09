@@ -18,8 +18,8 @@ export type Failure =
 
 export type Outcome<R extends Reply> = { kind: 'ok'; reply: R } | Failure
 
-// The firmware answers a request it does not know with a 501 (the `default:` of firmware/src/main.cpp's correlation
-// handler), which it answers to nothing else, so a 501 always means firmware older than the request.
+// The firmware answers a request it does not know with a 501 (the `default:` of firmware/src/request_handlers.cpp's
+// correlation handler), which it answers to nothing else, so a 501 always means firmware older than the request.
 const UNKNOWN_REQUEST = 501
 
 // Firmware up to v0.1.1, the current release, answers a request it does not know with a bare 400 instead, which it also
@@ -43,7 +43,8 @@ const FIELDLESS_REQUESTS: ReadonlySet<string> = (() => {
 })()
 
 // Requests with fields that firmware up to v0.1.1 does not know and that later firmware never refuses with a bare 400
-// (firmware/src/main.cpp gives each such refusal its reason): a bare 400 to these, too, is read as firmware too old.
+// (firmware/src/request_handlers.cpp gives each such refusal its reason): a bare 400 to these, too, is read as firmware
+// too old.
 const NEWER_THAN_V0_1_1: ReadonlySet<string> = new Set(['fileList', 'systemCommand'])
 
 const requestKey = (payload: object) =>

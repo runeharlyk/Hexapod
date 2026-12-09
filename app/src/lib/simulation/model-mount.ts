@@ -3,7 +3,7 @@ import type { URDFRobot } from 'urdf-loader'
 import { URDF_TO_BODY } from '$lib/model-frame'
 
 /** The simulation view's URDF model is drawn at 120 mm per URDF unit. */
-export const METRES_PER_URDF_UNIT = 0.12
+const METRES_PER_URDF_UNIT = 0.12
 
 /**
  * Hangs the URDF model in `body`, a group that carries MuJoCo's base pose in metres, so the model is drawn in the

@@ -21,7 +21,7 @@ class CameraSettingsService : public StatefulService<CameraSettings> {
 #if USE_CAMERA
         // An update handler runs after the update has released the service lock, which apply takes again after the
         // sensor's (camera_service::sensorMutex).
-        addUpdateHandler([this](const std::string &) { camera_service::apply(*this); }, false);
+        addUpdateHandler([this](const std::string &) { camera_service::apply(*this); });
 #endif
     }
 

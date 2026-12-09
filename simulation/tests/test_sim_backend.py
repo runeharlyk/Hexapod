@@ -95,7 +95,7 @@ def test_the_simulation_refuses_modes_it_does_not_run(sim):
         sim.set_mode(Mode.ANIMATE)
 
 
-# Clamped to the peak in each direction, which max_velocity's both-ways top may undercut. The classical gaits now walk
+# Clamped to the peak in each direction, which max_velocity's both-ways top may undercut. The classical gaits walk
 # the same peak both ways, so TUNED (its rightward peak, 0.088 m/s, is 9 % above its leftward one, measured) carries
 # the check.
 def test_a_velocity_beyond_the_gait_is_clamped_to_its_peak_that_way(sim):
@@ -190,7 +190,7 @@ def test_a_goal_square_closes_within_10_cm_and_5_degrees(standing):
 # BI is bound as TRI is. Its walk and arc met the bounds before the rest prediction (measured 2026-10-17 over 8 clock
 # phases: walk <= 3.6 cm, arc <= 3.9 cm and <= 0.9 deg), while its turn ended 2.6-3.2 deg short and its square did not
 # close (0.8-11.6 cm, up to 9.8 deg), as each turn's corrective pass started with a yaw of about 2 deg that the feet did
-# not command. Every goal now ends in one pass: the turn 1.2-1.5 deg past and the square within 6.0 cm and 2.3 deg
+# not command. Every goal ends in one pass: the turn 1.2-1.5 deg past and the square within 6.0 cm and 2.3 deg
 # (measured 2026-11-03 over 4 clock phases).
 @pytest.fixture
 def standing_bi():
@@ -243,7 +243,7 @@ def test_a_turn_right_after_an_odometry_reset_turns_its_angle(standing):
     assert turned == pytest.approx(90, abs=3)
 
 
-# Ruling R19: the pose is a running goal's origin, so a reset during the goal is refused and resets nothing; the
+# The pose is a running goal's origin, so a reset during the goal is refused and resets nothing; the
 # refusal raises out of the progress callback, which cancels the goal.
 def test_an_odometry_reset_during_a_goal_is_refused(standing):
     robot, backend = standing

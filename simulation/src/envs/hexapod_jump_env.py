@@ -1,6 +1,6 @@
 """MuJoCo Gymnasium env for a hexapod VERTICAL JUMP (sim-only demo).
 
-Goal: a single in-place hop -- crouch, explosively extend all legs, reach maximum
+Goal: a single in-place hop: crouch, explosively extend all legs, reach maximum
 apex height, land upright near the start. This is a different task from
 `hexapod_mj_env` (velocity tracking through the gait engine): a jump is a
 ballistic, fully-synchronized leg extension that the gait/Bezier engine cannot
@@ -12,14 +12,14 @@ Action (18-D, direct joint position targets):
   starting point, exactly like `--zero-final` for the walking policy), then learns
   to fold into a crouch (negative) and shoot to extension (positive).
 
-Observation (privileged -- this is a sim demo, NOT a sim-to-real target, so it may
+Observation (privileged: this is a sim demo, NOT a sim-to-real target, so it may
   read base height / vertical velocity that the real robot cannot sense):
   gravity in body (3) + gyro (3) + rpy (3) + base height (1) + base vz (1)
   + previous commanded joint angles (18) + normalized episode time (1)
   + previous action (18) = 48.
 
 Reward (see `_reward_and_done`): dense takeoff shaping (upward velocity while a foot
-  is still planted) + flight altitude (ONLY while airborne -- this is what blocks the
+  is still planted) + flight altitude (ONLY while airborne, which is what blocks the
   trivial "stand as tall as possible" exploit) + a terminal peak-apex bonus, minus
   tilt / spin / horizontal-drift penalties. Crash-terminates on flip or body-to-ground.
 """
@@ -39,7 +39,6 @@ STAND_Z = 0.066  # nominal body height (m); apex is measured above this
 # large authority so the policy can both fold into a deep crouch and fully extend.
 ACTION_SCALE = np.tile([0.4, 1.4, 1.4], 6).astype(np.float32)
 
-# --- reward weights ---
 W_TAKEOFF = 0.5    # upward body velocity while grounded (shapes the push-off)
 W_FLIGHT = 10.0    # altitude above stand while airborne (dense airtime x height)
 W_PEAK = 200.0     # terminal bonus on the highest apex reached (the true objective)
@@ -75,7 +74,6 @@ class HexapodJumpEnv(gym.Env):
         self.current_step = 0
         self._cur_action = np.zeros(18, dtype=np.float32)
 
-    # ------------------------------------------------------------------ reset
     def reset(self, *, seed=None, options=None):
         self.sim.reset_to_stand()
         self.prev_action[:] = 0.0
@@ -85,7 +83,6 @@ class HexapodJumpEnv(gym.Env):
         self._cur_action[:] = 0.0
         return self._get_obs(), {}
 
-    # ------------------------------------------------------------------ step
     def step(self, action):
         action = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
         self._cur_action = action
@@ -106,7 +103,6 @@ class HexapodJumpEnv(gym.Env):
         self.prev_joint_cmd = joint_cmd.astype(np.float32)
         return obs, float(reward), bool(terminated), bool(truncated), terms
 
-    # ------------------------------------------------------------------ obs
     def _get_obs(self):
         q = self.sim.base_quat()
         obs = np.concatenate([
@@ -121,7 +117,6 @@ class HexapodJumpEnv(gym.Env):
         ])
         return obs.astype(np.float32)
 
-    # ------------------------------------------------------------------ reward
     def _reward_and_done(self):
         d = self.sim.data
         q = self.sim.base_quat()

@@ -346,8 +346,6 @@ def test_a_failed_sit_still_deactivates():
     assert backend.closed
 
 
-# --- goal moves ----------------------------------------------------------------------------------------------------
-
 def _goals(**options):
     return _robot(mode=Mode.STAND, goals=True, **options)
 

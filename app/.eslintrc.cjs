@@ -26,8 +26,8 @@ module.exports = {
       parserOptions: {
         parser: '@typescript-eslint/parser'
       },
-      // svelte-check type-checks every name; this parser does not see a component's `generics` and calls them undefined,
-      // as typescript-eslint advises against no-undef in TypeScript for that reason.
+      // This parser does not see a component's `generics` and reports them as undefined, while svelte-check type-checks
+      // every name; typescript-eslint advises against no-undef in TypeScript for that reason.
       rules: {
         'no-undef': 'off'
       }

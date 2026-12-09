@@ -2,12 +2,8 @@ syntax = "proto3";
 
 package api;
 
-// Empty message for endpoints which only needs a status
+// Empty message for endpoints that only need a status.
 message EmptyMessage {}
-
-// =============================================================================
-// AP (Access Point) Settings - shared data types
-// =============================================================================
 
 enum APProvisionMode {
     AP_MODE_ALWAYS = 0;
@@ -40,10 +36,6 @@ message APStatus {
     uint32 station_num = 4;
 }
 
-// =============================================================================
-// Servo Settings - shared data types
-// =============================================================================
-
 message Servo {
     float center_pwm = 1;
     float direction = 2;
@@ -55,10 +47,6 @@ message Servo {
 message ServoSettings {
     repeated Servo servos = 1; // max 18 servos
 }
-
-// =============================================================================
-// WiFi STA Settings - shared data types
-// =============================================================================
 
 message WifiNetwork {
     string ssid = 1;
@@ -92,12 +80,12 @@ message WifiNetworkScan {
     uint32 encryption_type = 5;
 }
 
-// Response for /api/wifi/networks endpoint
+// The answer to a wifi_networks_get request.
 message WifiNetworkList {
     repeated WifiNetworkScan networks = 1;
 }
 
-// Response for /api/wifi/sta/status endpoint
+// The WiFi station's status, a state topic.
 message WifiStatus {
     uint32 status = 1;
     uint32 local_ip = 2;
@@ -111,10 +99,6 @@ message WifiStatus {
     uint32 dns_ip_1 = 10;
     uint32 dns_ip_2 = 11;
 }
-
-// =============================================================================
-// mDNS Settings - shared data types
-// =============================================================================
 
 message MDNSTxtRecord {
     string key = 1;
@@ -150,10 +134,6 @@ message MDNSQueryResponse {
     repeated MDNSQueryResult services = 1;
 }
 
-// =============================================================================
-// Peripheral Settings - I2C configuration
-// =============================================================================
-
 message PinConfig {
     int32 pin = 1;
     string mode = 2;
@@ -173,10 +153,6 @@ message PeripheralSettings {
     float mag_offset_z = 7;
 }
 
-// =============================================================================
-// Camera Settings - the sensor's image controls
-// =============================================================================
-
 // The values as the esp32-camera sensor_t holds them: framesize is a framesize_t, the rest are its ints and flags.
 message CameraSettings {
     uint32 framesize = 1;
@@ -191,10 +167,6 @@ message CameraSettings {
     bool vflip = 10;
     bool hmirror = 11;
 }
-
-// =============================================================================
-// File System - shared data types
-// =============================================================================
 
 message FileDeleteRequest {
     string path = 1;

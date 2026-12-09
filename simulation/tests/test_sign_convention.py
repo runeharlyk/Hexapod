@@ -13,7 +13,7 @@ from src.sim.firmware_loop import FirmwareLoop
 from src.sim.mj_runtime import HexapodSim
 
 FIXTURE = json.loads(
-    (Path(__file__).resolve().parents[1] / "platform_shared" / "sign_convention.json").read_text()
+    (Path(__file__).resolve().parents[2] / "platform_shared" / "sign_convention.json").read_text()
 )
 SAMPLING = FIXTURE["sampling"]
 LEGS = FIXTURE["legs"]

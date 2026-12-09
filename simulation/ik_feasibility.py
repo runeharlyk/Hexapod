@@ -1,7 +1,7 @@
 """Does a gait command joint angles the servos cannot reach?
 
 The IK clamps its acos arguments, and MuJoCo clamps to `jnt_range`, so an infeasible command does
-not throw -- it silently becomes a different foot trajectory. A gait can therefore score well while
+not throw: it silently becomes a different foot trajectory. A gait can therefore score well while
 relying on commands the hardware will never execute, and the sim-to-real gap shows up as "it looks
 nothing like the video".
 

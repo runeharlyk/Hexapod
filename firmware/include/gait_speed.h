@@ -48,10 +48,9 @@ constexpr float MIN_STRIDE_SHARE = 0.3f;
 
 // The speed-optimal stroke is the shortest sample within this share of the fastest sample's speed. Where the servos
 // bind, kappa grows with the stroke and several samples walk within 1e-4 of each other, which float and the
-// simulation's double order differently; a shorter stroke that walks as fast is the better step, and a share a
-// thousand times float's 1e-6 rounding of the lookup makes it unlikely, though not impossible, that the firmware and
-// the port pick different samples: a sample whose speed falls within float's rounding of the share's edge can still
-// split them.
+// simulation's double order differently. A shorter stroke that walks as fast is the better step. A share a thousand
+// times float's 1e-6 rounding of the lookup makes it unlikely, though not impossible, that the firmware and the port
+// pick different samples: a sample whose speed falls within float's rounding of the share's edge can still split them.
 constexpr float SPEED_TIE = 1e-3f;
 
 namespace gait_speed_detail {
@@ -231,7 +230,7 @@ void clampAlongRay(float& s1, float& h, float& fd, Feasible feasible) {
 
 // Pulls a posture the stance cannot walk into its walkable region, which keeps the legs apart: a walkable grid point
 // strides with every leg pair LEG_CLEARANCE_MM apart over every classic timing's cycle, and both resting stances keep
-// more than 30 mm at every posture (simulation/test_leg_clearance.py).
+// more than 30 mm at every posture (simulation/tests/test_leg_clearance.py).
 inline void clampPosture(float& s1, float& h, float& fd, Stance stance) {
     clampAlongRay(s1, h, fd, [stance](float a, float b, float c) { return postureWalkable(a, b, c, stance); });
 }
@@ -434,7 +433,7 @@ inline WalkTarget withStrokeCap(GaitType gait, const WalkTarget& w, int axis, fl
 }
 
 // AUTO walks the speed the stick asks of the fastest classic gait, BI: the stick's share of BI's top speed at the
-// posture and stride, on each axis, whichever gait walks it. AUTO walks the default stance alone.
+// posture and stride, on each axis, whichever gait walks it. AUTO walks only the default stance.
 struct AutoDemand {
     float speed[3]; // forward and lateral in mm/s, yaw in rad/s
     float speed01;  // its share of BI's top speed, summed over the axes like the stick

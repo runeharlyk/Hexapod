@@ -65,5 +65,5 @@ uv run python leg_clearance.py                                     # default swe
 uv run python leg_clearance.py --s1 -1 0 1 --h -1 0 1              # step-height and body-height sticks
 uv run python leg_clearance.py --grid 17 --phases 80 --gaits tripod tuned
 uv run python leg_clearance.py --list-hits --gaits tripod          # every colliding stick command
-uv run pytest -q test_leg_clearance.py
+uv run pytest -q tests/test_leg_clearance.py
 ```

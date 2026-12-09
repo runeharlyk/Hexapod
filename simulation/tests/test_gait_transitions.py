@@ -7,7 +7,7 @@ Without the swing replay of GaitController.step, the legs a fresh cycle finds mi
 floor in one tick at up to 3,100 deg/s.
 
 Mirrors the leaving tests too: once the stop ramp is inside the deadband the feet are eased home
-along a minimum-jerk path, where the exponential pull it replaced moved a joint 0.82 deg in a tick.
+along a minimum-jerk path; an exponential pull there moved a joint 0.82 deg in a tick.
 """
 
 import copy

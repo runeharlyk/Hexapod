@@ -13,8 +13,11 @@ const answering = (statusCode: number, errorMessage = '') => ({
 describe('calibrateImu', () => {
   it('explains every status the firmware answers with', async () => {
     // The firmware's codes, read from its handler so a renumbering there fails here.
-    const main = readFileSync(resolve(__dirname, '../../../firmware/src/main.cpp'), 'utf-8')
-    const handler = main.slice(main.indexOf('CorrelationRequest_imu_calibrate_tag'))
+    const handlers = readFileSync(
+      resolve(__dirname, '../../../firmware/src/request_handlers.cpp'),
+      'utf-8'
+    )
+    const handler = handlers.slice(handlers.indexOf('CorrelationRequest_imu_calibrate_tag'))
     const codes = [...handler.slice(0, handler.indexOf('break;')).matchAll(/status_code = (\d+)/g)]
     const ternary = handler.match(/Check::OK \? (\d+) : (\d+)/)
     const firmwareCodes = new Set([

@@ -39,13 +39,13 @@ struct StrokeCap {
  * Drives one goal to its target, called every time the caller predicts where the robot would come to rest if its sticks
  * centred now: the goal is judged on that rest pose, never on where the robot is. The remaining distance along the
  * goal's axis in the frame it started in, or the remaining turn on the unwrapped fused yaw, sets the driving stick: the
- * asked speed, slowed in proportion over the slowdown zone, never below MIN_FRACTION of it. The zone is SLOW_DOWN, or
- * the distance the asked speed covers in two stops' coasts when that is longer, so a fast walk has room to slow. Once
- * stopping now lands nearer the target than stopping on the next call would, or within ARRIVE_SLACK of the tolerance,
- * the pass has arrived for good: its sticks centre and it waits for the robot to come to rest. The settled pose is
- * judged: within the tolerance it has REACHED; otherwise a corrective pass walks the remainder, up to MAX_PASSES passes
- * in all, and then it has TIMED_OUT. So has a pass that takes longer than twice its expected time plus
- * TIMEOUT_MARGIN_S.
+ * asked speed, slowed in proportion over the slowdown zone, never below MIN_FRACTION of it. The zone is SLOW_DOWN_M
+ * (SLOW_DOWN_RAD for a turn or an arc), or the distance the asked speed covers in two stops' coasts when that is
+ * longer, so a fast walk has room to slow. Once stopping now lands nearer the target than stopping on the next call
+ * would, or within ARRIVE_SLACK of the tolerance, the pass has arrived for good: its sticks centre and it waits for the
+ * robot to come to rest. The settled pose is judged: within the tolerance it has REACHED; otherwise a corrective pass
+ * walks the remainder, up to MAX_PASSES passes in all, and then it has TIMED_OUT. So has a pass that takes longer than
+ * twice its expected time plus TIMEOUT_MARGIN_S.
  *
  * A straight walk holds the start heading with its turn stick and its start line with the stick across it, and is
  * judged on its cross-track as well; a settled pose on the target but off the line gets a pass that walks only across.
@@ -73,8 +73,8 @@ class GoalController {
     // stroke is what remains and its cadence stays at the short strokes' top cadence (1.23 a second on WAVE), so its
     // speed, and the rest's advance per call, falls in proportion to what remains: an approach with a time constant
     // of about 0.8 s, on which the remainder never falls under half one call's advance before the cap reaches the
-    // deadband. A WAVE turn at full speed took 6.7 s so, against 5.7 s with this slack; half the tolerance let a WAVE
-    // arc take a second pass (2026-11-03).
+    // deadband. A WAVE turn at full speed took 6.7 s that way, against 5.7 s with this slack; half the tolerance let a
+    // WAVE arc take a second pass (2026-11-03).
     static constexpr float ARRIVE_SLACK = 0.25f;
     static constexpr float CROSS_GAIN = 10.0f; // stick across the line per m off it
     static constexpr float CROSS_STICK_MAX = 0.3f;

@@ -141,9 +141,9 @@ class ServoController {
         reportJointTravel();
     }
 
-    // Commands beyond travel mean the gait is asking for motion the robot cannot make. Report per
-    // joint type -- which joint saturates identifies the cause, and an aggregate cannot -- but not
-    // at 200 Hz. Counts are per joint command, so the ceiling is 6 legs x window, not 1 per tick.
+    // Commands beyond travel mean the gait is asking for motion the robot cannot make. Report per joint type (which
+    // joint saturates identifies the cause, and an aggregate cannot), but not at 200 Hz. Counts are per joint command,
+    // so the ceiling is 6 legs x window, not 1 per tick.
     void reportJointTravel() {
         const int64_t now = esp_timer_get_time();
         if (now - _lastClampLog < 2000000) return;
@@ -170,9 +170,9 @@ class ServoController {
         }
     }
 
-    // Float -> uint16_t is undefined for negatives, and the manual pcaWrite() path already
-    // validates this range; the gait path did not. A coxa's pulse stays within the servo's safe span, which its angle's
-    // travel reaches only up to the float rounding of its edge.
+    // Float -> uint16_t is undefined for negatives, so the pulse is clipped to the PCA9685's 0 to 4095 counts. A coxa's
+    // pulse stays within the servo's safe span, which its angle's travel reaches only up to the float rounding of its
+    // edge.
     static uint16_t toPwm(float angle, const ServoCfg &cfg, int joint) {
         const float pwm = (angle + cfg.centerAngle) * cfg.direction * cfg.conversion + cfg.centerPwm;
         if (joint == 0) return (uint16_t)CLIP(pwm, (float)SERVO_SAFE_PULSE_MIN, (float)SERVO_SAFE_PULSE_MAX);

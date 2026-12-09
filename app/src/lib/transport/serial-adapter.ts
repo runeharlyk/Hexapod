@@ -4,7 +4,7 @@ import { type ITransport, type LinkStatus } from '../interfaces/transport.interf
 import { SERIAL_MAX_MESSAGE, SerialFrameDecoder, encodeSerialFrame } from './serial-framing'
 import { LatestFrames } from './latest-frames'
 
-// The ESP32-S3 native USB port is CDC, so the rate is ignored -- but the API demands one.
+// The ESP32-S3 native USB port is CDC, so the rate is ignored, but the API demands one.
 const BAUD_RATE = 921600
 // How often a robot that has not answered yet is pinged; it may still be booting.
 export const SERIAL_PROBE_INTERVAL_MS = 1000

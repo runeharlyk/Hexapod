@@ -20,10 +20,9 @@ TERRAIN_MODEL_PATH = os.path.join(os.path.dirname(__file__), "..", "resources", 
 CONTROL_DT = 0.02
 JOINT_NAMES = [f"{j}_{i}" for i in range(6) for j in ("coxa", "femur", "tibia")]
 
-# --- servo model (MG92B) ---
 # Motor (torque) actuators driven HERE by a cascaded position->velocity->torque loop, mimicking a hobby
 # servo's internal controller: position error sets a target velocity (capped at no-load speed), and a
-# stiff velocity loop applies up to stall torque to reach it -- full power on any error, a natural
+# stiff velocity loop applies up to stall torque to reach it: full power on any error, a natural
 # top-speed cap, and the velocity loop damps position-PD shaking.
 # Holding is asymmetric: driving, the joint gets at most its stall torque, but a load that would back-drive
 # it has to turn the gear train backwards, so a powered servo resists up to a larger holding torque
@@ -79,7 +78,7 @@ class HexapodSim:
         self.model.dof_solref[self.qvel_adr, 0] = 2.0 * self.model.opt.timestep
         self.model.dof_solimp[self.qvel_adr, :2] = (0.999, 0.9999)
         self.j_eff = SERVO_J_EFF
-        self.deadband = 0.0   # rad: gear-lash / PWM deadband -- no corrective torque within this of target
+        self.deadband = 0.0   # rad: gear-lash / PWM deadband, no corrective torque within this of target
         self.powered = True
         self.joint_target = self.stand_pose.copy()
         self.imu_site = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "imu")
@@ -152,8 +151,6 @@ class HexapodSim:
         # cascaded servo: position error -> target velocity -> stiff velocity loop -> torque (<=stall).
         # The target velocity is capped by (a) no-load speed (back-EMF) and (b) the max speed from which
         # the joint can still brake to a stop at the target with stall torque -> NO overshoot/ringing.
-        # target velocity capped by no-load speed AND by the max speed from which stall torque can still
-        # brake to a stop at the target -> no overshoot/ringing
         ae = np.abs(err)
         v_stop = np.sqrt(2.0 * (self.stall / self.j_eff) * ae)  # torque-limited stopping profile
         vel_des = np.sign(err) * np.minimum(self.kp * ae, np.minimum(v_stop, self.noload))
@@ -176,7 +173,7 @@ class HexapodSim:
     def body_targets_from_feet(self, body: BodyState) -> np.ndarray:
         return self.kin.inverse_kinematics(body, degrees=False)
 
-    # --- hardware-available state (for the RL observation) ---
+    # Hardware-available state (for the RL observation).
     def base_quat(self) -> np.ndarray:
         return self.data.qpos[3:7].copy()  # w, x, y, z
 
@@ -189,7 +186,7 @@ class HexapodSim:
         return float(np.arctan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z)))
 
     def body_tilt_deg(self) -> float:
-        """Angle between the body's up axis and world up (deg) -- how far off level the robot is."""
+        """Angle between the body's up axis and world up (deg): how far off level the robot is."""
         up_z = self.data.xmat[self.model.site_bodyid[self.imu_site]].reshape(3, 3)[2, 2]
         return float(np.degrees(np.arccos(np.clip(up_z, -1.0, 1.0))))
 
@@ -208,8 +205,8 @@ class HexapodSim:
         """One pass over the contact list -> (per-foot normal force N, total non-foot ground-contact
         force N, squared horizontal slip speed of planted feet).
 
-        The non-foot term is what a shin or the belly dragging on an obstacle costs; it only became
-        observable once the leg links and chassis were given collision masks.
+        The non-foot term is what a shin or the belly dragging on an obstacle costs; it is
+        observable because the leg links and chassis have collision masks (build_model.py).
         """
         d = self.data
         foot_force = np.zeros(6)

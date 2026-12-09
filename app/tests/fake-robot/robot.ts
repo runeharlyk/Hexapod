@@ -53,7 +53,7 @@ export const FACTORY_MDNS_SETTINGS = MDNSSettings.create({
  * The camera settings of a robot fresh from the factory (firmware/include/settings/camera_settings.h,
  * CameraSettings_defaults): VGA at quality 12.
  */
-export const FACTORY_CAMERA_SETTINGS = CameraSettings.create({ framesize: 10, quality: 12 })
+const FACTORY_CAMERA_SETTINGS = CameraSettings.create({ framesize: 10, quality: 12 })
 
 // Each state topic's value at boot, keyed by its field in the Message oneof: empty, but for the mDNS and camera
 // settings, which are the factory's. A robot that holds settings of its own (StockRobot) passes its values for the

@@ -34,9 +34,14 @@
   import ConnectDialog from './ConnectDialog.svelte'
   import NetworkDialog from './NetworkDialog.svelte'
   import { afterDelete, afterMove } from './selection'
-  import type { KnownNetworkItem, NetworkItem } from '$lib/types/models'
+  import type { KnownNetworkItem } from '$lib/types/models'
   import { ipToString, ipToU32 } from '$lib/proto-api'
-  import { WifiSettings, WifiStatus, type WifiNetwork } from '$lib/platform_shared/api'
+  import {
+    WifiSettings,
+    WifiStatus,
+    type WifiNetwork,
+    type WifiNetworkScan
+  } from '$lib/platform_shared/api'
   import { topicSource } from '$lib/robot/settings-sources'
   import { watch } from '$lib/robot/watch'
 
@@ -63,7 +68,6 @@
     dnsIp1: ipToU32(n.dns_ip_1 ?? '0.0.0.0'),
     dnsIp2: ipToU32(n.dns_ip_2 ?? '0.0.0.0')
   })
-  // The robot answers the subscribe with its current status and pushes every change.
   const wifiState = watch(WifiStatus)
 
   const settings = new Settings<WifiSettings>(
@@ -148,9 +152,9 @@
     })
   }
 
-  function connectToScanned(network: NetworkItem) {
+  function connectToScanned(network: WifiNetworkScan) {
     modals.close()
-    if (network.encryption_type === 0) {
+    if (network.encryptionType === 0) {
       connectWithPassword(network.ssid, '')
     } else {
       modals.open(ConnectDialog, {

@@ -29,7 +29,8 @@ class VirtualRobot {
     VirtualRobot(const VirtualRobot &) = delete;
     VirtualRobot &operator=(const VirtualRobot &) = delete;
 
-    // As main.cpp's controller-input handler: a command with a non-finite field is dropped, the rest clamped.
+    // As request_handlers.cpp's controller-input handler: a command with a non-finite field is dropped, the rest
+    // clamped.
     void command(CommandMsg c) {
         if (c.sanitize()) EventBus<CommandMsg>::publish(c);
     }
@@ -41,7 +42,8 @@ class VirtualRobot {
         if (c.sanitize()) EventBus<CommandMsg>::publish(c);
     }
     void setMode(MOTION_STATE mode) { EventBus<ModeMsg>::publish({mode}); }
-    // As main.cpp's gait and stance handlers: a gait the crab does not walk is refused, false, and published nowhere.
+    // As request_handlers.cpp's gait and stance handlers: a gait the crab does not walk is refused, false, and
+    // published nowhere.
     bool setGait(GaitType gait) { return _robot.requestGait(gait); }
     void setStance(Stance stance) { _robot.requestStance(stance); }
     void setImu(const Peripherals::Imu &imu) { Peripherals::setImu(imu); }
@@ -53,10 +55,12 @@ class VirtualRobot {
     void animationStop() { _robot.animationStop(); }
     void animationPose(const PoseMsg &pose) { _robot.animationPose(pose); }
     void animationControlLost() { _robot.animationControlLost(); }
-    // As main.cpp's handlers: a joint dragged in the app, and the calibration page's centring with its reply's status.
+    // As request_handlers.cpp's handlers: a joint dragged in the app, and the calibration page's centring with its
+    // reply's status.
     void setJoint(int servo, float degrees) { _robot.setJoint(servo, degrees); }
     int centreServos() { return _robot.centreServos(); }
-    // As main.cpp's handler of the servo page's switch: the boards woken or put to sleep, whatever the mode.
+    // As request_handlers.cpp's handler of the servo page's switch: the boards woken or put to sleep, whatever the
+    // mode.
     void servoSwitch(bool on) { EventBus<ServoStateMsg>::publish({on}); }
 
     void tick() {
@@ -76,7 +80,7 @@ class VirtualRobot {
     // The joint angles the motion produced on the last tick, in degrees, three per leg in leg order.
     const float *angles() const { return _sample.angles; }
     MOTION_STATE mode() const { return static_cast<MOTION_STATE>(_sample.mode); }
-    // Whether the handheld drives, as main.cpp's mode bridge reads it.
+    // Whether the handheld drives, as transport_setup.cpp's mode bridge reads it.
     bool handheldDriving() const { return _robot.motion().handheldDriving(); }
     // The last command as the telemetry reports it, in TickSample.command's order.
     const float *telemetryCommand() const { return _sample.command; }
@@ -129,8 +133,8 @@ class VirtualRobot {
     }
     // Takes effect on the next tick, as a reset from a transport does; refused while a goal drives.
     bool resetOdometry() { return _robot.resetOdometry(); }
-    // As main.cpp's goal_move handler, whose OTA check has no counterpart here: the reply's status. The goal starts on
-    // the next tick.
+    // As request_handlers.cpp's goal_move handler, whose OTA check has no counterpart here: the reply's status. The
+    // goal starts on the next tick.
     int goalMove(const Goal &goal, const CommandMsg &style, GaitType gait, GoalOwner owner = {}) {
         return _robot.startGoal(goal, style, gait, owner);
     }

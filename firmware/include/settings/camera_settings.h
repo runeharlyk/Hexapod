@@ -49,7 +49,7 @@ inline const char* CameraSettings_refusalBy(uint16_t pid, const CameraSettings& 
     return nullptr;
 }
 
-// What camera_service::init() set before the settings were stored: VGA at quality 12, the rest at the sensor's
+// What camera_service::init() sets before it applies the stored settings: VGA at quality 12, the rest at the sensor's
 // power-on values.
 inline CameraSettings CameraSettings_defaults() {
     CameraSettings settings = api_CameraSettings_init_zero;

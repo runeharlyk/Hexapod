@@ -74,7 +74,7 @@ export const saveDraft = (a: Animation): DraftRef | null => {
 export const deleteDraft = (name: string): boolean =>
   storeDrafts(Object.fromEntries(Object.entries(currentDrafts()).filter(([key]) => key !== name)))
 
-export const draftRef = (name: string): DraftRef | null => {
+const draftRef = (name: string): DraftRef | null => {
   const json = currentDrafts()[name]
   return json === undefined ? null : { name, fingerprint: fingerprintOf(json) }
 }

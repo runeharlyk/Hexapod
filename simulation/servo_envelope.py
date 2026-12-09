@@ -88,7 +88,6 @@ class Refused(Exception):
     pass
 
 
-# --- on the robot ---------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class JointRange:
     """Where one joint may be commanded, in the telemetry's angles."""
@@ -303,7 +302,6 @@ def session(robot: Robot, operator, directory: Path, routines, args) -> dict:
     return results
 
 
-# --- from the recordings --------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Command:
     t_s: float  # the tick it took effect on, robot clock

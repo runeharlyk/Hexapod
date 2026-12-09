@@ -3,7 +3,7 @@ import { ask, RequestFailed, type Reply, type RequestLink } from '$lib/transport
 
 export type CalibrationResult = { ok: true } | { ok: false; error: string }
 
-// The refusals of the imu_calibrate request the firmware gives no reason for (firmware/src/main.cpp).
+// The refusals of the imu_calibrate request the firmware gives no reason for (firmware/src/request_handlers.cpp).
 const REFUSALS: Record<number, string> = {
   409: 'Deactivate the robot first, so it lies on its belly.',
   422: 'The robot moved or lies tilted. Put it on a level floor and keep it still.',

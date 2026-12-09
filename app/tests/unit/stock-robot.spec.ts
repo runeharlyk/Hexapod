@@ -179,7 +179,8 @@ describe('the stock robot', () => {
     expect(robot.held.servoSettings.servos[9].centerAngle).toBe(90)
   })
 
-  // firmware/src/main.cpp asks the fitted sensor first and the range second, and gives each refusal its reason.
+  // firmware/src/request_handlers.cpp asks the fitted sensor first and the range second, and gives each refusal its
+  // reason.
   it('refuses a camera value the sensor lacks before one out of range, and says why for either', async () => {
     const broker = await join()
     const stored = robot.held.cameraSettings

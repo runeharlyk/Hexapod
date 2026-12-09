@@ -147,7 +147,8 @@
   }
 
   // The gait and the stance shown are those the robot reports, as the controller shows the real robot's: the robot takes
-  // a request on its next tick, refuses AUTO and TUNED in the crab, and switches either to TRI_GATE for the crab.
+  // a request on its next tick, refuses AUTO and TUNED in the crab, and switches from either to TRI_GATE when the crab
+  // is asked for.
   function followReports(robot: VirtualRobot) {
     const gait = Object.values(GaitType)[robot.gait()]
     if (gait !== undefined && gait !== get(simulation.gait)) simulation.gait.set(gait)
