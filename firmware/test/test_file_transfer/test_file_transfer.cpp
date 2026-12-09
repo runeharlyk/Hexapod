@@ -262,9 +262,8 @@ void test_a_large_directory_is_listed_in_pages_each_entry_once() {
     TEST_ASSERT_TRUE(std::adjacent_find(seen.begin(), seen.end()) == seen.end());
 }
 
-// Refactor guard (the first implementation was correct, only unbounded in memory, and the next read every entry's size
-// on every scan): every window of a directory many pages long, at offsets on and off the page boundaries, equals the
-// same window of the independently sorted whole, sizes included.
+// The paged listing against an independent sort of the whole: every window of a directory many pages long, at offsets
+// on and off the page boundaries, equals the same window of the sorted whole, sizes included.
 void test_every_page_of_a_mixed_directory_matches_the_sorted_listing_at_any_offset() {
     const size_t count = 4 * PAGE + 11;
     struct Expected {

@@ -1,9 +1,6 @@
-// Host-side tests for the gait engine. GaitController is header-only float math with no ESP
-// dependency, so the coordination invariants the robot depends on are checkable off-device.
-//
-// The previous test in this directory timed 1000 steps and asserted a wall-clock budget. Host
-// timing says nothing about the 5 ms control loop on the ESP32-S3, so it is replaced by the
-// invariants that actually break when the gait tables or stroke signs are edited.
+// Host-side tests for the gait engine. GaitController is header-only float math with no ESP dependency, so the
+// coordination invariants the robot depends on are checkable off-device. Host timing says nothing about the 5 ms
+// control loop on the ESP32-S3, so no test here asserts a wall-clock budget.
 
 #include <unity.h>
 
@@ -128,9 +125,9 @@ void test_tripod_keeps_three_feet_loaded() {
     }
 }
 
-// A schedule that is not its own mirror image yaws the body on every cycle: the tripod's old in-group
-// stagger turned it about 16 deg/min in the simulation. The bipod is left out: its pairs only mirror onto
-// the same schedule run backwards, and the symmetric tetrapod pairing drifted far more in the simulation.
+// A schedule that is not its own mirror image yaws the body on every cycle: a tripod staggered within its groups turned
+// it about 16 deg/min in the simulation. The bipod is left out: its pairs only mirror onto the same schedule run
+// backwards, and the symmetric tetrapod pairing drifted far more in the simulation.
 void test_every_schedule_but_the_bipod_is_its_own_mirror_half_a_cycle_on() {
     for (const GaitType type : {GaitType::TRI_GATE, GaitType::WAVE, GaitType::RIPPLE}) {
         gait_state_t gait = makeGait(type, 0, 0, 0);
@@ -234,9 +231,9 @@ void test_swing_lifts_the_foot_and_stance_keeps_it_down() {
 }
 
 void test_swing_reaches_its_end_without_a_jump() {
-    // (1 - t)^11 underflows float32 once 1 - t drops below ~8e-5. Built by dividing back up from that
-    // power, every Bernstein weight was zero for the last ticks of a swing and the foot was commanded
-    // to the curve's origin, a jump of half the stride, about once a swing in a hundred at 5 ms ticks.
+    // (1 - t)^11 underflows float32 once 1 - t drops below ~8e-5. Built by dividing back up from that power, every
+    // Bernstein weight would be zero for the last ticks of a swing and the foot would be commanded to the curve's
+    // origin, a jump of half the stride, about once a swing in a hundred at 5 ms ticks.
     gait_state_t gait = makeGait(GaitType::TRI_GATE, 60.0f, 0.0f, 0.0f);
     GaitController controller;
     controller.setGait(gait);
@@ -400,11 +397,9 @@ void test_inverse_kinematics_holds_the_nominal_stance() {
     }
 }
 
-// --- Locomotion command ramp (issue #7) -------------------------------------------------------
-// The command used to be written straight into gait_state, so a stick slammed forward changed the
-// stride between one 5 ms tick and the next. These pin the ramp's shape rather than just its
-// existence: a ramp that snapped, overshot, or depended on loop rate would still "smooth" but would
-// not be what the robot needs.
+// Written straight into gait_state, a stick slammed forward would change the stride between one 5 ms tick and the next.
+// These pin the ramp's shape rather than just its existence: a ramp that snapped, overshot, or depended on loop rate
+// would still "smooth" but would not be what the robot needs.
 
 namespace {
 gait_state_t rampState() {
@@ -489,10 +484,9 @@ void test_command_ramp_leaves_the_gait_schedule_alone() {
     TEST_ASSERT_EQUAL_FLOAT(0.5f, cur.offset[1]);
 }
 
-// --- Stance repositioning (issue #9) ----------------------------------------------------------
-// With no locomotion command but a changed stance target, step() runs the gait anyway so each foot
-// is lifted and placed on its own swing instead of dragged. Nothing covered this path before: every
-// other test uses snapDefaultFootTarget(), which teleports the stance and skips it entirely.
+// With no locomotion command but a changed stance target, step() runs the gait anyway so each foot is lifted and placed
+// on its own swing instead of dragged. Every other test uses snapDefaultFootTarget(), which teleports the stance and
+// skips this path entirely.
 
 void test_stance_change_walks_the_feet_to_the_new_target() {
     GaitController controller;
@@ -559,10 +553,10 @@ void test_settled_legs_hold_station_while_others_reposition() {
     }
 }
 
-// A foot that begins a repositioning swing finishes it. Holding station used to be decided every tick, so a foot left
-// a little off its target swung for it and, once its anchor came within 0.5 mm mid-swing while another foot was still
-// stepping (foot 2 here, whose swing overlaps foot 0's), dropped to the floor in one tick. A swing descends about
-// 0.5 mm a tick at this cadence; 2 mm tells that from a drop.
+// A foot that begins a repositioning swing finishes it. With holding station decided every tick, a foot left a little
+// off its target would swing for it and, once its anchor came within 0.5 mm mid-swing while another foot was still
+// stepping (foot 2 here, whose swing overlaps foot 0's), drop to the floor in one tick. A swing descends about 0.5 mm a
+// tick at this cadence; 2 mm tells that from a drop.
 void test_a_repositioning_swing_once_begun_is_finished() {
     GaitController controller;
     controller.snapDefaultFootTarget(STAND);
@@ -591,9 +585,9 @@ void test_a_repositioning_swing_once_begun_is_finished() {
 }
 
 // A cycle starts every swing from where the feet stand. A stance change ends as the last foot's anchor comes within
-// 0.5 mm, mid-swing, and that foot was left flagged as swinging; a walk started next with it in swing did not take a
-// new swing start and pulled its anchor back toward the old stance, 30 mm here, in one tick. A walking foot moves
-// 1-2 mm a tick; 5 mm tells that from a jump.
+// 0.5 mm, mid-swing; a walk started next with that foot still flagged as swinging and no new swing start would pull
+// its anchor back toward the old stance, 30 mm here, in one tick. A walking foot moves 1-2 mm a tick; 5 mm tells that
+// from a jump.
 void test_a_walk_after_a_stance_change_starts_its_swings_from_the_new_stance() {
     GaitController controller;
     controller.snapDefaultFootTarget(STAND);
@@ -647,8 +641,8 @@ void test_walking_still_swings_every_foot() {
 }
 
 void test_nominal_stance_is_inside_joint_travel() {
-    // The servo path now clamps to JOINT_LIMIT_DEG. If the resting stance itself needed a clamp the
-    // robot would fight its own end stops while standing still, so pin that it does not.
+    // The servo path clamps to JOINT_LIMIT_DEG. If the resting stance itself needed a clamp the robot would fight its
+    // own end stops while standing still, so pin that it does not.
     Kinematics kin;
     BodyStateMsg body = makeBody();
     float angles[18];
@@ -660,8 +654,8 @@ void test_nominal_stance_is_inside_joint_travel() {
 }
 
 void test_walking_stays_inside_joint_travel() {
-    // A moderate walk must be executable without clamping. The tuned gait's own envelope is pinned
-    // separately by test_tuned_gait_is_feasible_at_the_bench_envelope.
+    // A moderate walk must be executable without clamping. The tuned gait's own envelope is pinned separately by the
+    // test_tuned_* tests below.
     GaitController controller;
     controller.snapDefaultFootTarget(STAND);
     gait_state_t gait = makeGait(GaitType::TRI_GATE, 0, 40, 0);
@@ -684,11 +678,10 @@ void test_walking_stays_inside_joint_travel() {
     TEST_ASSERT_TRUE_MESSAGE(worst[2] <= 0.0f, "tibia exceeds travel while walking");
 }
 
-// The searched gait's foot lift is only reachable at the bottom of the s1 trim. At the default trim
-// the femur is commanded past travel from stride ~40 mm upward; at the top of the trim it is out of
-// range at every stride. At the bottom the femur is clean across the entire forward x turn plane --
-// the plane the bench ladder is driven over -- which is the claim the hardware test relies on.
-// Lateral is the exception and is characterized separately below.
+// The searched gait's foot lift is only reachable at the bottom of the s1 trim. At the default trim the femur is
+// commanded past travel from stride ~40 mm upward; at the top of the trim it is out of range at every stride. At the
+// bottom the femur is clean across the entire forward x turn plane (the plane the bench ladder is driven over), which
+// is the claim the hardware test relies on. Lateral is the exception and is characterized separately below.
 void test_tuned_lift_trim_keeps_the_femur_inside_travel() {
     float worst[3] = {0, 0, 0};
     float peak[3] = {0, 0, 0};
@@ -704,11 +697,11 @@ void test_tuned_lift_trim_keeps_the_femur_inside_travel() {
                              "femur exceeds travel on the forward x turn plane at the bottom of the lift trim");
 }
 
-// Lateral is the axis that breaks the femur once combined with forward and turn, and there is no
-// safe margin: with adversarial signs even a tenth of lateral stick costs ~0.5 deg of femur travel
-// on a full forward+turn command, growing roughly linearly to ~15 deg at full lateral. Recorded
-// rather than gated, because the useful conclusion is operational -- do not push all three sticks at
-// once -- and because pure lateral on its own is entirely feasible (it saturates at ~28 mm stride).
+// Lateral is the axis that breaks the femur once combined with forward and turn, and there is no safe margin: with
+// adversarial signs even a tenth of lateral stick costs ~0.5 deg of femur travel on a full forward+turn command,
+// growing roughly linearly to ~15 deg at full lateral. Recorded rather than gated, because the useful conclusion is
+// operational (do not push all three sticks at once) and because pure lateral on its own is entirely feasible (it
+// saturates at ~28 mm stride).
 void test_tuned_gait_records_lateral_femur_cost() {
     char msg[192];
     int n = std::snprintf(msg, sizeof(msg), "femur over vs |lx| on full fwd+turn:");
@@ -728,10 +721,9 @@ void test_tuned_gait_records_lateral_femur_cost() {
     TEST_ASSERT_TRUE_MESSAGE(full[1] > 0.0f, "full three-axis command now fits -- the lateral caveat can be dropped");
 }
 
-// On a single axis at a time the whole gait is executable, coxa included. Combined forward+turn is
-// what pushes the coxa past its 31.5 deg travel, and that is pre-existing rather than a tuned-gait
-// defect: the shipped TRI_GATE reaches 33.3 deg of coxa overshoot at full stick with turn, against
-// this gait's 19.6 deg. So pin the single-axis envelope and characterize the combined one below.
+// On a single axis at a time the whole gait is executable, coxa included. Combined forward+turn is what pushes the coxa
+// past its 31.5 deg travel, and that is no tuned-gait defect: TRI_GATE reaches 33.3 deg of coxa overshoot at full stick
+// with turn, against this gait's 19.6 deg. So pin the single-axis envelope and characterize the combined one below.
 void test_tuned_gait_is_feasible_on_single_axis_commands() {
     const float sticks[] = {0.11f, 0.22f, 0.32f, 0.41f};
     float worst[3] = {0, 0, 0};
@@ -830,10 +822,9 @@ float runGaitProfile(bool autoSwitch, GaitType fixedGait, int& switches) {
 } // namespace
 
 void test_auto_gait_switch_adds_no_discontinuity() {
-    // Starting to walk always snaps some legs into mid-swing, because at phase 0 any leg whose
-    // offset exceeds stand_frac is already swinging. That transient is pre-existing. What must be
-    // true is that switching schedules during the standstill does not make it worse -- switching
-    // mid-stride did, by ~78 mm.
+    // Starting to walk always snaps some legs into mid-swing, because at phase 0 any leg whose offset exceeds
+    // stand_frac is already swinging. That transient is not under test. What must hold is that switching schedules
+    // during the standstill does not make it worse: switching mid-stride does, by ~78 mm.
     int switches = 0, unused = 0;
     const float withSwitching = runGaitProfile(true, GaitType::TRI_GATE, switches);
     const float bipodOnly = runGaitProfile(false, GaitType::BI_GATE, unused);
@@ -847,15 +838,14 @@ void test_auto_gait_switch_adds_no_discontinuity() {
     TEST_ASSERT_TRUE_MESSAGE(withSwitching <= baseline + 1.0f, dbg);
 }
 
-// --- Stopping ---------------------------------------------------------------------------------
-// A mode change out of WALK zeroes the locomotion command and lets the ramp bring the legs down.
-// Nothing downstream may keep the cycle alive once the operator has stopped asking for motion.
+// A mode change out of WALK zeroes the locomotion command and lets the ramp bring the legs down. Nothing downstream may
+// keep the cycle alive once the operator has stopped asking for motion.
 
 void test_released_command_stops_the_cycle() {
-    // The regression this pins: step_angle was tested against exact zero, which the exponential ramp
-    // never reaches -- it decayed to a subnormal (measured 2.1e-44) and stalled there, so the gait
-    // kept stepping in place with full foot lift for as long as the robot was powered. STAND looked
-    // like it could not stop a walk that had ever been given a turn command.
+    // A step_angle tested against exact zero would never stop the gait: the exponential ramp never reaches zero but
+    // decays to a subnormal (measured 2.1e-44) and stalls there, so the gait would keep stepping in place with full
+    // foot lift for as long as the robot is powered, and STAND could not stop a walk that was ever given a turn
+    // command.
     gait_state_t cur = makeGait(GaitType::TRI_GATE, -30.0f, 80.0f, 0.4f);
     gait_state_t target = cur;
     GaitController controller;
@@ -881,8 +871,9 @@ void test_released_command_stops_the_cycle() {
     }
 }
 
-// A stop starts the walk's stroke from rest, where a first-order ramp moved it at its fastest on the first tick, and
-// shrinks the cadence with the stroke, as a slower command would. Any other change, a walk starting, eases first order.
+// A stop starts the walk's stroke from rest, where a first-order ramp would move it at its fastest on the first tick,
+// and shrinks the cadence with the stroke, as a slower command would. Any other change, a walk starting, eases first
+// order.
 void test_a_stop_eases_the_stroke_out_on_the_speed_law() {
     const float a = 1.0f - std::exp(-DT / 0.15f);
     gait_state_t walking = makeGait(GaitType::TRI_GATE, 0, 60.0f, 0);
@@ -974,10 +965,9 @@ void test_collapsed_ramp_takes_the_command_outright() {
     TEST_ASSERT_EQUAL_FLOAT(0.0f, cur.step_angle);
 }
 
-// --- Starting a walk ----------------------------------------------------------------------------
-// Entering WALK from a settled STAND, or swapping the gait while standing, must not move any joint
-// faster than the walk itself does. Leika eae7c8fe found the same engine lifting a foot in one tick
-// at up to 3,700 deg/s: the cycle restarted with feet whose offset puts them mid-swing.
+// Entering WALK from a settled STAND, or swapping the gait while standing, must not move any joint faster than the walk
+// itself does. Leika eae7c8fe found the same engine lifting a foot in one tick at up to 3,700 deg/s: the cycle
+// restarted with feet whose offset puts them mid-swing.
 
 namespace {
 constexpr GaitType CLASSICAL_GAITS[4] = {GaitType::TRI_GATE, GaitType::BI_GATE, GaitType::WAVE, GaitType::RIPPLE};
@@ -987,8 +977,8 @@ constexpr int STEADY_TICKS = 400; // 2 s: at least one full cycle at every class
 // The entry may move a joint somewhat faster than steady walking does, not by an order of magnitude.
 constexpr float ENTRY_STEP_BOUND = 1.5f;
 
-// MotionService's STAND command, and a full 100 mm forward stride on the legacy stride-derived cadence (phase_rate 0),
-// the law WALK_NN's residual modes and repositioning still run on.
+// MotionService's STAND command, and a full 100 mm forward stride on the stride-derived cadence (phase_rate 0), the law
+// WALK_NN's residual modes and repositioning still run on.
 gait_state_t standCommand(GaitType type) {
     gait_state_t gait {15.0f, 0, 0, 0, 1.0f, 0.002f, default_stand_frac, type, {}, 0};
     GaitController {}.setGait(gait);
@@ -1089,10 +1079,9 @@ void test_gait_swapped_at_a_standstill_moves_no_joint_faster_than_walking() {
     }
 }
 
-// --- Leaving a walk -----------------------------------------------------------------------------
-// Stopping ramps the command into the deadband, after which step() brings the feet home from
-// wherever the cycle left them, lifted feet included. That move used to be an exponential pull,
-// dt * 10 of the remaining distance per tick, which went from rest to its top speed in one tick.
+// Stopping ramps the command into the deadband, after which step() brings the feet home from wherever the cycle left
+// them, lifted feet included. An exponential pull there, dt * 10 of the remaining distance per tick, would go from rest
+// to its top speed in one tick.
 
 namespace {
 // Walks on until the ramp is one tick from the deadband, so the next tick is the first one at rest.
@@ -1147,10 +1136,10 @@ void test_feet_come_home_from_a_stopped_walk_without_a_jolt() {
 }
 
 void test_walk_resumed_while_the_feet_come_home_moves_no_joint_faster_than_walking() {
-    // Resumed on the first tick at rest, a cycle restarted at phase 0 put the feet the stopped walk had
-    // left up to 14.7 mm in the air straight onto its own targets: 14.8 deg in one tick on the tripod,
-    // 16.4 on the bipod. The ease made it worse for longer, holding the feet away from home through
-    // the first 0.3 s at rest. The new cycle now carries that offset and lets it go along the ease.
+    // Resumed on the first tick at rest, a cycle restarted at phase 0 put the feet the stopped walk had left up to
+    // 14.7 mm in the air straight onto its own targets: 14.8 deg in one tick on the tripod, 16.4 on the bipod. The ease
+    // made it worse for longer, holding the feet away from home through the first 0.3 s at rest. The cycle instead
+    // carries that offset and lets it go along the ease.
     constexpr int REST_TICKS[] = {1, 40}; // the first tick at rest, and 0.2 s into the ease
     for (const GaitType type : {GaitType::TRI_GATE, GaitType::BI_GATE}) {
         for (const int restTicks : REST_TICKS) {
@@ -1196,7 +1185,6 @@ void test_feet_moved_while_standing_are_eased_back() {
     for (int i = 0; i < 6; ++i) TEST_ASSERT_EQUAL_FLOAT(STAND[i][2], body.feet[i][2]);
 }
 
-// --- Gait trace parity --------------------------------------------------------------------------
 // The foot targets of a scripted session, which simulation/test_gait_trace_parity.py replays
 // through firmware_gait.py coordinate by coordinate. The first stop is cut short, so the lateral
 // walk starts while the feet are still easing home. From the repository root, regenerate
@@ -1211,7 +1199,7 @@ struct TraceSegment {
     int ticks;
 };
 
-// MotionService's STAND command, and full 100 mm forward and left strides on the legacy stride-derived cadence.
+// MotionService's STAND command, and full 100 mm forward and left strides on the stride-derived cadence.
 constexpr TraceSegment TRACE_SEGMENTS[] = {{"stand", 0.0f, 0.0f, 15.0f, 5},
                                            {"forward", 0.0f, 100.0f, 20.0f, 150},
                                            {"stop", 0.0f, 0.0f, 15.0f, 160},

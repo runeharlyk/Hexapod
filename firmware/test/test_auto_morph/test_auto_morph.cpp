@@ -346,7 +346,7 @@ void test_the_gait_reported_follows_the_plan_walked() {
 
 // A classic gait picked while the morph walks waits for the stop, as every gait change does, and AUTO walks on until
 // then: the stick lowered from BI's speeds takes the walk back into the family and onto its three feet. The classic
-// gait's own stroke on the morph's last plan walked BI's two feet at a crawl instead.
+// gait's own stroke on the morph's last plan would walk BI's two feet at a crawl instead.
 void test_a_classic_gait_picked_on_the_morph_walks_auto_on_until_the_stop() {
     Walker w;
     w.hold(2.0f, forward(1.0f));

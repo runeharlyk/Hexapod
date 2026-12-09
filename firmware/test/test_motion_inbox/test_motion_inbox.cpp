@@ -688,8 +688,8 @@ void test_centring_the_servos_is_accepted_only_in_idle() {
     TEST_ASSERT_FALSE(inbox.take(0).centreServos);
 }
 
-// A crab posted by another client between a goal's judgement and its post (the reviewer's race): the post refuses a
-// gait the crab does not walk, and a style judged in the stance the crab replaced, under the one lock both take.
+// A crab posted by another client between a goal's judgement and its post: the post refuses a gait the crab does not
+// walk, and a style judged in the stance the crab replaced, under the one lock both take.
 void test_a_goal_judged_before_a_crab_posted_meanwhile_is_refused() {
     MotionInbox inbox;
     inbox.postStance(Stance::CRAB);

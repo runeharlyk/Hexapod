@@ -17,7 +17,7 @@ message SubscribeNotification { int32 tag = 1; }
 message UnsubscribeNotification { int32 tag = 1; }
 
 // Mirrors firmware MOTION_STATE. Serialized by enum value. 2 was POSE, every servo at its centre pulse, which the
-// calibration page's ServoCentreRequest does from IDLE now; a deployed app may still send it, so it stays unused.
+// calibration page's ServoCentreRequest does from IDLE; a deployed app may still send it, so it stays unused.
 enum ModesEnum {
   reserved 2;
   reserved "POSE";
@@ -98,8 +98,6 @@ message JointAngleData {
 // Every servo to its calibrated centre pulse, so the calibration page can line the joints up with their marks.
 // Answered with an empty response: 200 done at the next tick, 409 the robot is not idle.
 message ServoCentreRequest {}
-
-// --- Correlation RPC (request/response over the websocket) ---
 
 // The app names the part from the address; the robot never filled these.
 message I2CDevice {
@@ -471,8 +469,6 @@ enum SystemCommand {
 message SystemCommandData {
   SystemCommand command = 1;
 }
-
-// --- Animations (animation.proto holds the file schema) ---
 
 message AnimationParam {
   animation.ParamId id = 1;

@@ -145,7 +145,7 @@ void test_a_request_while_a_scan_runs_is_refused_and_the_first_is_still_answered
     TEST_ASSERT_EQUAL(41, res.correlation_id);
 }
 
-// The old synchronous query answered an empty list when mDNS was down, which the page showed as "nothing answered".
+// A query mDNS cannot begin must not be answered with an empty list, which the page shows as "nothing answered".
 void test_a_query_mdns_cannot_begin_is_answered_at_once_as_a_failure() {
     FakeBrowser browser;
     browser.running = false;

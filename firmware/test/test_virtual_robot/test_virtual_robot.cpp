@@ -597,8 +597,8 @@ std::vector<MotionSample> handheldWalk(const CommandMsg *heartbeat, float second
 
 // The handheld has priority (MotionInbox::HANDHELD_PRIORITY_MS): the app re-sends its last command every 200 ms, its
 // sticks centred and its sliders' posture while untouched, and while the handheld walks the robot those heartbeats
-// change no joint angle, no stroke and no body height, where each one used to stop the walk for a tick and move the
-// posture.
+// change no joint angle, no stroke and no body height, where each one, taken, would stop the walk for a tick and move
+// the posture.
 void test_the_apps_heartbeat_leaves_a_handheld_walk_alone() {
     const CommandMsg heartbeat {0, 0, 0, 0, 0.3f, 0, 0, 0, 0};
     const std::vector<MotionSample> alone = handheldWalk(nullptr, 3.0f);
@@ -760,9 +760,9 @@ AppDrive appDriveAfterAHandheldTrim(int idlePeriodTicks) {
     return drive;
 }
 
-// Roadmap 11.1b: an idle handheld's frame is dropped whole while a client's command is in force. So after a trim with
-// the handheld left on, the app's posture is the stand's from its first command and its walk goes as far as with no
-// handheld, where the frames' posture used to flip the stand's height and tilt at their beat and freeze the walk.
+// An idle handheld's frame is dropped whole while a client's command is in force. So after a trim with the handheld
+// left on, the app's posture is the stand's from its first command and its walk goes as far as with no handheld, where
+// the frames' posture, taken, would flip the stand's height and tilt at their beat and freeze the walk.
 void test_an_idle_handheld_leaves_the_apps_posture_and_walk_alone_after_a_trim() {
     const AppDrive alone = appDriveAfterAHandheldTrim(0);
     TEST_ASSERT_GREATER_THAN_FLOAT(0.5f, alone.walkedM);
@@ -913,7 +913,7 @@ void test_deactivating_mid_walk_freezes_the_joints() {
     TEST_ASSERT_EQUAL_FLOAT(0.0f, largestStep(robot, ticksFor(0.5f), &FORWARD));
 }
 
-// Only the control task changes the motion (roadmap 9.5): what a transport posts reaches its bus's worker at once
+// Only the control task changes the motion: what a transport posts reaches its bus's worker at once
 // (host_bus::drainAll), and the motion takes it at the start of the next tick, never in the middle of one.
 void test_nothing_posted_changes_the_motion_before_the_next_tick() {
     {
@@ -1501,9 +1501,9 @@ void test_leaving_a_walk_for_stand_mid_stride_stays_in_travel() {
 
 // WALK_NN moves the ride height and the feet without a command the walk hears, so a walk entered from it starts from
 // a zero stroke, the live one as well as the commanded one, and takes its posture again before it steps, even within
-// the dead-man's 600 ms. The classic stroke left live used to be ramped out from wherever the policy left the feet,
-// which took a coxa past its travel after a walk of 1950 or 2300 ms but not 2000 ms, so the return is checked at
-// walks ending in every part of the cycle.
+// the dead-man's 600 ms. A classic stroke left live and ramped out from wherever the policy left the feet takes a coxa
+// past its travel after a walk of 1950 or 2300 ms but not 2000 ms, so the return is checked at walks ending in every
+// part of the cycle.
 void test_a_walk_after_walk_nn_takes_its_posture_again() {
     for (int walkMs = 1500; walkMs <= 2600; walkMs += 50) {
         VirtualRobot robot;
@@ -2418,8 +2418,8 @@ void test_a_release_at_any_stride_stops_with_no_cadence_left() {
     // its swing. The simulation's port shows it: released at every phase, the stop peaks at 4.13 deg a tick on a
     // swinging tibia, and with the stroke held at its walking length and the cadence scaled as the stop scales it,
     // at 3.745, under the walk's 3.751. A swinging leg carries no load, and the servo follows a third of a degree late
-    // for a few ticks. The bound is there to catch gross overruns, such as the 10.4 deg a stop reached before the stop
-    // ramp.
+    // for a few ticks. The bound is there to catch gross overruns, such as the 10.4 deg a stop reaches without the
+    // stop ramp.
     constexpr float RELEASE_STEP_BOUND_DEG = 4.1f;
     constexpr int PHASES = 4, PHASE_STEP_TICKS = 14;
     for (const GaitType gait : CLASSIC_GAITS) {
