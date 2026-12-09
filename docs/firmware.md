@@ -1,7 +1,7 @@
 # Firmware
 
 The firmware runs the hexapod on an ESP32-S3 (WROOM module with camera and octal PSRAM).
-It is C++20 on ESP-IDF 5.4, built with PlatformIO through the pioarduino platform; `platformio.ini` defines one board environment, `esp32-wroom-camera`, and a host `native` environment for unit tests.
+It is C++20 on ESP-IDF 6.1, built with PlatformIO through the pioarduino platform; `platformio.ini` defines one board environment, `esp32-wroom-camera`, and a host `native` environment for unit tests.
 The firmware is the source of truth for gait and mode: the app and the handheld controller only send commands and display what the robot reports.
 
 This document describes the architecture as the code implements it.
@@ -555,7 +555,7 @@ curl -o coredump.bin http://hexapod.local/api/coredump
 
 `include/core_dump.h` holds the summary's formatting, the chunked read and the hash comparison, tested on the host in `test/test_core_dump/`; `include/core_dump_flash.h` holds the IDF calls (`esp_core_dump_image_get`, `esp_core_dump_image_check`, `esp_core_dump_get_summary`, `esp_core_dump_get_panic_reason`, `esp_core_dump_image_erase`).
 The summary is read only from a dump in this firmware's format whose checksum holds: `esp_core_dump_get_summary` parses the mapped partition as an ELF dump without checking either.
-The format is the low half of the dump header's version word, `0x0102` for an ELF dump with a CRC32 checksum (`COREDUMP_VERSION_ELF_CRC32`); any other is reported as unreadable.
+The format is the low half of the dump header's version word, `0x0104` for an ELF dump with a SHA-256 checksum (`COREDUMP_VERSION_ELF_SHA256`), the only checksum IDF 6 offers; any other is reported as unreadable.
 The checksum check reads the whole dump from flash in 32-byte steps, and every flash read parks the other core, so `app_main` checks once, before the transports and the control task start, and `CoreDumpGet` and a refused erase are answered from that report.
 An erase checks again, at rest; the dump changes otherwise only by a crash, which restarts the robot.
 `CONFIG_ESP_COREDUMP_CHECK_BOOT=n` keeps the IDF from reading the dump a second time at startup, so the boot spends no more on it than it did before the readout.

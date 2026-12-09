@@ -13,8 +13,8 @@ namespace {
 
 const std::string RUNNING = "3f9a1c0be47d5a2961c8f0e3b7a4d6c2e9f1a8b5c3d7e0f2a4b6c8d0e1f3a5b7";
 
-// The header's second word as an ESP32-S3 (chip ID 9) writes it for an ELF dump with a CRC32 checksum.
-constexpr uint32_t ESP32S3_ELF_CRC32 = 0x00090102;
+// The header's second word as an ESP32-S3 (chip ID 9) writes it for an ELF dump with a SHA-256 checksum.
+constexpr uint32_t ESP32S3_ELF_SHA256 = 0x00090104;
 
 // A dump in a buffer, with the summary the IDF would read from it. Every call is counted: each is a flash access on
 // the robot, and a summary checks the whole dump first.
@@ -73,7 +73,7 @@ core_dump::Summary watchdogCrash() {
 FakeStore storeWith(size_t bytes) {
     FakeStore store;
     for (size_t i = 0; i < bytes; i++) store.image.push_back(static_cast<uint8_t>(i * 7));
-    store.writeVersion(ESP32S3_ELF_CRC32);
+    store.writeVersion(ESP32S3_ELF_SHA256);
     store.crash = watchdogCrash();
     return store;
 }
@@ -227,10 +227,10 @@ void test_a_flash_read_that_fails_is_a_server_error() {
     TEST_ASSERT_EQUAL_UINT32(0, chunk.content.size);
 }
 
-// A BIN-format dump, or an ELF one with a SHA-256 checksum, is not what this build's summary parses: its offsets would
-// be read as an ELF's, wherever they point.
+// A BIN-format dump, or an ELF one with a CRC32 checksum or IDF 5's SHA-256 numbering, as firmware on IDF 5 left it, is
+// not what this build's summary parses: its offsets would be read as an ELF's, wherever they point.
 void test_a_dump_in_another_format_is_stored_but_unread() {
-    for (const uint32_t version : {0x00090003u, 0x00090001u, 0x00090103u}) {
+    for (const uint32_t version : {0x00090003u, 0x00090001u, 0x00090102u, 0x00090103u}) {
         FakeStore store = storeWith(4096);
         store.writeVersion(version);
         const auto report = reportOf(store);

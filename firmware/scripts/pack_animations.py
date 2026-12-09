@@ -12,9 +12,11 @@ from pathlib import Path
 
 try:
     ROOT = Path(__file__).resolve().parents[2]
+    IN_PLATFORMIO = False
 except NameError:  # PlatformIO execs pre-scripts without __file__
     Import("env")  # noqa: F821 - injected by PlatformIO
     ROOT = Path(env["PROJECT_DIR"])  # noqa: F821
+    IN_PLATFORMIO = True
 
 
 def project_root() -> Path:
@@ -69,4 +71,9 @@ def main() -> None:
     pack(root / "animations", root / "firmware" / "data" / "animations")
 
 
-main()
+# pioarduino's builder puts its own venv first on sys.path and drops the python's site-packages, where protobuf
+# is, so inside a build the packing runs in a child of that python, as pre_build.py runs the proto compiler.
+if IN_PLATFORMIO:
+    subprocess.run([sys.executable, str(ROOT / "firmware" / "scripts" / "pack_animations.py")], check=True)
+else:
+    main()

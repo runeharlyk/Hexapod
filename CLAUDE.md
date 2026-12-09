@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A 6-legged (18-servo) hexapod robot built on an ESP32-S3. The repo has three independent but related parts:
 
-- **`firmware/`** — ESP32 firmware (C++ on ESP-IDF 5.4, built with PlatformIO via the pioarduino platform fork). Runs the gait engine, kinematics, sensor reading, and the WiFi/BLE/WebSocket communication stack. This is the source of truth for gait and mode.
+- **`firmware/`** — ESP32 firmware (C++ on ESP-IDF 6.1, built with PlatformIO via the pioarduino platform fork). Runs the gait engine, kinematics, sensor reading, and the WiFi/BLE/WebSocket communication stack. This is the source of truth for gait and mode.
 - **`app/`** — SvelteKit web controller (TypeScript). Deployed to GitHub Pages, also embeddable into the firmware. Talks to the robot over BLE or WebSocket using protobuf messages generated from `platform_shared/*.proto`.
 - **`simulation/`** — Python MuJoCo simulation + RL training (`train_mj.py`) for sim-to-real transfer to the robot; managed with `uv`. A trained policy is exported to a dependency-free C++ header (`export_policy.py`) and embedded in the firmware (`WALK_NN` mode).
 
