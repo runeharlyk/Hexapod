@@ -3,7 +3,7 @@ name = "hexapod-sim"
 version = "0.1.0"
 description = "Hexapod MuJoCo simulation and RL training (sim-to-real)"
 readme = "README.md"
-requires-python = ">=3.10,<3.13"
+requires-python = ">=3.11,<3.13"
 dependencies = [
     "mujoco>=3.2,<3.3",
     "gymnasium>=1.0",
