@@ -28,7 +28,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 from src.envs.hexapod_mj_env import GAIT_COEF
-from src.robot.gait_schedule import (BOUNDS, BOUNDS_FREE, NAMES, NAMES_FREE, DIM, DIM_FREE,
+from src.robot.gait_schedule import (BOUNDS, BOUNDS_FREE, NAMES, NAMES_FREE, DIM_FREE,
                                      FREE_OFFSET_NAMES, GaitSchedule, seed_schedule, NAMED_PATTERNS)
 from src.sim.mj_runtime import CONTROL_DT
 from src.sim.rollout import (
@@ -38,15 +38,15 @@ from src.sim.rollout import (
 
 OUT = os.path.join(os.path.dirname(__file__), "src", "resources", "gait_library.json")
 # Active search space: swapped to the free-offset variant by --free-offsets (see gait_schedule).
-ACTIVE_NAMES, ACTIVE_BOUNDS = NAMES, BOUNDS
+ACTIVE_NAMES = NAMES
 LO = np.array([BOUNDS[k][0] for k in NAMES])
 HI = np.array([BOUNDS[k][1] for k in NAMES])
 
 
 def use_free_offsets():
-    global ACTIVE_NAMES, ACTIVE_BOUNDS, LO, HI, FREE
+    global ACTIVE_NAMES, LO, HI, FREE
     FREE = True
-    ACTIVE_NAMES, ACTIVE_BOUNDS = NAMES_FREE, BOUNDS_FREE
+    ACTIVE_NAMES = NAMES_FREE
     LO = np.array([BOUNDS_FREE[k][0] for k in NAMES_FREE])
     HI = np.array([BOUNDS_FREE[k][1] for k in NAMES_FREE])
 

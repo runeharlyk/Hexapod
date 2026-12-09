@@ -29,7 +29,7 @@ function createTelemetry() {
 
 export const telemetry = createTelemetry()
 
-export interface FinishedRecording {
+interface FinishedRecording {
   blob: Blob
   filename: string
   timing: TickTiming

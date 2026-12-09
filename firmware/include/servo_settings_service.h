@@ -13,7 +13,7 @@ class ServoSettingsService : public StatefulService<ServoSettings> {
     ServoSettingsService()
         : _persistence(ServoSettings_read, ServoSettings_update, this, SERVO_SETTINGS_FILE, api_ServoSettings_fields,
                        api_ServoSettings_size, ServoSettings_defaults()) {
-        addUpdateHandler([&](const std::string &) { ServoSettingsBus::publish(state()); }, false);
+        addUpdateHandler([&](const std::string &) { ServoSettingsBus::publish(state()); });
     }
 
     void begin() {

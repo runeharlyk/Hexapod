@@ -177,9 +177,3 @@ def seed_schedule(coef: dict | None = None) -> GaitSchedule:
             if hasattr(s, k):
                 setattr(s, k, float(v))
     return s
-
-
-def clip_to_bounds(x) -> np.ndarray:
-    lo = np.array([BOUNDS[k][0] for k in NAMES])
-    hi = np.array([BOUNDS[k][1] for k in NAMES])
-    return np.clip(np.asarray(x, dtype=float), lo, hi)

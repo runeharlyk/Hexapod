@@ -74,7 +74,6 @@ export { default as Reload } from '~icons/tabler/reload'
 
 export { default as Firmware } from '~icons/tabler/refresh-alert'
 export { default as CloudDown } from '~icons/tabler/cloud-download'
-export { default as Server } from '~icons/tabler/server'
 export { default as Stopwatch } from '~icons/tabler/24-hours'
 
 export { default as CPU } from '~icons/tabler/cpu'
@@ -87,8 +86,6 @@ export { default as Pyramid } from '~icons/tabler/pyramid'
 export { default as Heap } from '~icons/tabler/box-model'
 export { default as Temperature } from '~icons/tabler/temperature'
 export { default as SDK } from '~icons/tabler/sdk'
-
-export { default as Error } from '~icons/tabler/circle-x'
 
 export { default as OTA } from '~icons/tabler/file-upload'
 export { default as Warning } from '~icons/tabler/alert-triangle'

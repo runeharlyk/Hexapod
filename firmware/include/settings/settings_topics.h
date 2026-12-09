@@ -92,8 +92,8 @@ void snapshot(StatefulService<T>& service, SnapshotSink& sink) {
 // Pushes the stored group with `emit` after every update that changed it, from every update path; an unchanged or
 // refused update pushes nothing, and the reply settles the write.
 template <typename T, typename Emit>
-HandlerId pushOnChange(StatefulService<T>& service, Emit emit) {
-    return service.addUpdateHandler([&service, emit](const std::string&) {
+void pushOnChange(StatefulService<T>& service, Emit emit) {
+    service.addUpdateHandler([&service, emit](const std::string&) {
         pushScratch<T>().with([&](T& value) {
             readRedacted(service, value);
             emit(static_cast<const T&>(value));

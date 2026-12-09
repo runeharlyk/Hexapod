@@ -27,9 +27,8 @@ class FSPersistencePB {
           _filePath(filePath),
           _msgDescriptor(msgDescriptor),
           _maxSize(maxSize),
-          _defaultState(defaultState),
-          _updateHandlerId(0) {
-        enableUpdateHandler();
+          _defaultState(defaultState) {
+        _statefulService->addUpdateHandler([this](const std::string &) { writeToFS(); });
     }
 
     // A file that exists but cannot be loaded (a schema change, a torn write) is kept as `.bak`
@@ -79,19 +78,6 @@ class FSPersistencePB {
         return true;
     }
 
-    void disableUpdateHandler() {
-        if (_updateHandlerId) {
-            _statefulService->removeUpdateHandler(_updateHandlerId);
-            _updateHandlerId = 0;
-        }
-    }
-
-    void enableUpdateHandler() {
-        if (!_updateHandlerId) {
-            _updateHandlerId = _statefulService->addUpdateHandler([&](const std::string &originId) { writeToFS(); });
-        }
-    }
-
   private:
     // A file that decodes but fails validation would otherwise leave the state zero-initialised, so it
     // counts as unloadable like an unreadable one.
@@ -127,7 +113,6 @@ class FSPersistencePB {
     const pb_msgdesc_t *_msgDescriptor;
     size_t _maxSize;
     T _defaultState;
-    HandlerId _updateHandlerId;
 
     void mkdirs() {
         std::string path(_filePath);

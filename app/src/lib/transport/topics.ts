@@ -21,7 +21,7 @@ import {
 import type { Failure } from './reply'
 
 /** The settings groups: state topics a page writes by request (robot/settings-write.ts) and reads as they are pushed. */
-export const SETTINGS_TOPICS = [
+const SETTINGS_TOPICS = [
   ServoSettings,
   PeripheralSettings,
   WifiSettings,

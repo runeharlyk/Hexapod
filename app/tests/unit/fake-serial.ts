@@ -126,6 +126,3 @@ export function serialRobot(
 
 export const pongs = (message: Message) =>
   message.pingmsg ? Message.create({ pongmsg: {} }) : undefined
-
-/** The fake carries only what the transport uses of a SerialPort. */
-export const asPort = (port: FakeSerialPort) => port as unknown as SerialPort

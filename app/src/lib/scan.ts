@@ -1,7 +1,7 @@
 import { writable, type Readable } from 'svelte/store'
 import { robotData } from '$lib/robot/data'
 
-export type ScanState<R> =
+type ScanState<R> =
   | { state: 'idle' }
   | { state: 'scanning' }
   | { state: 'done'; result: R }

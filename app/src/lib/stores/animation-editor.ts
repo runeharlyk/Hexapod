@@ -31,7 +31,7 @@ import type { AnimationPreview } from './animation'
 import type { DraftRef } from '$lib/animation/library'
 import type { Command } from '$lib/simulation/virtual-robot'
 
-export const kinematics = new Kinematics(config)
+const kinematics = new Kinematics(config)
 
 let engine: AnimationEngine | undefined
 // The editor previews with the firmware's evaluator and player, so the animations page shows it once they have loaded.
@@ -86,7 +86,7 @@ export interface EditorState {
 
 type Autosaved = Pick<EditorState, 'document' | 'dirty' | 'draft'>
 
-export const AUTOSAVE_KEY = 'animation_editor_autosave'
+const AUTOSAVE_KEY = 'animation_editor_autosave'
 
 export interface Frame {
   pose: Pose
@@ -109,7 +109,7 @@ const blankKeyframe = (time: number): Keyframe => ({
   legs: []
 })
 
-export const blankAnimation = (): Animation =>
+const blankAnimation = (): Animation =>
   Animation.fromPartial({ name: 'untitled', schema: SCHEMA_VERSION, keyframes: [blankKeyframe(0)] })
 
 const copyKeyframe = (k: Keyframe, time: number): Keyframe => ({
@@ -507,7 +507,5 @@ export const createEditor = (initial: Animation = blankAnimation(), autosaveKey?
     }
   }
 }
-
-export type Editor = ReturnType<typeof createEditor>
 
 export const editor = createEditor(blankAnimation(), AUTOSAVE_KEY)

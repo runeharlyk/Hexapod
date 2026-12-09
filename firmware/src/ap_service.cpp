@@ -11,7 +11,7 @@ APService::APService()
       _dnsServer(nullptr),
       _lastManaged(0),
       _reconfigureAp(false) {
-    addUpdateHandler([&](const std::string &originId) { reconfigureAP(); }, false);
+    addUpdateHandler([&](const std::string &originId) { reconfigureAP(); });
 }
 
 APService::~APService() = default;

@@ -7,7 +7,7 @@ static const char *TAG = "MDNSService";
 MDNSService::MDNSService()
     : _persistence(MDNSSettings_read, MDNSSettings_update, this, MDNS_SETTINGS_FILE, api_MDNSSettings_fields,
                    api_MDNSSettings_size, MDNSSettings_defaults()) {
-    addUpdateHandler([&](const std::string &originId) { _reconfigurePending = true; }, false);
+    addUpdateHandler([&](const std::string &originId) { _reconfigurePending = true; });
 }
 
 MDNSService::~MDNSService() {

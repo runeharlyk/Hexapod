@@ -4,7 +4,7 @@
 // after a reset) are dropped. firmware/include/communication/serial_frame.h implements the same, and
 // platform_shared/serial_frame_vectors.json pins both.
 
-export const SERIAL_FRAME_VERSION = 1
+const SERIAL_FRAME_VERSION = 1
 export const SERIAL_MAX_MESSAGE = 4096
 
 const DELIMITER = 0

@@ -122,9 +122,9 @@ class LD500Driver:
             pass
 
     def _read_packet(self):
+        """Sync to a header and return the next valid 47-byte packet."""
         import serial
 
-        """Sync to a header and return the next valid 47-byte packet."""
         while True:
             # Refill buffer.
             need = PACKET_LEN - len(self._buf)

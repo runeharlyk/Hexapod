@@ -15,7 +15,7 @@ export type RequestKind = 'action' | 'setting' | 'read'
 export const SETTING_GRACE_MS = 3000
 
 /** Every request, assigned once: a request the schema gains does not compile until it is given a kind here. */
-export const REQUEST_KINDS: Record<RequestKey, RequestKind> = {
+const REQUEST_KINDS: Record<RequestKey, RequestKind> = {
   featuresDataRequest: 'read',
   i2cScanDataRequest: 'read',
   systemInformationRequest: 'read',

@@ -20,7 +20,7 @@ class PeripheralSettingsService : public StatefulService<PeripheralSettings> {
     PeripheralSettingsService()
         : _persistence(PeripheralSettings_read, PeripheralSettings_update, this, PERIPHERAL_SETTINGS_FILE,
                        api_PeripheralSettings_fields, api_PeripheralSettings_size, PeripheralSettings_defaults()) {
-        addUpdateHandler([&](const std::string &) { PeripheralSettingsBus::publish(state()); }, false);
+        addUpdateHandler([&](const std::string &) { PeripheralSettingsBus::publish(state()); });
     }
 
     void begin() {

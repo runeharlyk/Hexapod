@@ -87,7 +87,7 @@ export const limpServos = writable(0)
  * A joint as the robot takes it: the newest angle of each servo goes out, and while a write is under way only that
  * waits (DataBroker.emitVolatile), so a drag sends no backlog and its last angle always arrives while the link is up.
  */
-export const sendJoint = (joint: JointAngleData) =>
+const sendJoint = (joint: JointAngleData) =>
   dataBroker.emitVolatile(JointAngleData, joint, joint.servo)
 
 /** Sends the joints a 3D view's drag moves, for as long as `driving` holds and no longer. */

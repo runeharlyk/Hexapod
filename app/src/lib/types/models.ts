@@ -26,16 +26,6 @@ export type GithubRelease = {
   assets: GithubAsset[]
 }
 
-export type WifiSettings = {
-  hostname: string
-  priority_RSSI: boolean
-  wifi_networks: KnownNetworkItem[]
-}
-
-export type NetworkList = {
-  networks: NetworkItem[]
-}
-
 export type KnownNetworkItem = {
   ssid: string
   password: string
@@ -47,58 +37,11 @@ export type KnownNetworkItem = {
   dns_ip_2?: string
 }
 
-export type NetworkItem = {
-  rssi: number
-  ssid: string
-  bssid: string
-  channel: number
-  encryption_type: number
-}
-
 export type DownloadOTA = {
   status: string
   progress: number
   error: string
 }
-
-export type Analytics = {
-  max_alloc_heap: number
-  psram_size: number
-  free_psram: number
-  free_heap: number
-  total_heap: number
-  min_free_heap: number
-  core_temp: number
-  fs_total: number
-  fs_used: number
-  uptime: number
-  cpu0_usage: number
-  cpu1_usage: number
-  cpu_usage: number
-}
-
-export type Rssi = {
-  rssi: number
-  ssid: string
-}
-
-export type StaticSystemInformation = {
-  esp_platform: string
-  firmware_version: string
-  cpu_freq_mhz: number
-  cpu_type: string
-  cpu_rev: number
-  cpu_cores: number
-  sketch_size: number
-  free_sketch_space: number
-  sdk_version: string
-  arduino_version: string
-  flash_chip_size: number
-  flash_chip_speed: number
-  cpu_reset_reason: string
-}
-
-export type SystemInformation = Analytics & StaticSystemInformation
 
 export type IMU = {
   x: number
@@ -108,33 +51,4 @@ export type IMU = {
   altitude: number
   bmp_temp: number
   pressure: number
-}
-
-export type PinConfig = {
-  pin: number
-  mode: string
-  type: string
-  role: string
-}
-
-export type PeripheralsConfiguration = {
-  sda: number
-  scl: number
-  frequency: number
-  pins: PinConfig[]
-}
-
-export type Servo = {
-  name: string
-  channel: number
-  inverted: boolean
-  angle: number
-  center_angle: number
-}
-
-export type ServoConfiguration = {
-  is_active: boolean
-  servo_pwm_frequency: number
-  servo_oscillator_frequency: number
-  servos: Servo[]
 }

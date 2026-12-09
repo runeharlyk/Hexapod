@@ -97,12 +97,6 @@ class I2CBus {
 
     bool isInitialized() const { return _initialized; }
 
-    esp_err_t writeBytes(uint8_t addr, const uint8_t* data, size_t len) {
-        return transfer(addr, [&](i2c_master_dev_handle_t dev) {
-            return i2c_master_transmit(dev, data, len, TRANSFER_TIMEOUT_MS);
-        });
-    }
-
     esp_err_t writeReg(uint8_t addr, uint8_t reg, const uint8_t* data, size_t len) {
         // Bounded stack buffer (no VLA); 64 covers the largest write (PCA9685).
         if (len > 64) return ESP_ERR_INVALID_SIZE;

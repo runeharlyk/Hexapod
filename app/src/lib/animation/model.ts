@@ -8,11 +8,11 @@ import {
   type LegTarget
 } from '$lib/platform_shared/animation'
 
-export const KEYFRAME_MAX = 32
-export const OVERLAY_MAX = 8
-export const PARAM_MAX = 10
-export const NAME_LEN_MAX = 32
-export const DESCRIPTION_LEN_MAX = 96
+const KEYFRAME_MAX = 32
+const OVERLAY_MAX = 8
+const PARAM_MAX = 10
+const NAME_LEN_MAX = 32
+const DESCRIPTION_LEN_MAX = 96
 export const SCHEMA_VERSION = 1
 export const DEFAULT_ENTRY_S = 0.5
 export const DEFAULT_EXIT_S = 0.5

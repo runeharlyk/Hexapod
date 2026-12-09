@@ -11,8 +11,6 @@
 #include <template/stateful_persistence.h>
 #include <settings/wifi_settings.h>
 
-#define WIFI_EVENT_STA_DISCONNECTED_IDF WIFI_EVENT_STA_DISCONNECTED
-#define WIFI_EVENT_STA_STOP_IDF WIFI_EVENT_STA_STOP
 #define IP_EVENT_STA_GOT_IP_IDF 1000
 
 class WiFiService : public StatefulService<WiFiSettings> {

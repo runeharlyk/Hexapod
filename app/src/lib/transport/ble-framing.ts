@@ -7,7 +7,7 @@
 // this is the reader's own guard.
 
 /** The robot's largest encoded message (PROTO_BUFFER_SIZE in firmware/include/communication/proto_helpers.h). */
-export const BLE_MAX_FRAME = 2048
+const BLE_MAX_FRAME = 2048
 
 /** A whole frame's payload, `'partial'` while a frame is still arriving, `'out-of-step'` when the stream broke. */
 export type Reassembled = Uint8Array | 'partial' | 'out-of-step'
