@@ -2,7 +2,7 @@
 
 A policy can only find a good gait if its reward prefers one. Under the original weights it barely
 did: the searched gait and the legacy gait score 2.818 vs 2.756 in reward (a 2 % gap) while
-`rollout.score` rates them 0.90 vs 0.17. Training started at a 0.94 gait and converged to 0.26 --
+`rollout.score` rates them 0.90 vs 0.17. Training started at a 0.94 gait and converged to 0.26,
 not because PPO failed, but because it succeeded at the objective it was given.
 
 This measures the agreement directly. It draws a population of gaits (the named patterns, every
@@ -36,7 +36,7 @@ CANDIDATES = {
     "default": {},
     "vel8_angvel02_knock01": {"vel": 8.0, "angvel": 0.02, "knock": 0.1},
     # `score` MULTIPLIES the velocity and yaw kernels, so a yaw error costs as much as a velocity
-    # error. The reward ADDS them at 8 : 2, which under-prices yaw by 4x -- and yaw tracking is
+    # error. The reward ADDS them at 8 : 2, which under-prices yaw by 4x, and yaw tracking is
     # exactly where the trained policies were weakest. These candidates test correcting that.
     "vel8_yaw4": {"vel": 8.0, "yaw": 4.0, "angvel": 0.02, "knock": 0.1},
     "vel8_yaw8": {"vel": 8.0, "yaw": 8.0, "angvel": 0.02, "knock": 0.1},
@@ -49,7 +49,7 @@ CELLS = [("bumps", 0.0), ("bumps", 0.08), ("rocks", 0.08), ("steps", 0.12)]
 
 def population(n_random, seed=0):
     """Gaits to rank: the four named patterns, every library entry, and random draws. The random
-    draws matter -- a correlation measured only on good gaits says nothing about whether the reward
+    draws matter: a correlation measured only on good gaits says nothing about whether the reward
     can tell a good gait from a bad one."""
     pop = {}
     for name, (lr, ll, contra) in NAMED_PATTERNS.items():

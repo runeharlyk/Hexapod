@@ -146,7 +146,6 @@ def plan(routines, distance: float = DISTANCE_M, turn_deg: float = TURN_DEG) -> 
     return runs
 
 
-# --- on the robot ---------------------------------------------------------------------------------------------------
 def require_deactivated(robot: Robot) -> None:
     mode = robot.state().mode
     if mode is not Mode.DEACTIVATED:
@@ -267,7 +266,6 @@ def run_session(robot: Robot, operator, directory: Path, runs: list[Run], target
     return session
 
 
-# --- from the recordings --------------------------------------------------------------------------------------------
 def held(ticks: dict[str, np.ndarray]) -> np.ndarray:
     """Per tick, whether the robot walked a stick: WALK with any of lx, ly, rx off centre."""
     return (ticks["mode"] == Mode.WALK) & np.any(ticks["command"][:, :3] != 0.0, axis=1)

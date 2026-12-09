@@ -270,7 +270,6 @@ class Robot:
         """Positive is counter-clockwise seen from above."""
         motions.rotate(self, degrees, rate)
 
-    # --- goals ----------------------------------------------------------------------------------------------------
     def style(self, gait: Gait | None = None, speed: float | None = None, stride: float | None = None,
               step_height: float | None = None, body_height: float | None = None,
               feet_distance: float | None = None) -> Style:

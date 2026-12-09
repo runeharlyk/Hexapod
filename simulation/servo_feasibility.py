@@ -7,7 +7,7 @@ firmware, the winning gaits have to be checked against the envelope the hardware
   torque      fraction of the stall torque the motor delivers, and the fraction of samples AT stall; above
               1.0 is the motor share of holding or braking (up to (1 + k_hold) / 2, see docs/servo-model.md)
   speed       joint rate as a fraction of the 16 rad/s no-load cap
-  tracking    commanded joint angle minus achieved -- the direct readout of "the servo could not
+  tracking    commanded joint angle minus achieved: the direct readout of "the servo could not
               keep up", which is what actually breaks sim-to-real for an open-loop machine
 
 A gait that spends much of its cycle pinned at stall or at no-load speed is a sim artifact: on

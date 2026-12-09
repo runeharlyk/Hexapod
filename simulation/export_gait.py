@@ -1,7 +1,7 @@
 """Emit a searched gait from gait_library.json as a firmware header.
 
 The gait constants are the highest-value result of the terrain study and they need no neural
-network -- but hand-copying 18 floats into `gait.h` is exactly how sim and firmware drift apart.
+network, but hand-copying 18 floats into `gait.h` is exactly how sim and firmware drift apart.
 This generates them instead, so `firmware/include/gait_tuned.h` is a build artifact of the search.
 
   python export_gait.py --key __single___wide3

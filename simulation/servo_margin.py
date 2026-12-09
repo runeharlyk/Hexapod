@@ -2,7 +2,7 @@
 
 `servo_feasibility.py` shows the tuned gaits carry ~8x the joint tracking lag of the firmware gait
 (6.2 deg mean vs 0.75 deg) and sit at the torque limit ~43% of the time. The sim already prices that
-in -- the gaits were optimized through this servo model -- so lag by itself is not a verdict.
+in (the gaits were optimized through this servo model), so lag by itself is not a verdict.
 
 What decides portability is MARGIN: a real MG92B is weaker than nominal when it is hot, when the
 battery sags, or when the gears are worn. A gait that only works at 100% of the modelled envelope

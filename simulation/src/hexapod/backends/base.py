@@ -186,7 +186,8 @@ class Backend(Protocol):
     def close(self) -> None: ...
     def set_mode(self, mode: Mode) -> None: ...  # returns once the robot reports the mode
     def set_gait(self, gait: Gait) -> None: ...
-    # Returns once the robot reports the stance; the feet then step to it, which takes STANCE_STEP_S after a stop.
+    # Returns once the robot reports the stance; the feet then step to it, which takes stance_step_seconds (robot.py)
+    # after a stop.
     def set_stance(self, stance: Stance) -> None: ...
     def set_height(self, height: float) -> None: ...  # the firmware's height input: -1 to 1, positive is LOWER
     def set_velocity(self, velocity: Velocity) -> Velocity: ...  # returns what was commanded, after clamping

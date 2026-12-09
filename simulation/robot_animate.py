@@ -1,5 +1,5 @@
-"""Drives the robot's animation system over the native USB serial link, for bench tests before the web
-app exists. The link is src/hexapod/backends/serial_link.py, which Robot("COMx") uses too: COBS with a CRC
+"""Drives the robot's animation system over the native USB serial link, for bench tests without the web
+app. The link is src/hexapod/backends/serial_link.py, which Robot("COMx") uses too: COBS with a CRC
 around one socket_message.Message.
 
     uv run python robot_animate.py --port COM5 list

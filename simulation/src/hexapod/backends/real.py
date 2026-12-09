@@ -198,7 +198,6 @@ class RealBackend:
         self._pings: collections.deque[tuple[float, bool] | None] = collections.deque()
         self._last_input: tuple[float, bool] | None = None
 
-    # --- connection --------------------------------------------------------------------------------------------
     # A connect that fails partway closes what it opened: the robot would otherwise keep streaming to a dead client.
     def connect(self) -> None:
         self._thread.start()
@@ -412,7 +411,6 @@ class RealBackend:
             raise RobotError(f"the robot refused the request with status {reply.status_code}{reason}")
         return reply
 
-    # --- synchronous helpers -----------------------------------------------------------------------------------
     def _run(self, coroutine, timeout: float | None = None):
         if self._error is not None:
             coroutine.close()
@@ -433,7 +431,6 @@ class RealBackend:
                     raise RobotTimeout(what)
                 self._changed.wait(left)
 
-    # --- the backend interface ---------------------------------------------------------------------------------
     # main.cpp's mode bridge pushes a mode only once the control task has applied it, so a goal sent after the report
     # finds the robot in the mode; one its arbiter defers (leaving a busy animation) is reported when it applies.
     def set_mode(self, mode: Mode) -> None:

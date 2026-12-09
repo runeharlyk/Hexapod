@@ -2,7 +2,7 @@
 
 Produces a header with the MLP weights, the observation-normalization constants, and an
 inline `hexapod_policy::infer(obs_raw, act_out)` function (pure C++/math.h, no deps) that
-the firmware calls. Float32, hand-rolled — a ~55k-param MLP needs no TFLite/esp-dl/ESP-NN.
+the firmware calls. Float32, hand-rolled: a ~55k-param MLP needs no TFLite/esp-dl/ESP-NN.
 
 The exporter self-checks numpy-vs-SB3 parity before writing (must match to ~1e-6).
 
@@ -72,7 +72,7 @@ def carr(name, arr):
 
 
 def obs_layout_comment(obs_history, obs_contact, act_dim):
-    """Generate the layout comment from the env's actual configuration -- a hand-written one drifts,
+    """Generate the layout comment from the env's actual configuration: a hand-written one drifts,
     and a firmware that fills the wrong slot fails silently."""
     frame = 6 + (6 if obs_contact else 0)
     lines = [
@@ -219,7 +219,7 @@ def write_header(path, run, control_mode, layers, mean, var, clip, eps, test_obs
         f.write(f"constexpr int OBS_DIM = {obs_dim};\nconstexpr int ACT_DIM = {act_dim};\n")
         f.write(f"constexpr int N_LAYERS = {len(layers)};\n")
         # Emitted as a constant, not just prose: the firmware assembles the observation by
-        # hand and a wrong stack length fails silently -- infer() still returns numbers and
+        # hand and a wrong stack length fails silently: infer() still returns numbers and
         # selfCheck() only exercises the network, not the layout.
         f.write(f"constexpr int OBS_HISTORY = {cfg['obs_history']};\n")
         f.write(f"constexpr float OBS_CLIP = {clip:.6f}f;\nconstexpr float OBS_EPS = {eps:.3e}f;\n\n")

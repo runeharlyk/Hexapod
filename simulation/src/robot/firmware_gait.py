@@ -29,7 +29,7 @@ import numpy as np
 
 from src.robot.gait_schedule import GaitSchedule
 
-# --- config (firmware/include/kinematics.h :: hexapodConfig) ---
+# Config (firmware/include/kinematics.h :: hexapodConfig).
 MOUNT_X = np.array([44.82, 61.03, 44.82, -44.82, -61.03, -44.82])
 MOUNT_Y = np.array([74.82, 0.0, -74.82, 74.82, 0.0, -74.82])
 MOUNT_ANGLE_DEG = np.array([45.0, 0.0, -45.0, -225.0, -180.0, -135.0])
@@ -38,7 +38,7 @@ J1_TO_J2 = 38.0
 J2_TO_J3 = 54.06
 J3_TO_TIP = 97.0
 
-# Resting foot positions (firmware/include/gait.h :: defaultPosition, also motion.h base_feet_pos)
+# Resting foot positions (firmware/include/gait.h :: defaultPosition, also gait_speed.h DEFAULT_STANCE)
 DEFAULT_FEET = np.array(
     [
         [122.0, 152.0, -66.0, 1.0],
@@ -70,7 +70,7 @@ def stance_feet(stance: int, scale: float) -> np.ndarray:
         feet[:, 1] = MOUNT_Y
     return feet
 
-# --- gait constants (firmware/include/gait.h) ---
+# Gait constants (firmware/include/gait.h).
 DEFAULT_OFFSET = np.array([0.0, 0.5, 0.0, 0.5, 0.0, 0.5])
 DEFAULT_STAND_FRAC = 3.1 / 6.0
 
@@ -97,7 +97,7 @@ BEZIER_HEIGHTS = np.array(
 # GaitType enum (firmware/include/message_types.h)
 TRI_GATE, BI_GATE, WAVE, RIPPLE, TUNED, AUTO = 0, 1, 2, 3, 4, 5
 
-# Legacy WALK defaults and the command ramp (firmware/include/motion.h)
+# WALK defaults and the command ramp (firmware/include/motion.h)
 DEFAULT_STEP_HEIGHT_MM = 15.0
 DEFAULT_STEP_DEPTH = 0.002
 GAIT_COMMAND_TAU_S = 0.15
@@ -182,7 +182,7 @@ class GaitState:
     stand_frac: float = DEFAULT_STAND_FRAC
     gait_type: int = TRI_GATE
     offset: np.ndarray = field(default_factory=lambda: DEFAULT_OFFSET.copy())
-    # Explicit cadence in cycles/s; 0 selects the legacy stride-derived law in GaitController.step.
+    # Explicit cadence in cycles/s; 0 selects the stride-derived law in GaitController.step.
     phase_rate: float = 0.0
 
 
@@ -210,8 +210,8 @@ class ReflexConfig:
     ground_follow: bool = True     # carry that reach through stance, so the leg accommodates
     elevator: bool = True          # contact while the foot should be clear -> lift higher
     slow_when_unsupported: bool = False  # shared-clock brake while too few feet are loaded
-    # Holding a leg's phase until touchdown is the textbook version, but it fires on EVERY swing --
-    # the planned trajectory returns the foot to exactly nominal height, where it is not yet loaded --
+    # Holding a leg's phase until touchdown is the textbook version, but it fires on EVERY swing
+    # (the planned trajectory returns the foot to exactly nominal height, where it is not yet loaded),
     # so it desynchronizes a gait that was already correct and costs progress on flat ground.
     # Reaching further down needs no phase change, so the hold is off by default.
     hold_phase: bool = False
@@ -228,7 +228,7 @@ class ReflexConfig:
     search_rate: float = 250.0     # mm/s reach down while the foot should be loaded but is not
     release_rate: float = 90.0     # mm/s back off while it IS loaded
     search_max: float = 30.0       # mm
-    hold_max_s: float = 0.08       # s before entering stance anyway -- a dead sensor must never
+    hold_max_s: float = 0.08       # s before entering stance anyway: a dead sensor must never
                                    # deadlock the gait (only used when hold_phase is on)
     elev_step: float = 12.0        # mm of extra step height per bump
     elev_max: float = 35.0
@@ -237,7 +237,7 @@ class ReflexConfig:
 
     # The elevator triggers on the PLANNED foot height, not on swing phase: at the start of swing the
     # foot is legitimately still touching the ground it just left, so a phase window fires constantly
-    # on flat ground. Height is the physical criterion -- "should this foot be clear right now?".
+    # on flat ground. Height is the physical criterion: "should this foot be clear right now?".
     elev_trigger: float = 12.0     # mm of planned lift above which contact means an obstacle
     # The reach must fire only when a foot is genuinely LATE, never merely "not loaded yet". Contact
     # force needs a step or two to build even on flat ground, so reaching on instantaneous absence
@@ -248,7 +248,7 @@ class ReflexConfig:
 
 
 def set_gait(gait: GaitState) -> None:
-    """Port of GaitController::setGait — fills offset/stand_frac for the gait type."""
+    """Port of GaitController::setGait: fills offset/stand_frac for the gait type."""
     if gait.gait_type == TRI_GATE:
         gait.offset = np.array([0.0, 0.5, 0.0, 0.5, 0.0, 0.5])
         gait.stand_frac = 3.1 / 6.0
@@ -742,7 +742,7 @@ class GaitController:
     def __init__(self, reflex: "ReflexConfig | None" = None, arc_stance: bool = False):
         # arc_stance: during a turn, sweep the planted foot along the ARC about the instantaneous
         # centre of rotation instead of the straight chord between the stroke endpoints.
-        # `stroke = v + omega x r` (commit c8d2b52) gives each foot the right instantaneous
+        # `stroke = v + omega x r` gives each foot the right instantaneous
         # velocity, but _stance_curve then moves it linearly, so mid-stance the foot is off the
         # body's true path by the arc's sagitta: 15 mm for an in-place turn at step_angle 0.8, and
         # 20 mm for forward-plus-turn. A planted foot that cannot follow the body can only slip.
@@ -955,7 +955,7 @@ class GaitController:
 
         Computed as a perpendicular offset from the chord rather than by rotating about `c`.
         Rotating about the centre means forming `c = (-step_y, step_x)/ang`, which diverges as the
-        turn rate goes to zero -- and `step_angle` is never exactly zero, because `yaw_comp` adds a
+        turn rate goes to zero, and `step_angle` is never exactly zero, because `yaw_comp` adds a
         velocity-proportional term even on a straight command. The subtraction of two huge nearly
         equal vectors then loses all precision, which showed up as a spurious effect on a
         forward-only control command. Here the whole correction carries a factor that vanishes

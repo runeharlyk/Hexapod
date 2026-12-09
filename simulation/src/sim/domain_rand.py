@@ -96,7 +96,6 @@ class DomainRandomizer:
         self.push_steps_left = 0
         self.push_force = np.zeros(3)
 
-    # -------------------------------------------------- per-episode (at reset)
     def reset_episode(self, model, rng):
         scale = rng.uniform(0.8, 1.2, size=model.nbody)
         model.body_mass[:] = self.base_body_mass * scale
@@ -118,7 +117,6 @@ class DomainRandomizer:
         self.push_steps_left = 0
         self.push_force[:] = 0.0
 
-    # -------------------------------------------------- per-step
     def maybe_push(self, model, data, rng, step):
         if step >= self.next_push and self.push_steps_left == 0:
             self.push_force = rng.uniform(-1, 1, size=3) * np.array([3.0, 3.0, 1.0])  # N

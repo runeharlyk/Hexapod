@@ -52,7 +52,6 @@ PARITY_COMMANDS = [(0.15, 0, 0), (0.30, 0, 0), (0.42, 0, 0), (-0.20, 0, 0),
                    (0.10, 0.10, 0), (0.05, 0, -1.0), (0.0, 0, 0.5), (0.12, 0, 0.85)]
 
 
-# ------------------------------------------------------------------ C++ source parsing
 def _read(path):
     with open(path) as f:
         return f.read()
@@ -78,7 +77,7 @@ def _constexpr(text, name):
 
 
 def _tuned_stick_constants(gait_h):
-    """The TUNED stick ranges are defined in motion.h and are moving to gait.h; accept either home."""
+    """The TUNED stick ranges, from whichever of gait.h and motion.h defines them."""
     text = gait_h + _read(MOTION_H)
     return {name: _constexpr(text, name) for name in
             ("TUNED_CMD_VX_MAX", "TUNED_CMD_VY_MAX", "TUNED_CMD_YAW_MAX", "TUNED_LIFT_TRIM_MM")}
@@ -156,7 +155,6 @@ def header_velocity_to_gait(h, cmd):
                      c1(h["PR_BASE"] + h["PR_SLOPE"] * speed + h["PR_YAW"] * abs(yaw))])
 
 
-# ------------------------------------------------------------------ header vs library
 def header_library_mismatches(h, s):
     fails = []
 
@@ -192,7 +190,6 @@ def gait_action_parity(h, s):
                for cmd in PARITY_COMMANDS)
 
 
-# ------------------------------------------------------------------ pytest
 @pytest.fixture(scope="module")
 def header():
     return parse_header(HDR)
@@ -472,7 +469,6 @@ def test_the_joint_travel_copies_are_the_firmware_s():
         np.testing.assert_allclose(model.jnt_range[joint], [-coxa, coxa])
 
 
-# ------------------------------------------------------------------ behaviour, ported from test_gait.cpp
 FIRMWARE_DT = 0.005
 
 
@@ -636,7 +632,6 @@ def test_explicit_phase_rate_overrides_the_stride_law():
     assert gc.phase == pytest.approx(0.1 * 1.5), "100 mm stride saturates the legacy law at 1.5"
 
 
-# ------------------------------------------------------------------ CLI
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--header", default=HDR)

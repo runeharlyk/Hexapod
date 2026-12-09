@@ -2,23 +2,18 @@
 
 A phased "hold, then let go" leap, trained end-to-end as one committed jump:
 
-  1. READY   (charging=True):  start from a SEMI-RANDOM joint pose and settle -- feet
+  1. READY   (charging=True):  start from a SEMI-RANDOM joint pose and settle: feet
      planted, body leveling out, waiting for the release.
-  2. LAUNCH  (released, still grounded): one explosive push -- build upward AND
+  2. LAUNCH  (released, still grounded): one explosive push: build upward AND
      commanded-direction velocity off the ground.
   3. FLIGHT  (airborne): go high and far; the apex and the distance travelled (from
      the release point) are what pay off.
-  4. RECOVER (back on the ground, ~1 s window): get upright -- on its feet, body level, near
-     stand height. Stabilizing steps/hops are ALLOWED (a projectile keeps its launch horizontal
-     velocity, which these servos cannot arrest without a recovery step); only a true flip fails.
+  4. RECOVER (back on the ground, ~1 s window): get upright: on its feet, body level, near
+     stand height. Stabilizing steps/hops are ALLOWED; only a true flip fails.
 
 ONE committed jump is enforced STRUCTURALLY: the airborne reward is paid only during the FIRST
-flight (so there's no incentive to bounce your way across in many small travel-hops), and the
-episode ends one recovery window after the first touchdown. Landing is treated as a forgiving
-RECOVERY, not a dead-still "stick": a big leap out-scores standing even with a scrappy landing,
-which is what makes the policy commit to jumping (an earlier "stick it" reward made jump-and-
-crash score worse than standing, so it refused to jump). The anti-suicide alive floor makes
-first-flight gating safe (an earlier attempt without it collapsed into always crashing).
+flight, and the episode ends one recovery window after the first touchdown. Landing is treated as
+a forgiving RECOVERY, not a dead-still "stick"; the reward weights below say why.
 
 In training the release fires at a random step (`auto_release`); at deploy the GUI
 holds/releases it (`auto_release=False` + `env.release()`).
@@ -26,11 +21,10 @@ holds/releases it (`auto_release=False` + `env.release()`).
 Command: a horizontal jump direction (unit vector, body frame), sampled per episode.
 Action: action_mode="joint" -> 18-D direct joint targets (plateaus at vertical-only jumps);
         action_mode="body"  -> 6-D body kinematics [foot_spread, height, x, y, roll, pitch] -> IK.
-        The body-kinematics action is what unlocked directional-jump-and-recover (see BODY_* consts);
-        yaw is intentionally excluded, reserved for a future spin-jump.
+        The body-kinematics action is what unlocked directional-jump-and-recover (see BODY_* consts).
 
 Observation is HARDWARE-AVAILABLE only (IMU gravity/gyro/rpy + prev commanded joint angles + command
-dir + charging flag + time-since-release + prev action) -- the real robot has no base pose/velocity/
+dir + charging flag + time-since-release + prev action); the real robot has no base pose/velocity/
 contact sensing. Reward may still use privileged sim state; only the OBSERVATION is restricted.
 With `randomize=True`, domain randomization (mass/inertia/CoM/friction/servo torque-speed/latency/IMU
 noise/pushes) plus the realistic torque-speed actuator model make this a sim-to-real candidate.
@@ -58,20 +52,19 @@ RELEASE_HORIZON = 60.0  # steps used to normalize "time since release" in the ob
 # body-kinematics action (action_mode="body"): 6-D [foot_spread, height(zm), x, y, roll, pitch].
 # Feet stay planted; the policy poses the BODY -> IK -> joints. A fast height (zm) ramp is the jump.
 # Far smaller + smoother than 18-joint control, and stays on the gait/IK manifold the robot lands on.
-# YAW is deliberately excluded for now -- reserve it for a later spin-jump (jump + rotate on the spot).
+# YAW is deliberately excluded, reserved for a later spin-jump (jump + rotate on the spot).
 BODY_ACT_DIM = 6
 BODY_FOOT_SPREAD = 40.0    # mm, radial foot offset from body center (widen/narrow the stance)
 BODY_ZM = (26.0, -64.0)    # zm at action -1 (deep crouch ~40 mm) .. +1 (full extend ~130 mm)
 BODY_XY = 40.0             # mm, body x/y translation
 BODY_RPY = 0.5             # rad, body roll/pitch (NOT yaw)
 
-# --- start pose / charge timing (control steps; auto_release training only) ---
+# Start pose, and the charge timing in control steps (auto_release training only).
 JOINT_JITTER = 0.10              # rad, uniform per-joint perturbation of the start pose
 CHARGE_MIN, CHARGE_MAX = 15, 45  # 0.3-0.9 s ready phase before the launch fires
 RECOVER_STEPS = 50               # ~1 s recovery window after the first touchdown, then end episode
 
-# --- reward weights ---
-# Hard-won structure (each guards against a distinct failure mode seen in training):
+# Reward structure, each part guarding against a failure mode seen in training:
 #  * No reward while charging/grounded before the jump -> a grounded income basin makes the policy
 #    park there and never explore jumping. "All feet down before the jump" is a ONE-TIME takeoff
 #    bonus (earnable only by jumping), not a per-step grounded reward.
@@ -82,7 +75,7 @@ RECOVER_STEPS = 50               # ~1 s recovery window after the first touchdow
 #    just stands. Modest terminals + --target-kl avoid the advantage-spike -> collapse failure.
 #  * LANDING is a forgiving RECOVERY: a dense per-step reward for being upright + on-feet + near
 #    stand height over a ~1 s window (stabilizing steps/hops ALLOWED). "Recover upright", not
-#    "stick it dead-still" -- a projectile keeps its launch horizontal velocity, which these servos
+#    "stick it dead-still": a projectile keeps its launch horizontal velocity, which these servos
 #    cannot arrest without a recovery step. Only a true flip / body-slam terminates.
 W_SLIP = 0.3        # feet must not slide while planted (low, since the random-start settle slips a lot)
 W_UPRIGHT = 1.0     # keep the body level (all phases)
@@ -93,12 +86,12 @@ W_AIR_H = 12.0      # FLIGHT: x apex height while airborne ("jump high")
 # "long" must clearly out-pay a safe vertical hop or the policy just jumps straight up (landing a
 # horizontal leap is harder, so with weak direction incentives it avoids travelling).
 W_AIRVEL = 30.0     # FLIGHT: x commanded-direction speed while airborne ("jump long")
-# Empirically apex is CAPPED ~64 mm by the actuators
-# for a recoverable jump -- pushing apex/airtime harder does NOT raise it. And airtime competes with
-# distance (max airtime = a vertical takeoff), so a heavy airtime weight collapses the leap. Keep
-# airtime a light nudge; distance is the main directional driver. Recovery at 1.0 -> clean landings.
+# Empirically the actuators CAP the apex of a recoverable jump at ~64 mm: pushing apex/airtime
+# harder does NOT raise it. And airtime competes with distance (max airtime = a vertical takeoff),
+# so a heavy airtime weight collapses the leap. Keep airtime a light nudge; distance is the main
+# directional driver. Recovery at 1.0 -> clean landings.
 W_RECOVER = 1.0     # LAND: per-step reward for being upright + on-feet + near stand height (recovery)
-W_AIRTIME = 2.0     # terminal: airborne steps in the first flight (light -- high weight starves distance)
+W_AIRTIME = 2.0     # terminal: airborne steps in the first flight (light: high weight starves distance)
 W_APEX = 80.0       # terminal: peak apex reached in flight ("jump high"; capped ~64 mm by physics)
 W_DIST = 250.0      # terminal: peak displacement from release, along the jump dir ("jump long")
 ALIVE = 0.20        # per-step survival bonus (anti-suicide floor)
@@ -110,11 +103,9 @@ RECOVER_H_K = 200.0      # recovery height kernel: height error from stand^2
 # Jump height is measured from the LOWEST point of the chassis (not the base center), so a tilted
 # body high at its center isn't credited as a big jump. "flight" = feet off AND that lowest point
 # risen by more than this above its stand value (leg-retraction lifts the feet but not the body, so
-# it can't fake this) -- only genuine ballistic flight is rewarded.
-FLIGHT_RISE_MIN = 0.015  # m, min rise of the lowest body point to count as flight (un-fakeable:
-                         # leg retraction lifts the feet, not the chassis). 15 mm of chassis rise is
-                         # still unambiguous flight, while the lowest point rises less than the center
-                         # on a marginal hop.
+# it can't fake this), so only genuine ballistic flight is rewarded.
+FLIGHT_RISE_MIN = 0.015  # m; 15 mm of chassis rise is still unambiguous flight, while the lowest point
+                         # rises less than the center on a marginal hop.
 
 
 class HexapodChargeJumpEnv(gym.Env):
@@ -168,7 +159,6 @@ class HexapodChargeJumpEnv(gym.Env):
         self.world_dir = None       # jump dir frozen to world frame at the moment of release
         self.current_step = 0
 
-    # ------------------------------------------------------------------ reset
     def reset(self, *, seed=None, options=None):
         if seed is not None:
             self.np_random_, _ = gym.utils.seeding.np_random(seed)
@@ -223,7 +213,6 @@ class HexapodChargeJumpEnv(gym.Env):
         """GUI hook: let go of the charge -> launch."""
         self.charging = False
 
-    # ------------------------------------------------------------------ helpers
     def _action_to_joints(self, action):
         """Map the raw action to 18 joint targets (rad), per action_mode."""
         if self.action_mode == "joint":
@@ -241,10 +230,9 @@ class HexapodChargeJumpEnv(gym.Env):
         b.ym = float(action[3]) * BODY_XY
         b.omega = float(action[4]) * BODY_RPY  # roll
         b.phi = float(action[5]) * BODY_RPY    # pitch
-        b.psi = 0.0                            # yaw held at 0 (reserved for a future spin-jump)
+        b.psi = 0.0                            # yaw
         return np.clip(self.sim.kin.inverse_kinematics(b, degrees=False), self.jnt_lo, self.jnt_hi)
 
-    # ------------------------------------------------------------------ step
     def step(self, action):
         action = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
         self._cur_action = action
@@ -286,7 +274,6 @@ class HexapodChargeJumpEnv(gym.Env):
         self.prev_joint_cmd = joint_cmd.astype(np.float32)
         return obs, float(reward), bool(terminated), bool(truncated), terms
 
-    # ------------------------------------------------------------------ obs (hardware-available only)
     def _get_obs(self):
         q = self.sim.base_quat()
         grav = _gravity_in_body(q)
@@ -308,7 +295,6 @@ class HexapodChargeJumpEnv(gym.Env):
         ])
         return obs.astype(np.float32)
 
-    # ------------------------------------------------------------------ reward
     def _reward_and_done(self):
         q = self.sim.base_quat()
         grav = _gravity_in_body(q)

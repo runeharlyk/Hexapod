@@ -1,7 +1,7 @@
 """Search the best OPEN-LOOP gait for each terrain, so the learned policy has a real opponent.
 
 Comparing a trained policy against one hand-tuned gait proves only that the policy beats *that*
-gait. The honest question is whether it beats the best open-loop gait that terrain admits -- an
+gait. The honest question is whether it beats the best open-loop gait that terrain admits: an
 oracle baseline that is told which ground it is on and gets to pick stride, cadence, step height,
 duty factor, leg phasing and ride height accordingly. That is what this produces.
 
@@ -70,7 +70,6 @@ def params_to_unit(p):
     return np.clip((np.asarray(p, dtype=float) - LO) / (HI - LO), 0.0, 1.0)
 
 
-# --------------------------------------------------------------------------- evaluation
 # A "condition" is (name, [(kind, height), ...], is_curb). Per-terrain conditions carry one cell;
 # the `single` condition carries the whole suite, because the gait that has to serve every terrain
 # at once is the one a policy is actually competing against.
@@ -90,7 +89,7 @@ def _evaluate(payload):
             setattr(sched, k, float(v))
     predict = zero_predict()
     # Joint-feasibility penalty. MuJoCo clamps commands to jnt_range silently, so a gait can score
-    # well while executing a trajectory its own IK never asked for -- and on hardware the clamp is
+    # well while executing a trajectory its own IK never asked for, and on hardware the clamp is
     # the servo calibration, which will not match exactly. Penalising the fraction of out-of-range
     # commands keeps the search inside what the legs can actually do.
     feas_pen = 0.0
@@ -126,7 +125,6 @@ def evaluate_batch(pool, cands, cond, seeds, randomize, weights=None):
     return list(pool.map(_evaluate, jobs))
 
 
-# --------------------------------------------------------------------------- optimizers
 def run_cma(pool, cond, seeds, randomize, budget, popsize, x0, sigma, rng_seed):
     from cmaes import CMA
 
@@ -149,7 +147,7 @@ def run_cma(pool, cond, seeds, randomize, budget, popsize, x0, sigma, rng_seed):
 
 
 def run_tpe(pool, cond, seeds, randomize, budget, popsize, x0, rng_seed):
-    """Optuna TPE -- a Bayesian (density-ratio) surrogate, batched to keep the pool busy."""
+    """Optuna TPE: a Bayesian (density-ratio) surrogate, batched to keep the pool busy."""
     import optuna
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -196,7 +194,6 @@ def run_de(pool, cond, seeds, randomize, budget, popsize, rng_seed):
     return state["best_u"], state["best_f"], state["used"], state["history"]
 
 
-# --------------------------------------------------------------------------- candidate seeds
 def seed_points():
     """Starting points the search is given for free: the tuned coefficients on each named gait
     pattern, at a duty factor appropriate to it. A search that cannot beat these is reported as
@@ -215,7 +212,6 @@ def seed_points():
     return pts
 
 
-# --------------------------------------------------------------------------- driver
 def optimize_condition(pool, cond, args):
     name, cells, is_curb = cond
     search_seeds = list(range(args.search_seeds))

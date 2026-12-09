@@ -329,7 +329,7 @@ def test_the_clearance_sweep_finds_a_touch_between_keyframes():
     params = an.resolve_params(a, None)
     assert all(an.pose_to_angles(an.evaluate(a, params, k.time, KIN), KIN)[1] == 0 for k in a.keyframes)
     assert an.pose_to_angles(an.evaluate(a, params, 0.5, KIN), KIN)[1] == an.LEGS_TOUCH
-    # The firmware's validation names the same frame: firmware/test/test_animation_validate.
+    # The firmware's validation names the same frame: firmware/test/test_animation_runner.
     assert an.clearance_error(a, KIN) == TOUCHING_CLIP_REFUSAL
 
 

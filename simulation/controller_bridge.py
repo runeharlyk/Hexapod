@@ -73,7 +73,6 @@ class ControllerBridge:
         self._ser: serial.Serial | None = None
         self._thread = threading.Thread(target=self._run, name="controller", daemon=True)
 
-    # ------------------------------------------------------------------ lifecycle
     def start(self) -> "ControllerBridge":
         self._thread.start()
         return self
@@ -86,7 +85,6 @@ class ControllerBridge:
             except Exception:
                 pass
 
-    # ------------------------------------------------------------------ accessors
     def snapshot(self):
         """(lx, ly, rx, ry) floats in [-1, 1]; the latest received axis values."""
         with self._lock:
@@ -104,7 +102,6 @@ class ControllerBridge:
             self._rising = 0
             return r
 
-    # ------------------------------------------------------------------ reader
     def _run(self):
         try:
             self._ser = serial.Serial(self.port, baudrate=115200, timeout=0.2)

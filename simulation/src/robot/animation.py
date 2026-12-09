@@ -479,7 +479,7 @@ def _blend(a: Pose, b: Pose, u: float) -> Pose:
 
 
 class Player:
-    """Entry -> Playing -> Hold | Exit -> Done, around evaluate(). Mirrors the firmware AnimationPlayer.
+    """Entry -> Playing -> Hold | Exit -> Done, around evaluate(). Mirrors the firmware's anim::Player.
 
     A non-looping animation plays max(1, floor(REPEAT + 0.5)) times: REPEAT is rounded half up and
     clamped to at least 1, so every language agrees (Python's round() would round half to even).

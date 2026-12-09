@@ -119,7 +119,6 @@ class SimGUI:
             from controller_bridge import ControllerBridge
             self.bridge = ControllerBridge(port=args.serial or None).start()
 
-    # ------------------------------------------------------------------ modes
     def switch_mode(self, key):
         if not self.available.get(key):
             return
@@ -140,7 +139,6 @@ class SimGUI:
         if self.mode == "charge" and self.stepping:
             self.envs["charge"].release()
 
-    # ------------------------------------------------------------------ controller
     @staticmethod
     def _dz(v):
         return 0.0 if abs(v) < STICK_DEADZONE else v
@@ -178,7 +176,6 @@ class SimGUI:
             if hasattr(self, "dir_scale"):
                 self.dir_scale.set(self.charge_dir_deg)
 
-    # ------------------------------------------------------------------ loop
     def tick(self):
         if not self.viewer.is_running():
             self.root.destroy()
@@ -218,7 +215,6 @@ class SimGUI:
         if hasattr(self, "status"):
             self.status.set(text)
 
-    # ------------------------------------------------------------------ ui
     def build_ui(self):
         self.root = tk.Tk()
         self.root.title("Hexapod sim control")
@@ -275,7 +271,6 @@ class SimGUI:
         for s in getattr(self, "_walk_scales", []):
             s.set(0.0)
 
-    # ------------------------------------------------------------------ run
     def run(self):
         import mujoco.viewer
 
