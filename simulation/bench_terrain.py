@@ -107,7 +107,7 @@ def _library_arms(args):
     single_key = args.single_from or SINGLE_KEY
     single = lib.get(single_key)
     if single is None:
-        raise SystemExit(f"{args.gait_library} has no '{single_key}' entry -- run "
+        raise SystemExit(f"{args.gait_library} has no '{single_key}' entry: run "
                          f"optimize_gait_terrain.py --mode single (or pass --single-from)")
     single_params = single["params"]
     arms.append(("tuned_single", None, lambda k, h: single_params))

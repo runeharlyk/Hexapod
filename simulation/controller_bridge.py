@@ -58,7 +58,7 @@ class ControllerBridge:
         self.port = port or find_controller_port()
         if not self.port:
             raise RuntimeError(
-                "no controller found — plug in the ESP-NOW controller over USB, "
+                "no controller found: plug in the ESP-NOW controller over USB, "
                 "or pass --serial COMx explicitly"
             )
         self.stream_hz = stream_hz
@@ -159,7 +159,7 @@ if __name__ == "__main__":
     args = ap.parse_args()
 
     bridge = ControllerBridge(port=args.serial).start()
-    print("reading — Ctrl+C to stop")
+    print("reading (Ctrl+C to stop)")
     try:
         while True:
             lx, ly, rx, ry = bridge.snapshot()

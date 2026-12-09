@@ -271,7 +271,7 @@
           Connect over Bluetooth
         </button>
         <p class="mt-2 mb-4 text-xs opacity-60">
-          Easiest — no network setup. Opens the browser's own chooser, filtered to hexapods.
+          Easiest: no network setup. Opens the browser's own chooser, filtered to hexapods.
         </p>
       {:else}
         <p class="mb-4 text-xs opacity-60">

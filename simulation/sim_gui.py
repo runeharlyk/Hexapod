@@ -277,7 +277,7 @@ class SimGUI:
         self.build_ui()
         first = next((k for k in ("walk", "vertical", "charge") if self.available[k]), None)
         if first is None:
-            raise SystemExit("no trained runs found -- train a policy first")
+            raise SystemExit("no trained runs found: train a policy first")
         self.viewer = mujoco.viewer.launch_passive(self.shared.model, self.shared.data)
         self.mode_var.set(first)
         self.switch_mode(first)

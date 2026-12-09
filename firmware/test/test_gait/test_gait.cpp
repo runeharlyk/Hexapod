@@ -718,7 +718,7 @@ void test_tuned_gait_records_lateral_femur_cost() {
     float full[3] = {0, 0, 0};
     float fpeak[3] = {0, 0, 0};
     sweepTunedCycle(-1.0f, 1.0f, 0.5f, -1.0f, full, fpeak);
-    TEST_ASSERT_TRUE_MESSAGE(full[1] > 0.0f, "full three-axis command now fits -- the lateral caveat can be dropped");
+    TEST_ASSERT_TRUE_MESSAGE(full[1] > 0.0f, "full three-axis command now fits: the lateral caveat can be dropped");
 }
 
 // On a single axis at a time the whole gait is executable, coxa included. Combined forward+turn is what pushes the coxa
@@ -766,7 +766,7 @@ void test_tuned_default_lift_trim_still_exceeds_femur_travel() {
     char msg[160];
     std::snprintf(msg, sizeof(msg), "femur overshoot at default/top trim: %.1f deg", worst[1]);
     TEST_MESSAGE(msg);
-    TEST_ASSERT_TRUE_MESSAGE(worst[1] > 0.0f, "femur now fits at the default trim -- revisit the trim default");
+    TEST_ASSERT_TRUE_MESSAGE(worst[1] > 0.0f, "femur now fits at the default trim: revisit the trim default");
 }
 
 namespace {

@@ -276,7 +276,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["per-terrain", "single", "curb"], default="per-terrain",
                     help="per-terrain: one gait per condition (oracle upper bound); "
-                         "single: ONE gait maximizing the mean over the whole suite -- the honest "
+                         "single: ONE gait maximizing the mean over the whole suite, the honest "
                          "opponent for a policy, which is also a single controller; "
                          "curb: the step-climb fixture, swept by height")
     ap.add_argument("--terrains", nargs="*", default=None,
@@ -313,7 +313,7 @@ def main():
                     help="search all five leg phase offsets directly instead of the 3-parameter "
                          "metachronal family, to test whether that family costs anything")
     ap.add_argument("--fix-pattern", choices=list(NAMED_PATTERNS), default=None,
-                    help="pin the leg phase pattern and search only the other 15 parameters -- "
+                    help="pin the leg phase pattern and search only the other 15 parameters: it "
                          "answers 'what is the BEST tripod (or bipod)?', which is a different "
                          "question from 'what is the best gait?'")
     args = ap.parse_args()

@@ -97,7 +97,7 @@ def main():
     ap.add_argument("--init-std", type=float, default=0.5,
                     help="initial action std (exploration around the standing start)")
     ap.add_argument("--target-kl", type=float, default=None,
-                    help="PPO early-stop KL per update (e.g. 0.02) -- caps update size, prevents "
+                    help="PPO early-stop KL per update (e.g. 0.02); it caps update size and prevents "
                          "catastrophic collapse from large sparse terminal rewards")
     ap.add_argument("--curriculum", action="store_true",
                     help="charge: ramp difficulty (vertical jump+land -> directional leap + random start)")

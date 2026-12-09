@@ -350,7 +350,7 @@ class Sandbox:
         self._slider(cf, "yaw", -1.0, 1.0, 0.0, fmt="{:.2f}")     # yaw rate rad/s
 
         # terrain: pick a type + height, hit "New terrain" to compare the gait on uneven ground
-        terf = ttk.LabelFrame(self.root, text="Terrain -- pick type + height, then New terrain")
+        terf = ttk.LabelFrame(self.root, text="Terrain: pick type + height, then New terrain")
         terf.pack(fill="x", **pad)
         self.terrain_type = tk.StringVar(value="flat")
         row = ttk.Frame(terf); row.pack(fill="x", padx=6, pady=1)
@@ -382,7 +382,7 @@ class Sandbox:
         self._slider(bf, "x", -40, 40, 0)
         self._slider(bf, "y", -40, 40, 0)
 
-        gf = ttk.LabelFrame(panel, text="Gait (Walk) -- all firmware gait params")
+        gf = ttk.LabelFrame(panel, text="Gait (Walk): all firmware gait params")
         gf.pack(fill="x", **pad)
         self.gait_type = tk.StringVar(value="tripod")
         row = ttk.Frame(gf); row.pack(fill="x", padx=6)
@@ -397,7 +397,7 @@ class Sandbox:
         self._slider(gf, "step_depth", 0, 6, 0, fmt="{:.1f}")  # stance downward push (mm, traction)
         self._slider(gf, "cadence", 0, 8, 1.5, fmt="{:.2f}")   # step speed (cycles/s)
 
-        sf = ttk.LabelFrame(panel, text="Servo model (LIVE) -- strength / stiffness")
+        sf = ttk.LabelFrame(panel, text="Servo model (LIVE): strength / stiffness")
         sf.pack(fill="x", **pad)
         self._slider(sf, "kp", 50, 400, SERVO_KP)               # position->velocity gain (stiffness)
         # driving torque (N.m); above ~0.85 the motor share of the hold exceeds the model's 1.5 N.m ctrlrange

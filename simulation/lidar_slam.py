@@ -127,7 +127,7 @@ class LD500Driver:
                 try:
                     chunk = self.ser.read(max(need, 256))
                 except serial.SerialException as e:
-                    print(f"  serial error: {e} -- attempting reconnect ...")
+                    print(f"  serial error: {e}; attempting reconnect ...")
                     if not self._reopen():
                         return None
                     continue

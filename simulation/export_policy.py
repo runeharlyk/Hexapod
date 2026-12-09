@@ -95,7 +95,7 @@ def obs_layout_comment(obs_history, obs_contact, act_dim):
         f"//   [{o+3}:{o+21}] previous commanded joint angles (RADIANS, not servo degrees),",
         "//           order [coxa_i, femur_i, tibia_i for i in 0..5] = IK output order",
         f"//   [{o+21}:{o+23}] gait phase clock [sin(2*pi*phase), cos(2*pi*phase)]",
-        f"//   [{o+23}] control dt (s) of THIS loop iteration -- feed the real measured dt, and",
+        f"//   [{o+23}] control dt (s) of THIS loop iteration: feed the real measured dt, and",
         "//           advance the gait phase by the same dt (the policy was trained across 40-80 Hz)",
         f"//   [{o+24}:{o+27}] command [vx (m/s), vy (m/s), yaw_rate (rad/s)], see CMD_* ranges",
         f"//   [{o+27}:{o+27+act_dim}] previous action (this function's previous act_out)",
@@ -111,7 +111,7 @@ ACTION_LAYOUT = {
     "residual_gait": """\
 // Action layout (residual_gait, 24): deltas ADDED to analytic_gait()'s normalized params (each
 // scaled by GAIT_DELTA_GAIN first), then clipped to [-1,1], plus foot residuals. Zero action = the
-// base gait baked below, so a firmware that applies only part of this degrades gracefully -- but it
+// base gait baked below, so a firmware that applies only part of this degrades gracefully, but it
 // will NOT reproduce the trained policy.
 //   a[0] += step_x   (body-X, LATERAL stride)      a[3] += gait_blend (tripod 0 <-> bipod 1)
 //   a[1] += step_y   (body-Y, FORWARD stride)      a[4] += phase_rate (cadence)
