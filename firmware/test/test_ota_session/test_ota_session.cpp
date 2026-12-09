@@ -167,8 +167,8 @@ void test_an_image_larger_than_the_slot_is_refused_up_front() {
     TEST_ASSERT_FALSE(busy);
 }
 
-// The app reads a 501 as firmware too old for the request (main.cpp answers an unknown request with it), so a robot
-// without an update slot must answer something else, or the app would tell the user to update by the update.
+// The app reads a 501 as firmware too old for the request (request_handlers.cpp answers an unknown request with it), so
+// a robot without an update slot must answer something else, or the app would tell the user to update by the update.
 void test_a_partition_table_without_an_update_slot_is_not_a_501() {
     FakeFlash flash;
     flash.slot = 0;

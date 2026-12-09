@@ -43,22 +43,22 @@ API void setMode(int mode) {
     if (const std::optional<MOTION_STATE> m = motionStateFromWire(mode)) instance().setMode(*m);
 }
 
-// A gait by its GaitEnum value, as main.cpp's handler takes it: one out of range is ignored, and one the crab does not
-// walk refused; whether it was taken.
+// A gait by its GaitEnum value, as request_handlers.cpp's handler takes it: one out of range is ignored, and one the
+// crab does not walk refused; whether it was taken.
 API bool setGait(int gait) {
     if (gait < 0 || gait > static_cast<int>(GaitType::AUTO)) return false;
     return instance().setGait(static_cast<GaitType>(gait));
 }
 
-// The gait the robot reports on its gait topic, by its GaitEnum value: the last one taken, as main.cpp's snapshot reads
-// it, AUTO and not the gait AUTO walks.
+// The gait the robot reports on its gait topic, by its GaitEnum value: the last one taken, as transport_setup.cpp's
+// snapshot reads it, AUTO and not the gait AUTO walks.
 API int gait() {
     GaitMsg gait {GaitType::TRI_GATE};
     EventBus<GaitMsg>::peek(gait);
     return static_cast<int>(gait.gait);
 }
 
-// A stance by its StanceEnum value, as main.cpp's handler takes it: one out of range is ignored.
+// A stance by its StanceEnum value, as request_handlers.cpp's handler takes it: one out of range is ignored.
 API void setStance(int stance) {
     if (stance < 0 || stance > static_cast<int>(Stance::CRAB)) return;
     instance().setStance(static_cast<Stance>(stance));
@@ -128,8 +128,8 @@ API void setImu(float roll, float pitch, float yaw, float gx, float gy, float gz
 // One 5 ms control tick.
 API void tick() { instance().tick(); }
 
-// A GoalMove request, as main.cpp's handler takes it, from a client with no transport, so no silence ends it: the
-// reply's status, 202 when the goal starts on the next tick.
+// A GoalMove request, as request_handlers.cpp's handler takes it, from a client with no transport, so no silence ends
+// it: the reply's status, 202 when the goal starts on the next tick.
 API int goalMove(int kind, float distance, float angle, float radius, float speed, int gait, float stride, float s1,
                  float h, float fd) {
     if (kind < 0 || kind > static_cast<int>(GoalKind::ARC)) return 400;
@@ -175,7 +175,7 @@ API const float *servoAngles() { return instance().servoAngles(); }
 // Poses sent to the servos since reset().
 API unsigned servoWrites() { return instance().servoWrites(); }
 
-// A JointAngleData message, as main.cpp's handler passes it on: one joint in degrees, taken in IDLE alone.
+// A JointAngleData message, as request_handlers.cpp's handler passes it on: one joint in degrees, taken in IDLE alone.
 API void setJoint(int servo, float degrees) { instance().setJoint(servo, degrees); }
 
 // Single joints written in IDLE since reset().

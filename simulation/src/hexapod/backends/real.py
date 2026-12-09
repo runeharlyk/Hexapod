@@ -431,7 +431,7 @@ class RealBackend:
                     raise RobotTimeout(what)
                 self._changed.wait(left)
 
-    # main.cpp's mode bridge pushes a mode only once the control task has applied it, so a goal sent after the report
+    # transport_setup.cpp's mode bridge pushes a mode only once the control task has applied it, so a goal sent after the report
     # finds the robot in the mode; one its arbiter defers (leaving a busy animation) is reported when it applies.
     def set_mode(self, mode: Mode) -> None:
         self._run(self._send(pb.Message(mode=pb.ModeData(mode=int(mode)))))
@@ -546,7 +546,7 @@ class RealBackend:
                                 center_angle=tuple(s.center_angle for s in servos),
                                 conversion=tuple(s.conversion for s in servos))
 
-    # main.cpp hands it to ServoController, which writes it in any mode; only IDLE leaves it in place.
+    # request_handlers.cpp hands it to ServoController, which writes it in any mode; only IDLE leaves it in place.
     def set_servo_pwm(self, servo: int, pwm: int) -> None:
         _check_servo(servo)
         self._run(self._send(pb.Message(servo_pwm=pb.ServoPWMData(servo_id=servo, servo_pwm=pwm))))

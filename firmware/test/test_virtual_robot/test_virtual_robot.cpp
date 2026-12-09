@@ -285,7 +285,8 @@ void test_a_centring_behind_a_queued_mode_is_refused() {
     TEST_ASSERT_EQUAL_UINT(0, robot.centrings());
 }
 
-// The angles the robot publishes for the app (main.cpp bridges them to AnglesData), each publication in order.
+// The angles the robot publishes for the app (transport_setup.cpp bridges them to AnglesData), each publication in
+// order.
 using Published = std::vector<std::array<float, 18>>;
 
 EventBus<ServoAnglesMsg>::Handle recordAngles(Published &heard) {
@@ -684,8 +685,8 @@ void test_a_stale_stick_stream_does_not_resume_the_walk_after_the_handheld() {
 }
 
 // The robot reports whether the handheld drives with its mode (ModeData.handheld): on each change of it the control
-// task reports the mode applied again, and main.cpp's bridge reads the flag as it pushes the report. While the flag
-// holds, nothing more is reported.
+// task reports the mode applied again, and transport_setup.cpp's bridge reads the flag as it pushes the report. While
+// the flag holds, nothing more is reported.
 void test_the_handheld_driving_is_reported_with_the_mode_on_each_change() {
     VirtualRobot robot;
     standUp(robot);

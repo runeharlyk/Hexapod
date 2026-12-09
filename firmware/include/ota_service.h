@@ -29,7 +29,7 @@
  *   POST /api/firmware           raw .bin body, streamed straight into the inactive OTA slot
  *   POST /api/firmware/download  {"download_url": "..."} (the robot fetches it over HTTPS itself)
  *
- * Progress is published as socket_message_OtaStatusData on the EventBus, which main.cpp forwards
+ * Progress is published as socket_message_OtaStatusData on the EventBus, which transport_setup.cpp forwards
  * to every connected client, so the app's update dialog tracks a download it did not stream.
  *
  * The upload path takes the raw body rather than a multipart form: parsing multipart boundaries in

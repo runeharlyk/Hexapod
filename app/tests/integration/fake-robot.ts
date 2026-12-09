@@ -14,7 +14,7 @@ export const fakeRobot = (page: Page, answer: Responder) => {
   return serveRobot(page, robot)
 }
 
-/** What a firmware that does not know the request answers: the 501 of main.cpp's `default:`. */
+/** What a firmware that does not know the request answers: the 501 of request_handlers.cpp's `default:`. */
 export const tooOld = (): Answer => ({ statusCode: 501 })
 
 /** What firmware up to v0.1.1 answers to a request it does not know: a bare 400, as to a malformed one. */

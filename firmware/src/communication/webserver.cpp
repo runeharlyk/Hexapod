@@ -28,7 +28,7 @@ void WebServer::config(size_t maxUriHandlers, size_t stackSize) {
     config_.open_fn = &WebServer::sessionOpened;
     config_.close_fn = &WebServer::sessionClosed;
     // A peer that vanished without closing is found within about 11 s instead of after minutes of
-    // retransmissions, so the control-loss stop in main.cpp follows it promptly.
+    // retransmissions, so the control-loss stop in transport_setup.cpp follows it promptly.
     config_.keep_alive_enable = true;
     config_.keep_alive_idle = 5;
     config_.keep_alive_interval = 2;

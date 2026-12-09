@@ -242,7 +242,8 @@ void test_a_slow_gaits_turn_arrives_within_its_tolerance_without_crawling() {
     }
 }
 
-// A transport's client registry as main.cpp wires it: a client that leaves is reported with its adapter and id.
+// A transport's client registry as transport_setup.cpp wires it: a client that leaves is reported with its adapter and
+// id.
 class FakeAdapter : public CommAdapterBase {
   public:
     bool hasClient() const override { return true; }

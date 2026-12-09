@@ -337,7 +337,7 @@ void test_the_topic_table_matches_the_shared_one() {
     }
 }
 
-// main.cpp asserts its table with servesEveryTopic at compile time; here the check itself is checked.
+// transport_setup.cpp asserts its table with servesEveryTopic at compile time; here the check itself is checked.
 void test_a_table_serves_every_topic_only_with_each_topic_and_a_snapshot_for_each_state() {
     Topic table[std::size(TOPIC_KINDS)];
     for (size_t i = 0; i < std::size(TOPIC_KINDS); i++) {
