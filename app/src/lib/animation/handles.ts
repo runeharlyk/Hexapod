@@ -1,12 +1,8 @@
 import { DEFAULT_FEET, type Vec3 } from './model'
 
-// Derived from orient_robot and the URDF load in populateModelCache. T * p = R * p + t, so a
-// positive xm moves the feet +x against the body, i.e. the body -x in the world, which orient_robot
-// renders as robot.position.z = -xm / 12: body +x is scene +z. By the same reading body +y is scene
-// +x and body +z is scene +y (the up axis). The URDF rotation (x = -PI/2, z = PI/2) takes URDF
-// (x, y, z) to scene (-y, z, -x), and motion.order places IK leg 0 on the URDF leg at (-x, -y), so
-// the model agrees. The scene origin is the body origin of a zero pose, lowered to the ground plane
-// by the stance height, so a default stance foot rests on the ground as the rendered robot does.
+// A body-frame point (x, y, z) is drawn at scene (y, z, x), as model-frame.ts orients the URDF model. The scene
+// origin is the body origin of a zero pose, lowered to the ground plane by the stance height, so a default stance
+// foot rests on the ground as the rendered robot does.
 const MM_PER_UNIT = 12
 const GROUND_Z = DEFAULT_FEET[0][2]
 

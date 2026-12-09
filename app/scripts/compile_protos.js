@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generate ts-proto TypeScript from platform_shared/*.proto, the same schema the firmware
 // compiles with nanopb. Uses python's grpc_tools.protoc as the protoc (the same dependency
-// the firmware pipeline already needs) with a small node wrapper for the ts-proto plugin —
+// the firmware pipeline already needs) with a small node wrapper for the ts-proto plugin:
 // the npm-bundled protoc mishandles the plugin stdio on Windows.
 import { execFileSync } from 'child_process'
 import { createRequire } from 'module'

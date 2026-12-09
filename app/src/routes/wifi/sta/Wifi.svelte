@@ -68,7 +68,6 @@
     dnsIp1: ipToU32(n.dns_ip_1 ?? '0.0.0.0'),
     dnsIp2: ipToU32(n.dns_ip_2 ?? '0.0.0.0')
   })
-  // The robot answers the subscribe with its current status and pushes every change.
   const wifiState = watch(WifiStatus)
 
   const settings = new Settings<WifiSettings>(

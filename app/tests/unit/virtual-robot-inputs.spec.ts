@@ -80,7 +80,6 @@ describe('the virtual robot inputs', () => {
     expect(changedSince(built)).toEqual([])
   })
 
-  // secrets.h is included only by settings/ap_settings.h and wifi_service.cpp, neither of which the build compiles.
   it('leave out the Wi-Fi credentials, which the build does not compile', () => {
     write('firmware/include/secrets.h', '#define WIFI_PASSWORD "one"')
     const built = hashInputs(root)

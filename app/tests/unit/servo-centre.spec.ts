@@ -1,5 +1,4 @@
-// The calibration page's "Centre all servos" (src/lib/servo-centre.ts), which replaced the POSE mode: a request the
-// robot carries out in IDLE alone.
+// The calibration page's "Centre all servos" (src/lib/servo-centre.ts): a request the robot carries out in IDLE alone.
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

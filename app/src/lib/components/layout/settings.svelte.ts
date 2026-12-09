@@ -9,7 +9,10 @@ export interface SettingsSource<T> {
   /** What is read, as the failure names it: "Could not read {what}". */
   what: string
   read: () => Promise<T>
-  /** Stores the value; resolves with what the robot kept, when it says, which becomes the stored value. */
+  /**
+   * Stores the value; resolves with what the robot kept, which becomes the stored value, or undefined when it does not
+   * say.
+   */
   write: (value: T) => Promise<T | undefined>
   /** The toast after a save. */
   saved: string

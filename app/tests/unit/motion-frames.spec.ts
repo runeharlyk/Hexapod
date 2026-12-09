@@ -250,8 +250,8 @@ describe.each(RIGS)('motion frames over %s', (_, makeRig) => {
     expect(forward(rig.received()).filter(y => y !== 0.125)).toEqual([])
   })
 
-  // The review's case: driving at the stick rate, the user lets go while the last stick is still being written. The
-  // centred frame is the stop; dropped, the robot walks on until the firmware's dead-man.
+  // Driving at the stick rate, the user lets go while the last stick is still being written. The centred frame is the
+  // stop; dropped, the robot walks on until the firmware's dead-man.
   it('stops the robot when the stick is released while a frame is being written', async () => {
     const CENTRED: Command = [0, 0, 0, 0, 0, 0, 0, 0, 0, false, false]
     const commands = writable<Command>(CENTRED)

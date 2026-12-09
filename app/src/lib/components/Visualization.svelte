@@ -37,8 +37,8 @@
   import type { URDFJoint } from 'urdf-loader'
 
   // A view of the robot: it reads the robot's angles, mode and gait and never changes the robot's mode, which only the
-  // controller does. The controller page's view, given driveJoints, is the
-  // one that sends anything: while the robot idles, a joint dragged with the pointer drives that servo (joint-drive.ts).
+  // controller does. The controller page's view, given driveJoints, is the one that sends anything: while the robot
+  // idles, a joint dragged with the pointer drives that servo (joint-drive.ts).
   interface Props {
     sky?: boolean
     orbit?: boolean
@@ -71,7 +71,8 @@
   // While no robot sends its angles, the firmware's own motion code animates the model. The robot-hosted build is
   // always linked, and the build-time constant leaves the virtual robot out of it.
   let virtualRobot: VirtualRobot | undefined
-  // Shown on the canvas as data-virtual-robot="ready" once the virtual robot runs, from when a drag is judged here too.
+  // Shown on the canvas as data-virtual-robot="ready" once the virtual robot runs; from then on this view judges a drag
+  // too.
   let virtualRobotReady = $state(false)
   let sticks: Command = [0, 0, 0, 0, 0, 0, 0, 0, 0, false, false]
   let pendingSeconds = 0
@@ -132,7 +133,7 @@
         .then(robot => {
           if (destroyed) return
           // Until the firmware sends a pose, the model rests in its stand rather than with its legs out straight; a pose
-          // the robot reported, or one set by hand, while this loaded stays.
+          // the robot reported, or one set by hand, while the virtual robot loaded is kept.
           if (useInternalKinematics) show(robot.standPose())
           const shownMode = previewMode ?? $mode
           if (shownMode) robot.setMode(modeToWire(shownMode))

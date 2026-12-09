@@ -17,8 +17,7 @@
     [OtaState.OTA_ERROR]: 'error'
   }
 
-  // The robot answers the subscribe with the update's current state and pushes every change; an earlier update's end
-  // is not shown (robot/state.ts).
+  // An earlier update's end is not shown (robot/state.ts).
   onMount(() =>
     otaStatus.subscribe(value => {
       if (value)
