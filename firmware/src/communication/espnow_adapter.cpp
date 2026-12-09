@@ -63,7 +63,7 @@ static void handlePacket(const uint8_t* data, int len) {
 
 void EspNowAdapter::onRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
     // One line the first time a frame lands, so "no reaction" can be told apart from "not heard".
-    // Silence after boot means the radio left the controller's channel -- see applyChannel().
+    // Silence after boot means the radio left the controller's channel (applyChannel()).
     static bool announced = false;
     if (!announced && info && info->src_addr) {
         announced = true;
@@ -107,16 +107,15 @@ void EspNowAdapter::begin() {
     });
     EventBus<GaitMsg>::consume([](const GaitMsg& g) { s_gait.store(g.gait, std::memory_order_relaxed); });
 
-    // A STA join retunes the radio, so re-check on every connect and disconnect rather than only
-    // here -- at boot the join is still seconds away and this would always take the "free to pin"
-    // branch, then be overridden without a word.
+    // A STA join retunes the radio, so re-check on every connect and disconnect rather than only here: at boot the
+    // join is still seconds away, so this would always move the radio to the controller's channel and then be
+    // overridden without a word.
     WiFi.onEvent([](int32_t, void*) { applyChannel(); }, WIFI_EVENT_STA_CONNECTED);
     WiFi.onEvent([](int32_t, void*) { applyChannel(); }, WIFI_EVENT_STA_DISCONNECTED);
     applyChannel();
 }
 
-// Announces the current channel so a hunting controller can lock onto it. The controller cannot be
-// told to move -- it would have to already be on our channel to hear that -- so it hunts instead.
+// Announces the current channel so a hunting controller can lock onto it (hexapod_beacon_t).
 void EspNowAdapter::sendBeacon(void*) {
     uint8_t ch = 0;
     wifi_second_chan_t sc;

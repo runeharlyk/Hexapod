@@ -12,7 +12,7 @@
  * Protobuf transport over the ESP32-S3's native USB Serial/JTAG port.
  *
  * The console stays on UART0 (CONFIG_ESP_CONSOLE_UART_DEFAULT), so this peripheral is free and the
- * two never interleave -- you can watch the log while the link is carrying frames.
+ * two never interleave: you can watch the log while the link is carrying frames.
  *
  * It exists mainly to make WiFi provisioning workable from the https build. Web Bluetooth is the
  * only transport an https page can otherwise reach the robot with, and it needs pairing; Web Serial
@@ -30,8 +30,7 @@ class SerialAdapter : public CommAdapterBase {
   private:
     static constexpr size_t RX_BUFFER = 1024;
     static constexpr size_t TX_CHUNK = 256;
-    // One host, so the client id is fixed. It still has to be tracked, because CommAdapterBase keys
-    // tag subscriptions by client and they must be dropped when the host goes away.
+    // One host, so the client id is fixed; its presence is still tracked (readLoop).
     static constexpr int CLIENT_ID = 0;
 
     bool send(const uint8_t* data, size_t len, int cid = -1) override;

@@ -4,7 +4,7 @@
 #include <message_types.h>
 #include <utils/math_utils.h>
 
-// Walking keeps its original tilt range; a planted stand permits a larger commanded attitude.
+// Walking keeps the smaller tilt range; a planted stand permits a larger commanded attitude.
 static constexpr float BODY_TILT_LIMIT_RAD = 0.254f;
 static constexpr float STAND_TILT_LIMIT_RAD = 0.31415927f; // 18 degrees
 // The fraction of the way the body pose moves toward its target per 5 ms control tick.

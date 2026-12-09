@@ -5,7 +5,7 @@
 
 // What the start of an application image looks like (ESP-IDF app image format): the image header's
 // 0xE9, then esp_app_desc_t right after the 24-byte image header and the first 8-byte segment header.
-// A factory image also starts with 0xE9 -- its bootloader -- but carries no app descriptor there, and
+// A factory image also starts with 0xE9 (its bootloader's) but carries no app descriptor there, and
 // written into an app slot it would only boot into a rollback.
 namespace ota_image {
 

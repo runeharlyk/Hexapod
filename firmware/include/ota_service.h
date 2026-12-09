@@ -27,7 +27,7 @@
 /*
  * Firmware update over both paths the app offers:
  *   POST /api/firmware           raw .bin body, streamed straight into the inactive OTA slot
- *   POST /api/firmware/download  {"download_url": "..."} — the robot fetches it over HTTPS itself
+ *   POST /api/firmware/download  {"download_url": "..."} (the robot fetches it over HTTPS itself)
  *
  * Progress is published as socket_message_OtaStatusData on the EventBus, which main.cpp forwards
  * to every connected client, so the app's update dialog tracks a download it did not stream.
@@ -55,7 +55,7 @@ inline void publish(socket_message_OtaState state, uint32_t progress, const char
     EventBus<socket_message_OtaStatusData>::publish(msg);
 }
 
-// Servos hold whatever pose they are in; walking while flashing risks a brownout mid-write.
+// Deactivates the servos: walking while flashing risks a brownout mid-write.
 inline void stopMotion() { EventBus<ModeMsg>::publish({MOTION_STATE::DEACTIVATED}); }
 
 // Restarts the robot a moment after the reply has gone out.
@@ -292,8 +292,7 @@ inline esp_err_t download(httpd_req_t *req) {
     return WebServer::sendOk(req);
 }
 
-// Mark the running image valid once it has proven itself (main.cpp calls this after networking is up
-// and the control loop has been running), so an update that crashes early rolls back on reset.
+// Marks the running image valid, so an update that crashes before this rolls back on reset.
 inline void confirmRunningImage() {
     const esp_partition_t *running = esp_ota_get_running_partition();
     esp_ota_img_states_t state;

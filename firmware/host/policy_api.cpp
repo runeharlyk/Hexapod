@@ -64,7 +64,7 @@ API void policyReset(void *handle) {
     s.kinematics.inverseKinematics(s.body, s.angles);
 }
 
-// Body-frame velocity: forward (m/s), leftward (m/s) and counter-clockwise yaw rate (rad/s).
+// Body-frame velocity: forward (m/s), rightward (m/s) and counter-clockwise yaw rate (rad/s).
 API void policySetCommand(void *handle, float vx, float vy, float yawRate) {
     session(handle).core.setCommand(vx, vy, yawRate);
 }

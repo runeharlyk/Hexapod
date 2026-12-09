@@ -67,7 +67,7 @@
 
 static const char *TAG = "main";
 
-// Internal DMA RAM is the binding constraint here, and total free heap hides it -- PSRAM dominates.
+// Internal DMA RAM is the binding constraint here, and total free heap hides it: PSRAM dominates.
 static void logHeap(const char *stage) {
     ESP_LOGW(TAG, "HEAP %-18s internal=%6u largestInt=%6u DMA=%6u largestDMA=%6u", stage,
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
@@ -292,7 +292,7 @@ static ImuCalibrationRun calibrateImuOnCore1(ImuCalibration &result, imu_calibra
     return ImuCalibrationRun::DONE;
 }
 
-// Settings are persisted as binary protobuf under FS_CONFIG_DIRECTORY (the files keep their legacy
+// Settings are persisted as binary protobuf under FS_CONFIG_DIRECTORY (the files keep their
 // .json names), so erasing NVS alone leaves WiFi credentials and servo calibration in place after a
 // factory reset. True when no file is left; a missing directory holds none.
 static bool eraseConfigDirectory() {
@@ -337,8 +337,7 @@ static void registerHandlers(CommAdapterBase &c) {
         const std::optional<MOTION_STATE> mode = motionStateFromWire(m.mode);
         if (!mode) return;
         if (!FT_ENABLED(USE_POLICY) && *mode == MOTION_STATE::WALK_NN) return;
-        // The robot stays deactivated while a new firmware is written: a brownout mid-write would
-        // corrupt the update.
+        // The robot stays deactivated while a new firmware is written (ota_service::stopMotion).
         if (ota_service::inProgress) return;
         EventBus<ModeMsg>::publish({*mode});
     });
@@ -588,7 +587,6 @@ static void registerHandlers(CommAdapterBase &c) {
                 res.which_response = socket_message_CorrelationResponse_empty_tag;
                 const OtaReply reply =
                     otaSession.start(req.request.ota_start.size, {adapter, clientId}, esp_timer_get_time() / 1000);
-                // Servos hold whatever pose they are in; walking while flashing risks a brownout.
                 if (reply.status == 200) ota_service::stopMotion();
                 replyOta(res, reply);
                 break;
@@ -1250,7 +1248,7 @@ static void serviceLoop(void *) {
 
 extern "C" void app_main() {
     ESP_LOGI(TAG, "Booting %s (ESP-IDF)", APP_NAME);
-    esp_log_level_set("NimBLE", ESP_LOG_WARN); // NimBLE logs every notify at INFO — a flood
+    esp_log_level_set("NimBLE", ESP_LOG_WARN); // NimBLE logs every notify at INFO, a flood
     initNvs();
 
     if (!FileSystem::init()) {

@@ -269,7 +269,7 @@ class AnimationRunner {
     // The ease out of IDLE starts from joints a person may have folded far from the stand, a tibia up to 254 deg away:
     // at half the servo's top speed it swings them home with torque to spare.
     static constexpr float IDLE_EASE_JOINT_STEP_DEG = PUPPET_JOINT_STEP_DEG / 2.0f;
-    static constexpr float SLIDER_RANGE_MM = 50.0f; // MotionService maps the height slider to zm = h * 50
+    static constexpr float SLIDER_RANGE_MM = 50.0f; // bodyHeightMm (gait_speed.h) maps the height slider to zm = h * 50
     static constexpr int64_t TICK_COST_WINDOW_US = 5000000;
     Kinematics *kin_ = nullptr;
     const float (*stance_)[4] = nullptr;

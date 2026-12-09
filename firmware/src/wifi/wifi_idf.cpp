@@ -248,7 +248,7 @@ bool WiFiClass::begin(const char* ssid, const char* password, int32_t channel, c
     wifi_config.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
     wifi_config.sta.threshold.authmode = password && strlen(password) > 0 ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
     // PMF-capable: WPA2/WPA3-transition routers reject a non-PMF station at association (reason 202)
-    // even with correct credentials. The Arduino WiFi library this shim replaced defaulted to this.
+    // even with correct credentials.
     wifi_config.sta.pmf_cfg.capable = true;
     wifi_config.sta.pmf_cfg.required = false;
 

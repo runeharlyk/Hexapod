@@ -62,8 +62,8 @@ static constexpr float JOINT_LIMIT_DEG[6][3] = {{90.0f, 90.0f, 149.0f}, {45.0f, 
 
 // The coxa travel TUNED was searched and WALK_NN's policy trained within, which the servos keep for them until they are
 // searched or trained again: without it TUNED drives legs 1 and 2 into each other (simulation/leg_clearance.py). The
-// research and TUNED-search tools read the coxa's travel from the MuJoCo model, now each leg's JOINT_LIMIT_DEG, so a
-// search run again yields a gait this still clips at 31.5 deg until TUNED's limit is revisited.
+// research and TUNED-search tools read the coxa's travel from the MuJoCo model, which is each leg's JOINT_LIMIT_DEG, so
+// a search run again yields a gait this still clips at 31.5 deg until TUNED's limit is revisited.
 static constexpr float TRAINED_COXA_LIMIT_DEG = 31.5f;
 
 class Kinematics {

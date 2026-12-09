@@ -5,9 +5,9 @@
 #include <utils/math_utils.h>
 
 /*
- * HMC5883L 3-axis magnetometer over the shared I2C bus, replacing the Arduino
- * Adafruit_HMC5883_U driver. Datasheet register map: config A/B, mode, then six
- * data bytes in X, Z, Y order (not X, Y, Z) — the classic trap with this part.
+ * HMC5883L 3-axis magnetometer over the shared I2C bus. Datasheet register map:
+ * config A/B, mode, then six data bytes in X, Z, Y order (not X, Y, Z), the
+ * classic trap with this part.
  *
  * The QMC5883L clones sold on the same breakout use a different register map and
  * do not answer the H/4/3 identification, so begin() rejects them rather than
