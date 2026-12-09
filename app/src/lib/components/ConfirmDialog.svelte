@@ -1,7 +1,7 @@
 <script lang="ts">
   import { focusTrap } from 'svelte-focus-trap'
   import { fly } from 'svelte/transition'
-  import { Cancel, Check } from '$lib/components/icons'
+  import { Cancel, Check } from '#lib/components/icons/index.ts'
   import { modals, exitBeforeEnter, type ModalProps } from 'svelte-modals'
 
   let {

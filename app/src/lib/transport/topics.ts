@@ -7,7 +7,7 @@ import {
   OtaStatusData,
   StanceData,
   type MessageFns
-} from '$lib/platform_shared/message'
+} from '#lib/platform_shared/message.ts'
 import {
   APSettings,
   APStatus,
@@ -17,7 +17,7 @@ import {
   ServoSettings,
   WifiSettings,
   WifiStatus
-} from '$lib/platform_shared/api'
+} from '#lib/platform_shared/api.ts'
 import type { Failure } from './reply'
 
 /** The settings groups: state topics a page writes by request (robot/settings-write.ts) and reads as they are pushed. */

@@ -1,8 +1,8 @@
 // The firmware's animation evaluator and player (firmware/include/animation/animation.h) compiled to WebAssembly
 // (firmware/host/animation_api.cpp, built by scripts/build_virtual_robot.js), so the editor previews a clip with the
 // code the robot plays it with.
-import { Animation, type Ease, type ParamId } from '$lib/platform_shared/animation'
-import type { VirtualRobotModule } from '$lib/simulation/virtual-robot/virtual_robot.mjs'
+import { Animation, type Ease, type ParamId } from '#lib/platform_shared/animation.ts'
+import type { VirtualRobotModule } from '#lib/simulation/virtual-robot/virtual_robot.mjs'
 import type { Pose, Stance, Vec3 } from './model'
 
 type ParamValues = ReadonlyMap<ParamId, number> | undefined
@@ -68,7 +68,7 @@ const POSE = 0
 const ANGLES = 30
 
 const loadModule = async (): Promise<VirtualRobotModule> => {
-  const { default: create } = await import('$lib/simulation/virtual-robot/virtual_robot.mjs')
+  const { default: create } = await import('#lib/simulation/virtual-robot/virtual_robot.mjs')
   return create()
 }
 

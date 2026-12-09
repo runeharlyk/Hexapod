@@ -8,14 +8,14 @@ import {
   OtaState,
   OtaStatusData,
   StanceData
-} from '$lib/platform_shared/message'
-import { GaitType } from '$lib/gait'
-import { Stance, stanceFromWire } from '$lib/stance'
-import { MotionModes, modeFromWire } from '$lib/motion'
-import { GOAL_END_HOLD_MS, isGoalActive } from '$lib/stores/goal'
-import { dataBroker, type DataBroker } from '$lib/transport/databroker'
-import { describeFailure } from '$lib/transport/reply'
-import type { Watched } from '$lib/transport/topics'
+} from '#lib/platform_shared/message.ts'
+import { GaitType } from '#lib/gait.ts'
+import { Stance, stanceFromWire } from '#lib/stance.ts'
+import { MotionModes, modeFromWire } from '#lib/motion.ts'
+import { GOAL_END_HOLD_MS, isGoalActive } from '#lib/stores/goal.ts'
+import { dataBroker, type DataBroker } from '#lib/transport/databroker.ts'
+import { describeFailure } from '#lib/transport/reply.ts'
+import type { Watched } from '#lib/transport/topics.ts'
 import { watch } from './watch'
 import { robotData } from './data'
 

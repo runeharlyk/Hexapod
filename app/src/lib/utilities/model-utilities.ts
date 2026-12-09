@@ -1,10 +1,10 @@
 import { Box3, Vector3 } from 'three'
 import URDFLoader, { type URDFRobot } from 'urdf-loader'
 import { XacroLoader } from 'xacro-parser'
-import { Result } from '$lib/utilities'
-import { jointNames, model } from '$lib/stores'
+import { Result } from '#lib/utilities/index.ts'
+import { jointNames, model } from '#lib/stores/index.ts'
 import { resolve } from '$app/paths'
-import { LEVEL } from '$lib/model-frame'
+import { LEVEL } from '#lib/model-frame.ts'
 
 const base = resolve('/')
 
@@ -56,9 +56,9 @@ const loadModelAsync = async (url: string): Promise<Result<[URDFRobot, string[]]
               .map(joint => joint[0])
             res(Result.ok([model, joints]))
           }
-          urdfLoader.loadMeshCb = (path, manager, done) => {
+          urdfLoader.loadMeshCb = (path, manager, material, done) => {
             pendingMeshes++
-            urdfLoader.defaultMeshLoader(path, manager, (mesh, error) => {
+            urdfLoader.defaultMeshLoader(path, manager, material, (mesh, error) => {
               done(mesh, error)
               if (--pendingMeshes === 0) finish()
             })

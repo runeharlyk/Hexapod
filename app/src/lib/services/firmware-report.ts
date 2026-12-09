@@ -1,4 +1,4 @@
-import type { FirmwareReport } from '$lib/stores/robots'
+import type { FirmwareReport } from '#lib/stores/robots.ts'
 
 const REPORT_TIMEOUT_MS = 3000
 

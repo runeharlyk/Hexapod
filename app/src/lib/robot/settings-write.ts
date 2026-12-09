@@ -2,10 +2,10 @@ import type {
   CorrelationRequest,
   CorrelationResponse,
   MessageFns
-} from '$lib/platform_shared/message'
-import { dataBroker, type DataBroker } from '$lib/transport/databroker'
-import { ask } from '$lib/transport/reply'
-import type { SettingsTopic } from '$lib/transport/topics'
+} from '#lib/platform_shared/message.ts'
+import { dataBroker, type DataBroker } from '#lib/transport/databroker.ts'
+import { ask } from '#lib/transport/reply.ts'
+import type { SettingsTopic } from '#lib/transport/topics.ts'
 
 /**
  * Sends a settings update and counts it into the topic's `pending` from the send to the reply that settles it:

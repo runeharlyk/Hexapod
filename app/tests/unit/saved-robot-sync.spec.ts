@@ -3,11 +3,11 @@
 // stores here: what is under test is what the sync makes of them.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { get, writable } from 'svelte/store'
-import type { MDNSSettings, WifiStatus } from '$lib/platform_shared/api'
-import type { Features, FeatureFlagsState } from '$lib/stores/featureFlags'
-import type { TransportKind } from '$lib/stores/link'
-import type { Robot } from '$lib/stores/robots'
-import type { Watched } from '$lib/transport/topics'
+import type { MDNSSettings, WifiStatus } from '#lib/platform_shared/api.ts'
+import type { Features, FeatureFlagsState } from '#lib/stores/featureFlags.ts'
+import type { TransportKind } from '#lib/stores/link.ts'
+import type { Robot } from '#lib/stores/robots.ts'
+import type { Watched } from '#lib/transport/topics.ts'
 
 const A = 'aaaaaaaaaaaa'
 const B = 'bbbbbbbbbbbb'
@@ -63,13 +63,13 @@ const wifiOf = (localIp: number) =>
 
 const loadSync = async (saved: object[], at: { location: string; pageHostname?: string }) => {
   vi.resetModules()
-  const { robots } = await import('$lib/stores/robots')
-  const { location } = await import('$lib/stores/location-store')
+  const { robots } = await import('#lib/stores/robots.ts')
+  const { location } = await import('#lib/stores/location-store.ts')
   robots.set(saved.map(r => ({ lastSeenAt: null, ...r })) as Robot[])
   location.set(at.location)
-  const { fallbackHost } = await import('$lib/stores/robot-host')
-  const { notifications } = await import('$lib/components/toasts/notifications')
-  const { startSavedRobotSync } = await import('$lib/robot/saved-robot-sync')
+  const { fallbackHost } = await import('#lib/stores/robot-host.ts')
+  const { notifications } = await import('#lib/components/toasts/notifications.ts')
+  const { startSavedRobotSync } = await import('#lib/robot/saved-robot-sync.ts')
 
   const transport = writable<TransportKind | null>(null)
   const features = writable<Features>(featuresOf(''))

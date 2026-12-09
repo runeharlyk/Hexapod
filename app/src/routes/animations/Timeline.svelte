@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { get } from 'svelte/store'
-  import { Ease, type Overlay } from '$lib/platform_shared/animation'
-  import { outControllerData } from '$lib/stores'
-  import { duration, froundAnimation, stancePose } from '$lib/animation/model'
-  import { State, type Player } from '$lib/animation/engine'
+  import { Ease, type Overlay } from '#lib/platform_shared/animation.ts'
+  import { outControllerData } from '#lib/stores/index.ts'
+  import { duration, froundAnimation, stancePose } from '#lib/animation/model.ts'
+  import { State, type Player } from '#lib/animation/engine.ts'
   import {
     LEG_NAMES,
     animationEngine,
@@ -14,7 +14,7 @@
     rideBase,
     shown,
     stanceFor
-  } from '$lib/stores/animation-editor'
+  } from '#lib/stores/animation-editor.ts'
 
   const FOOT_CHANNELS = Array.from({ length: 18 }, (_, j) => j)
 
@@ -202,8 +202,10 @@
           class="btn btn-sm btn-primary"
           disabled={$validation !== null}
           title={$validation ?? 'Preview the animation'}
-          onclick={play}>Play</button
+          onclick={play}
         >
+          Play
+        </button>
       {/if}
       <label class="flex items-center gap-1 text-sm">
         <input
@@ -258,14 +260,16 @@
         </select>
       </label>
       <button class="btn btn-sm" onclick={() => editor.addKeyframe(selected)}>Add after</button>
-      <button class="btn btn-sm" onclick={() => editor.duplicateKeyframe(selected)}
-        >Duplicate</button
-      >
+      <button class="btn btn-sm" onclick={() => editor.duplicateKeyframe(selected)}>
+        Duplicate
+      </button>
       <button
         class="btn btn-sm btn-error"
         disabled={selected === 0}
-        onclick={() => editor.deleteKeyframe(selected)}>Delete</button
+        onclick={() => editor.deleteKeyframe(selected)}
       >
+        Delete
+      </button>
     </div>
 
     <div class="flex flex-col gap-2">
@@ -307,9 +311,9 @@
               />
             </label>
           {/each}
-          <button class="btn btn-xs btn-ghost" onclick={() => editor.removeOverlay(i)}
-            >Remove</button
-          >
+          <button class="btn btn-xs btn-ghost" onclick={() => editor.removeOverlay(i)}>
+            Remove
+          </button>
         </div>
       {:else}
         <p class="text-xs opacity-60">No overlays.</p>

@@ -3,8 +3,8 @@
 // answered again without doubling the pushes. The app's specs run against this fake, so it must not drift from the robot.
 import { describe, expect, it } from 'vitest'
 import { FakeRobot, type Client } from '../fake-robot/robot'
-import { IMUData, Message, ModeData, SubscribeNotification } from '$lib/platform_shared/message'
-import { tagOf } from '$lib/transport/message-codec'
+import { IMUData, Message, ModeData, SubscribeNotification } from '#lib/platform_shared/message.ts'
+import { tagOf } from '#lib/transport/message-codec.ts'
 
 const MODE = tagOf(ModeData)
 const IMU = tagOf(IMUData)

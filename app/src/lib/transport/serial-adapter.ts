@@ -1,5 +1,5 @@
 import { derived, writable } from 'svelte/store'
-import { Message } from '$lib/platform_shared/message'
+import { Message } from '#lib/platform_shared/message.ts'
 import { type ITransport, type LinkStatus } from '../interfaces/transport.interface'
 import { SERIAL_MAX_MESSAGE, SerialFrameDecoder, encodeSerialFrame } from './serial-framing'
 import { LatestFrames } from './latest-frames'

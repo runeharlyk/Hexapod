@@ -1,17 +1,17 @@
 <script lang="ts" module>
-  import { createTelemetryRecorder } from '$lib/stores/telemetry'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { isLinked } from '$lib/stores/link'
+  import { createTelemetryRecorder } from '#lib/stores/telemetry.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import { isLinked } from '#lib/stores/link.ts'
 
   // Module-level, so a recording keeps going while the user visits other pages.
   const recorder = createTelemetryRecorder({ broker: dataBroker, linked: isLinked })
 </script>
 
 <script lang="ts">
-  import Card from '$lib/components/layout/Card.svelte'
-  import { DownloadIcon, Record } from '$lib/components/icons'
-  import { CONTROL_PERIOD_US } from '$lib/recording'
-  import { humanFileSize } from '$lib/utilities/string-utilities'
+  import Card from '#lib/components/layout/Card.svelte'
+  import { DownloadIcon, Record } from '#lib/components/icons/index.ts'
+  import { CONTROL_PERIOD_US } from '#lib/recording.ts'
+  import { humanFileSize } from '#lib/utilities/string-utilities.ts'
 
   const timing = $derived($recorder.finished?.timing)
   const ms = (us: number) => (Number.isNaN(us) ? '-' : (us / 1000).toFixed(2))

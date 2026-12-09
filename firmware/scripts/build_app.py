@@ -13,8 +13,8 @@ build_dir = f"{interface_dir}/build"
 source_dirs = [f"{interface_dir}/src", f"{interface_dir}/static", f"{project_dir}/platform_shared"]
 config_files = [
     f"{interface_dir}/{name}"
-    for name in ("package.json", "pnpm-lock.yaml", "svelte.config.js", "vite.config.ts", "vite-plugin-littlefs.ts",
-                 "tsconfig.json")
+    for name in ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "kit.config.ts", "vite.config.ts",
+                 "vite-plugin-littlefs.ts", "tsconfig.json")
 ]
 
 Path(output_file).parent.mkdir(parents=True, exist_ok=True)

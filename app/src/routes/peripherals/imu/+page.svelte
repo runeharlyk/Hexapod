@@ -1,7 +1,7 @@
 <script lang="ts">
-  import RequiresRobot from '$lib/components/RequiresRobot.svelte'
-  import RequiresFeatures from '$lib/components/RequiresFeatures.svelte'
-  import PageShell from '$lib/components/layout/PageShell.svelte'
+  import RequiresRobot from '#lib/components/RequiresRobot.svelte'
+  import RequiresFeatures from '#lib/components/RequiresFeatures.svelte'
+  import PageShell from '#lib/components/layout/PageShell.svelte'
   import IMU from './imu.svelte'
 </script>
 

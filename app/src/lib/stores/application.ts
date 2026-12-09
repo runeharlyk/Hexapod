@@ -1,5 +1,5 @@
 import appEnv from 'app-env'
-import { persistentStore } from '$lib/utilities'
+import { persistentStore } from '#lib/utilities/index.ts'
 import { get, type Writable } from 'svelte/store'
 
 export interface WidgetConfig {

@@ -1,8 +1,8 @@
 // What becomes of a request while no link is up, by its kind (src/lib/transport/request-kinds.ts): an action fails at
 // once, a settings write waits out a link blip and then fails as not saved, and a read waits until its timeout.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DataBroker } from '$lib/transport/databroker'
-import { SETTING_GRACE_MS } from '$lib/transport/request-kinds'
+import { DataBroker } from '#lib/transport/databroker.ts'
+import { SETTING_GRACE_MS } from '#lib/transport/request-kinds.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 
 const REQUEST_TIMEOUT_MS = 15000

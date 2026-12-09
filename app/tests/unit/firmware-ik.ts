@@ -1,8 +1,8 @@
 // The firmware's inverse kinematics (Kinematics::inverseKinematics in firmware/include/kinematics.h), run through
 // the WebAssembly build's animation engine, whose legJointsDeg solves one foot on a body exactly as the robot does.
-import type { AnimationEngine } from '$lib/animation/engine'
-import { DEFAULT_FEET, type Vec3 } from '$lib/animation/model'
-import type { body_state_t } from '$lib/kinematic'
+import type { AnimationEngine } from '#lib/animation/engine.ts'
+import { DEFAULT_FEET, type Vec3 } from '#lib/animation/model.ts'
+import type { body_state_t } from '#lib/kinematic.ts'
 
 export type LegRad = [number, number, number]
 

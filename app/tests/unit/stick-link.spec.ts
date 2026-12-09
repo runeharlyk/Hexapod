@@ -2,11 +2,11 @@
 // link does with them is motion-frames.spec.ts's; nothing older than the last stick event is sent after a link comes back.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { writable } from 'svelte/store'
-import { followSticks, STICK_INTERVAL_MS } from '$lib/stick-link'
-import { COMMAND_HEARTBEAT_MS } from '$lib/control-link'
-import { MotionModes } from '$lib/motion'
-import type { ControllerInputData } from '$lib/platform_shared/message'
-import type { Command } from '$lib/simulation/virtual-robot'
+import { followSticks, STICK_INTERVAL_MS } from '#lib/stick-link.ts'
+import { COMMAND_HEARTBEAT_MS } from '#lib/control-link.ts'
+import { MotionModes } from '#lib/motion.ts'
+import type { ControllerInputData } from '#lib/platform_shared/message.ts'
+import type { Command } from '#lib/simulation/virtual-robot.ts'
 
 const CENTRED: Command = [0, 0, 0, 0, 0, 0, 0, 0, 0, false, false]
 const stick = (ly: number): Command => [0, ly, 0, 0, 0, 0, 0, 0, 0, false, false]

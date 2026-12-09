@@ -6,9 +6,9 @@ import {
   legMask,
   sceneToOffset,
   stanceToScene
-} from '$lib/animation/handles'
-import { DEFAULT_FEET } from '$lib/animation/model'
-import type { Vec3 } from '$lib/animation/model'
+} from '#lib/animation/handles.ts'
+import { DEFAULT_FEET } from '#lib/animation/model.ts'
+import type { Vec3 } from '#lib/animation/model.ts'
 
 const stance: Vec3 = [122, 152, -66]
 

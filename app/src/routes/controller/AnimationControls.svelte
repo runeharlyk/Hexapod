@@ -1,16 +1,16 @@
 <script lang="ts">
   import { resolve } from '$app/paths'
-  import { builtIn } from '$lib/animation/library'
-  import { AnimationState } from '$lib/platform_shared/message'
-  import type { ParamId } from '$lib/platform_shared/animation'
-  import { animationStatus } from '$lib/robot/state'
+  import { builtIn } from '#lib/animation/library.ts'
+  import { AnimationState } from '#lib/platform_shared/message.ts'
+  import type { ParamId } from '#lib/platform_shared/animation.ts'
+  import { animationStatus } from '#lib/robot/state.ts'
   import {
     drivesSimulation,
     simulation,
     playDrivenAnimation,
     stopDrivenAnimation
-  } from '$lib/stores/drive'
-  import { isLinked } from '$lib/stores/link'
+  } from '#lib/stores/drive.ts'
+  import { isLinked } from '#lib/stores/link.ts'
 
   const simulationPlayer = simulation.player
   const simulationStatus = simulation.animationStatus
@@ -43,8 +43,9 @@
   >
     Play
   </button>
-  <button class="btn btn-sm lg:btn-md" disabled={!usable} onclick={stopDrivenAnimation}>Stop</button
-  >
+  <button class="btn btn-sm lg:btn-md" disabled={!usable} onclick={stopDrivenAnimation}>
+    Stop
+  </button>
   {#if $drivesSimulation && !usable}
     <span class="text-xs opacity-70">Waiting for the simulator</span>
   {/if}

@@ -3,12 +3,12 @@
 // link's drops, fail-overs and the robot's lost frames are what it has to survive.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Readable } from 'svelte/store'
-import { DataBroker } from '$lib/transport/databroker'
-import { tagOf } from '$lib/transport/message-codec'
-import { ACK_TIMEOUT_MS, type Watched } from '$lib/transport/topics'
-import { watch } from '$lib/robot/watch'
-import { describeFailure } from '$lib/transport/reply'
-import { GoalStatus, ModeData, ModesEnum } from '$lib/platform_shared/message'
+import { DataBroker } from '#lib/transport/databroker.ts'
+import { tagOf } from '#lib/transport/message-codec.ts'
+import { ACK_TIMEOUT_MS, type Watched } from '#lib/transport/topics.ts'
+import { watch } from '#lib/robot/watch.ts'
+import { describeFailure } from '#lib/transport/reply.ts'
+import { GoalStatus, ModeData, ModesEnum } from '#lib/platform_shared/message.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 
 const MODE = tagOf(ModeData)

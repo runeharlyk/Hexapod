@@ -2,7 +2,7 @@
   import { focusTrap } from 'svelte-focus-trap'
   import { fly } from 'svelte/transition'
   import { exitBeforeEnter, modals, type ModalProps } from 'svelte-modals'
-  import { Cancel, Check } from '$lib/components/icons'
+  import { Cancel, Check } from '#lib/components/icons/index.ts'
 
   let { isOpen, onConfirm }: ModalProps = $props()
   let fileName = $state('')

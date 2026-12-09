@@ -1,6 +1,6 @@
-import { savedAddresses } from '$lib/stores/robots'
-import { Message } from '$lib/platform_shared/message'
-import { socketUrl } from '$lib/transport/websocket-adapter'
+import { savedAddresses } from '#lib/stores/robots.ts'
+import { Message } from '#lib/platform_shared/message.ts'
+import { socketUrl } from '#lib/transport/websocket-adapter.ts'
 
 const PROBE_TIMEOUT_MS = 1500
 // Chromium delays a page's new sockets after many of its sockets failed: right after a socket-only

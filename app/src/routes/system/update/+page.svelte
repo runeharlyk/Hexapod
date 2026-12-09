@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import PageShell from '$lib/components/layout/PageShell.svelte'
+  import PageShell from '#lib/components/layout/PageShell.svelte'
   import UploadFirmware from './UploadFirmware.svelte'
   import GithubFirmwareManager from './GithubFirmwareManager.svelte'
-  import { useFeatureFlags } from '$lib/stores'
-  import { telemetry } from '$lib/stores/telemetry'
-  import { OtaState } from '$lib/platform_shared/message'
-  import { otaStatus } from '$lib/robot/state'
+  import { useFeatureFlags } from '#lib/stores/index.ts'
+  import { telemetry } from '#lib/stores/telemetry.ts'
+  import { OtaState } from '#lib/platform_shared/message.ts'
+  import { otaStatus } from '#lib/robot/state.ts'
 
   const features = useFeatureFlags()
 

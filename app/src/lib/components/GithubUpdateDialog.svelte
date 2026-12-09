@@ -1,7 +1,7 @@
 <script lang="ts">
   import { focusTrap } from 'svelte-focus-trap'
   import { fly } from 'svelte/transition'
-  import { telemetry } from '$lib/stores/telemetry'
+  import { telemetry } from '#lib/stores/telemetry.ts'
   import { Cancel } from './icons'
   import { modals, exitBeforeEnter, onBeforeClose } from 'svelte-modals'
 
@@ -89,8 +89,8 @@
             location.reload()
           }}
         >
-          <Cancel class="mr-2 h-5 w-5" /><span>Close</span></button
-        >
+          <Cancel class="mr-2 h-5 w-5" /><span>Close</span>
+        </button>
       </div>
     </div>
   </div>

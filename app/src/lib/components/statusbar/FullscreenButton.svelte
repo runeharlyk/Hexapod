@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isFullscreen, toggleFullscreen } from '$lib/stores'
+  import { isFullscreen, toggleFullscreen } from '#lib/stores/index.ts'
   import { MdiFullscreenExit, MdiFullscreen } from '../icons'
 
   const SvelteComponent = $derived($isFullscreen ? MdiFullscreenExit : MdiFullscreen)

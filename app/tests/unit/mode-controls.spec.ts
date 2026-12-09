@@ -1,8 +1,8 @@
 // What the controller shows in each mode (src/lib/mode-controls.ts, rendered by routes/controller/Controls.svelte): the
 // mode buttons always, and beside them only the controls the mode reads, as the firmware reads them.
 import { describe, expect, it } from 'vitest'
-import { MotionModes } from '$lib/motion'
-import { controlsFor, type ModeControls } from '$lib/mode-controls'
+import { MotionModes } from '#lib/motion.ts'
+import { controlsFor, type ModeControls } from '#lib/mode-controls.ts'
 
 const MODES = Object.values(MotionModes)
 

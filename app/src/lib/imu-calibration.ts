@@ -1,5 +1,5 @@
-import { dataBroker } from '$lib/transport/databroker'
-import { ask, RequestFailed, type Reply, type RequestLink } from '$lib/transport/reply'
+import { dataBroker } from '#lib/transport/databroker.ts'
+import { ask, RequestFailed, type Reply, type RequestLink } from '#lib/transport/reply.ts'
 
 export type CalibrationResult = { ok: true } | { ok: false; error: string }
 

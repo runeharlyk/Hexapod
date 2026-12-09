@@ -76,35 +76,56 @@ fs.rmSync(stampPath(outputDir), { force: true })
 const inputs = hashInputs(root)
 
 const generated = path.join('firmware', 'src', 'platform_shared')
-const sources = [
+const cppSources = [
   'firmware/host/virtual_robot_api.cpp',
   'firmware/host/animation_api.cpp',
-  'firmware/host/filesystem_host.cpp',
+  'firmware/host/filesystem_host.cpp'
+]
+const cSources = [
   ...['pb_common.c', 'pb_decode.c', 'pb_encode.c'].map(f => path.join('submodules', 'nanopb', f)),
   ...['animation.pb.c', 'api.pb.c', 'message.pb.c'].map(f => path.join(generated, f))
 ]
-execFileSync(
-  emxx,
-  [
-    '-O2',
-    '-std=gnu++2a',
-    ...featureFlags(),
-    ...['firmware/host', 'firmware/include', 'firmware/src', generated, 'submodules/nanopb'].map(
-      d => `-I${d}`
-    ),
-    ...sources.flatMap(s => (s.endsWith('.c') ? ['-x', 'c', s, '-x', 'none'] : [s])),
-    '--embed-file',
-    'firmware/data/animations@/littlefs/animations',
-    '-sMODULARIZE',
-    '-sEXPORT_ES6',
-    '-sEXPORT_NAME=createVirtualRobot',
-    '-sENVIRONMENT=web,node',
-    '-sALLOW_MEMORY_GROWTH',
-    '-sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPU8,UTF8ToString',
-    '-o',
-    output
-  ],
-  { stdio: 'inherit', cwd: root }
-)
+const compileFlags = [
+  '-O2',
+  ...featureFlags(),
+  ...['firmware/host', 'firmware/include', 'firmware/src', generated, 'submodules/nanopb'].map(
+    d => `-I${d}`
+  )
+]
+// emcc takes one input language per command line, so the C sources compile on their own, as C, as on the robot.
+const emcc = emxx.replace(/em\+\+(\.exe)?$/, 'emcc$1')
+const objectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'virtual-robot-'))
+try {
+  const objects = cSources.map(source => {
+    const object = path.join(objectDir, `${path.basename(source, '.c')}.o`)
+    execFileSync(emcc, [...compileFlags, '-c', source, '-o', object], {
+      stdio: 'inherit',
+      cwd: root
+    })
+    return object
+  })
+  execFileSync(
+    emxx,
+    [
+      ...compileFlags,
+      '-std=gnu++2a',
+      ...cppSources,
+      ...objects,
+      '--embed-file',
+      'firmware/data/animations@/littlefs/animations',
+      '-sMODULARIZE',
+      '-sEXPORT_ES6',
+      '-sEXPORT_NAME=createVirtualRobot',
+      '-sENVIRONMENT=web,node',
+      '-sALLOW_MEMORY_GROWTH',
+      '-sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPU8,UTF8ToString',
+      '-o',
+      output
+    ],
+    { stdio: 'inherit', cwd: root }
+  )
+} finally {
+  fs.rmSync(objectDir, { recursive: true, force: true })
+}
 writeStamp(outputDir, inputs)
 console.log(`Virtual robot built: ${path.relative(root, output)}`)

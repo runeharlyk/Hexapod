@@ -6,11 +6,11 @@ import { get } from 'svelte/store'
 
 // The radios are stubbed: the link actions are what is under test.
 const radios = vi.hoisted(() => ({ bleConnect: vi.fn(), choosePort: vi.fn() }))
-vi.mock('$lib/transport/ble-adapter', async () => {
+vi.mock('#lib/transport/ble-adapter.ts', async () => {
   const { writable } = await import('svelte/store')
   return { ble: { status: writable('disconnected'), connect: radios.bleConnect } }
 })
-vi.mock('$lib/transport/serial-adapter', async () => {
+vi.mock('#lib/transport/serial-adapter.ts', async () => {
   const { writable } = await import('svelte/store')
   return {
     serial: { status: writable('disconnected'), choosePort: radios.choosePort },
@@ -19,23 +19,27 @@ vi.mock('$lib/transport/serial-adapter', async () => {
 })
 // WiFi is a fake link that reaches the fake robot at the address connected to, if there is one.
 const wifi = vi.hoisted(() => ({ robots: new Map<string, unknown>() }))
-vi.mock('$lib/transport/websocket-adapter', async () => {
+vi.mock('#lib/transport/websocket-adapter.ts', async () => {
   const { get } = await import('svelte/store')
   const { fakeLink } = await import('../fake-robot/transport')
-  const { location } = await import('$lib/stores/location-store')
+  const { location } = await import('#lib/stores/location-store.ts')
   type Robot = import('../fake-robot/transport').FakeRobot
   return { websocket: fakeLink(() => wifi.robots.get(get(location)) as Robot | undefined) }
 })
 
-import { dataBroker } from '$lib/transport/databroker'
-import { robotData } from '$lib/robot/data'
-import { modeState } from '$lib/robot/state'
-import { i2cScan } from '$lib/i2c'
-import { featureFlagsState, refreshFeatureFlags, useFeatureFlags } from '$lib/stores/featureFlags'
-import { chooseSerialPort, connectBluetooth, connectToAddress } from '$lib/stores/link'
-import { location } from '$lib/stores'
-import { websocket } from '$lib/transport/websocket-adapter'
-import { FeaturesDataResponse, ModeData, ModesEnum } from '$lib/platform_shared/message'
+import { dataBroker } from '#lib/transport/databroker.ts'
+import { robotData } from '#lib/robot/data.ts'
+import { modeState } from '#lib/robot/state.ts'
+import { i2cScan } from '#lib/i2c.ts'
+import {
+  featureFlagsState,
+  refreshFeatureFlags,
+  useFeatureFlags
+} from '#lib/stores/featureFlags.ts'
+import { chooseSerialPort, connectBluetooth, connectToAddress } from '#lib/stores/link.ts'
+import { location } from '#lib/stores/index.ts'
+import { websocket } from '#lib/transport/websocket-adapter.ts'
+import { FeaturesDataResponse, ModeData, ModesEnum } from '#lib/platform_shared/message.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 
 const robot = new FakeRobot()

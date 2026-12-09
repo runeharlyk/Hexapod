@@ -1,4 +1,4 @@
-import { MotionModes } from '$lib/motion'
+import { MotionModes } from '#lib/motion.ts'
 
 // Well inside the firmware's 600 ms steering timeout (firmware/include/motion.h,
 // STEERING_TIMEOUT_MS): a held stick is re-sent so the robot can tell it from a lost link.

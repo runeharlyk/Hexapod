@@ -2,13 +2,13 @@
   import { focusTrap } from 'svelte-focus-trap'
   import { fly } from 'svelte/transition'
   import { onMount, onDestroy } from 'svelte'
-  import RssiIndicator from '$lib/components/statusbar/RSSIIndicator.svelte'
-  import type { WifiNetworkScan } from '$lib/platform_shared/api'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { ask, RequestFailed } from '$lib/transport/reply'
-  import type { CorrelationResponse } from '$lib/platform_shared/message'
-  import { AP, Network, Reload, Cancel, WiFi } from '$lib/components/icons'
-  import { notifications } from '$lib/components/toasts/notifications'
+  import RssiIndicator from '#lib/components/statusbar/RSSIIndicator.svelte'
+  import type { WifiNetworkScan } from '#lib/platform_shared/api.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import { ask, RequestFailed } from '#lib/transport/reply.ts'
+  import type { CorrelationResponse } from '#lib/platform_shared/message.ts'
+  import { AP, Network, Reload, Cancel, WiFi } from '#lib/components/icons/index.ts'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
   import { modals, exitBeforeEnter, type ModalProps } from 'svelte-modals'
 
   interface Props extends ModalProps {
@@ -147,7 +147,7 @@
           </div>
         {:else}
           <ul class="menu">
-            {#each listOfNetworks as network}
+            {#each listOfNetworks as network (network.bssid)}
               <li>
                 <div class="bg-base-200 rounded-btn my-1 flex items-center gap-2 p-0">
                   <!-- Click the row for advanced setup (static IP etc.); the button connects directly. -->

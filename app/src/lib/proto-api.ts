@@ -1,6 +1,6 @@
 import { get } from 'svelte/store'
-import { location } from '$lib/stores/location-store'
-import { robotHost } from '$lib/stores/robot-host'
+import { location } from '#lib/stores/location-store.ts'
+import { robotHost } from '#lib/stores/robot-host.ts'
 
 // Points robot-relative paths at the host the robot is reached at, over http even from an https page, as the
 // robot serves no TLS; absolute URLs pass through. A caller that follows `robotHost` passes the host it holds.

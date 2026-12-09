@@ -1,4 +1,4 @@
-import { listDirectory, type FileEntry } from '$lib/files'
+import { listDirectory, type FileEntry } from '#lib/files.ts'
 
 /** What the browser knows of one directory: its entries as last read, and whether a read is under way or failed. */
 export interface Listing {

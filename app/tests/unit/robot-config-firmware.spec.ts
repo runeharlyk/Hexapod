@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dataBroker } from '$lib/transport/databroker'
-import { tagOf } from '$lib/transport/message-codec'
-import { FeaturesDataResponse } from '$lib/platform_shared/message'
-import { PeripheralSettings, ServoSettings } from '$lib/platform_shared/api'
-import { applyConfig, exportConfig } from '$lib/robot-config'
+import { dataBroker } from '#lib/transport/databroker.ts'
+import { tagOf } from '#lib/transport/message-codec.ts'
+import { FeaturesDataResponse } from '#lib/platform_shared/message.ts'
+import { PeripheralSettings, ServoSettings } from '#lib/platform_shared/api.ts'
+import { applyConfig, exportConfig } from '#lib/robot-config.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 
 // Firmware from before the settings topics acks a subscribe to one it does not know without a value, so the export

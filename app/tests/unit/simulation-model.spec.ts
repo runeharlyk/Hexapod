@@ -35,8 +35,8 @@ async function loadUrdf(): Promise<URDFRobot> {
   const loader = new URDFLoader()
   loader.packages = { hex: path.join(repo, 'app/static/hex') }
   const stl = new STLLoader()
-  loader.loadMeshCb = (file, _manager, done) =>
-    done(new Mesh(stl.parse(readFileSync(file).buffer as ArrayBuffer)))
+  loader.loadMeshCb = (file, _manager, material, done) =>
+    done(new Mesh(stl.parse(readFileSync(file).buffer as ArrayBuffer), material))
   return loader.parse(xml)
 }
 

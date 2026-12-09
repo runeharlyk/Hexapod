@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import type { IconComponent } from '$lib/components/icons'
+  import type { IconComponent } from '#lib/components/icons/index.ts'
 
   // A part of a settings page, with no box: the page's spacing and the rules PageShell draws between sections group it.
   interface Props {

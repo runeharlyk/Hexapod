@@ -1,24 +1,24 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('$lib/stores', async () => {
+vi.mock('#lib/stores/index.ts', async () => {
   const { writable } = await import('svelte/store')
   return { mode: writable('idle'), gait: writable('tri_gate') }
 })
 
-import { dataBroker } from '$lib/transport/databroker'
+import { dataBroker } from '#lib/transport/databroker.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 import type { Responder } from '../fake-robot/robot'
-import { Animation, ParamId } from '$lib/platform_shared/animation'
-import { CHUNK } from '$lib/files'
+import { Animation, ParamId } from '#lib/platform_shared/animation.ts'
+import { CHUNK } from '#lib/files.ts'
 import {
   animationPath,
   deleteAnimation,
   downloadAnimation,
   listAnimations,
   uploadAnimation
-} from '$lib/animation/transfer'
-import { PoseSender, playAnimation, stopAnimation } from '$lib/control'
-import { stancePose } from '$lib/animation/model'
+} from '#lib/animation/transfer.ts'
+import { PoseSender, playAnimation, stopAnimation } from '#lib/control.ts'
+import { stancePose } from '#lib/animation/model.ts'
 
 const robot = new FakeRobot()
 const transport = fakeLink(robot)

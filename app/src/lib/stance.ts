@@ -1,6 +1,6 @@
-import { StanceEnum } from '$lib/platform_shared/message'
-import { GaitType } from '$lib/gait'
-import { MotionModes } from '$lib/motion'
+import { StanceEnum } from '#lib/platform_shared/message.ts'
+import { GaitType } from '#lib/gait.ts'
+import { MotionModes } from '#lib/motion.ts'
 
 /**
  * The feet the classic gaits stand and walk on (platform_shared/message.proto StanceEnum): DEFAULT splays the legs about

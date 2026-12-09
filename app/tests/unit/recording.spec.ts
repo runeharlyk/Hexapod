@@ -9,17 +9,17 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { derived, get, writable, type Writable } from 'svelte/store'
-import { DataBroker } from '$lib/transport/databroker'
-import type { ITransport, LinkStatus } from '$lib/interfaces/transport.interface'
+import { DataBroker } from '#lib/transport/databroker.ts'
+import type { ITransport, LinkStatus } from '#lib/interfaces/transport.interface.ts'
 import {
   CorrelationResponse,
   FeaturesDataResponse,
   IMUData,
   Message,
   TickSample
-} from '$lib/platform_shared/message'
-import { HexrecWriter, readRecording, tickTiming } from '$lib/recording'
-import { createTelemetryRecorder } from '$lib/stores/telemetry'
+} from '#lib/platform_shared/message.ts'
+import { HexrecWriter, readRecording, tickTiming } from '#lib/recording.ts'
+import { createTelemetryRecorder } from '#lib/stores/telemetry.ts'
 
 const fixture = new Uint8Array(readFileSync(resolve(__dirname, 'fixtures/recording.hexrec')))
 const sidecar = JSON.parse(

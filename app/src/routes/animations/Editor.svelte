@@ -2,32 +2,32 @@
   import { onDestroy, onMount } from 'svelte'
   import { get } from 'svelte/store'
   import { modals } from 'svelte-modals'
-  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-  import { Cancel, Check } from '$lib/components/icons'
-  import Visualization from '$lib/components/Visualization.svelte'
-  import { notifications } from '$lib/components/toasts/notifications'
-  import { Animation } from '$lib/platform_shared/animation'
-  import { MotionModes, modeFromWire } from '$lib/motion'
-  import { outControllerData } from '$lib/stores'
-  import { isLinked } from '$lib/stores/link'
-  import { animationPreview } from '$lib/stores/animation'
-  import { animationStatus, modeState } from '$lib/robot/state'
-  import { clampedJoints, editor, sliderBase } from '$lib/stores/animation-editor'
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+  import { Cancel, Check } from '#lib/components/icons/index.ts'
+  import Visualization from '#lib/components/Visualization.svelte'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
+  import { Animation } from '#lib/platform_shared/animation.ts'
+  import { MotionModes, modeFromWire } from '#lib/motion.ts'
+  import { outControllerData } from '#lib/stores/index.ts'
+  import { isLinked } from '#lib/stores/link.ts'
+  import { animationPreview } from '#lib/stores/animation.ts'
+  import { animationStatus, modeState } from '#lib/robot/state.ts'
+  import { clampedJoints, editor, sliderBase } from '#lib/stores/animation-editor.ts'
   import {
     PoseSender,
     inactiveModeWarning,
     playAnimation,
     requestMode,
     stopAnimation
-  } from '$lib/control'
-  import { AnimationState, type ModeData } from '$lib/platform_shared/message'
+  } from '#lib/control.ts'
+  import { AnimationState, type ModeData } from '#lib/platform_shared/message.ts'
   import {
     froundAnimation,
     loadAnimationJson,
     serializeAnimation,
     type Vec3
-  } from '$lib/animation/model'
-  import { downloadAnimation, uploadAnimation } from '$lib/animation/transfer'
+  } from '#lib/animation/model.ts'
+  import { downloadAnimation, uploadAnimation } from '#lib/animation/transfer.ts'
   import {
     builtIn,
     draftAnimations,
@@ -37,7 +37,7 @@
     refreshRobotList,
     robotAnimations,
     saveDraft
-  } from '$lib/animation/library'
+  } from '#lib/animation/library.ts'
   import PosePanel from './PosePanel.svelte'
   import Timeline from './Timeline.svelte'
   import AnimationPanel from './AnimationPanel.svelte'
@@ -246,22 +246,28 @@
     class="btn btn-sm"
     disabled={$validation !== null}
     title={$validation ?? 'Download the animation as JSON'}
-    onclick={saveJson}>Save JSON</button
+    onclick={saveJson}
   >
+    Save JSON
+  </button>
   <button
     class="btn btn-sm"
     disabled={$validation !== null}
     title={$validation ?? 'Keep a copy in this browser'}
-    onclick={saveToDraft}>Save draft</button
+    onclick={saveToDraft}
   >
-  <button class="btn btn-sm" disabled={!$isLinked || $validation !== null} onclick={upload}
-    >Upload to robot</button
-  >
+    Save draft
+  </button>
+  <button class="btn btn-sm" disabled={!$isLinked || $validation !== null} onclick={upload}>
+    Upload to robot
+  </button>
   <button
     class="btn btn-sm btn-primary"
     disabled={!$isLinked || $validation !== null}
-    onclick={playOnRobot}>Play on robot</button
+    onclick={playOnRobot}
   >
+    Play on robot
+  </button>
   <button class="btn btn-sm" disabled={!$isLinked} onclick={stopAnimation}>Stop</button>
   <label class="label cursor-pointer gap-2 text-sm">
     <input

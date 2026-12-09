@@ -1,4 +1,4 @@
-import { MotionModes } from '$lib/motion'
+import { MotionModes } from '#lib/motion.ts'
 
 /**
  * The controls the controller page shows beside the mode buttons, which every mode shows:

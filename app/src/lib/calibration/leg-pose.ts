@@ -1,5 +1,5 @@
-import type { HexapodConfig } from '$lib/kinematic'
-import type { Servo } from '$lib/platform_shared/api'
+import type { HexapodConfig } from '#lib/kinematic.ts'
+import type { Servo } from '#lib/platform_shared/api.ts'
 
 /** Joint angles in degrees, in the firmware's inverse-kinematics terms: coxa, femur, tibia. */
 export type LegAngles = [number, number, number]

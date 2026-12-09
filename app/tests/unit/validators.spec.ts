@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { IPV4_PATTERN } from '$lib/components/layout/validators'
+import { IPV4_PATTERN } from '#lib/components/layout/validators.ts'
 
 // As the browser applies an input's pattern attribute: anchored to the whole value, with the v flag.
 const accepts = (value: string) => new RegExp(`^(?:${IPV4_PATTERN})$`, 'v').test(value)

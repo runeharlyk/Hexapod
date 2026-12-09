@@ -1,4 +1,16 @@
-import type { Plugin } from 'vite'
+import type { BuildEnvironmentOptions, Plugin } from 'vite'
+
+const FILE_NAME_PATTERNS = ['assetFileNames', 'chunkFileNames', 'entryFileNames'] as const
+
+const unhash = (build: BuildEnvironmentOptions | undefined) => {
+  const output = build?.rolldownOptions?.output
+  const options = Array.isArray(output) ? output[0] : output
+  if (!options) return
+  for (const key of FILE_NAME_PATTERNS) {
+    const pattern = options[key]
+    if (typeof pattern === 'string') options[key] = pattern.replace('.[hash]', '')
+  }
+}
 
 export default function viteLittleFS(): Plugin[] {
   return [
@@ -7,42 +19,10 @@ export default function viteLittleFS(): Plugin[] {
       enforce: 'post',
       apply: 'build',
 
-      async config(config) {
-        const output = config.build?.rollupOptions?.output
-
-        if (!output || !config.build?.rollupOptions) {
-          return
-        }
-
-        const outputOptions = Array.isArray(output) ? output[0] : output
-
-        if (!outputOptions) {
-          return
-        }
-
-        const { assetFileNames, chunkFileNames, entryFileNames } = outputOptions
-
-        if (assetFileNames && typeof assetFileNames === 'string') {
-          config.build.rollupOptions.output = {
-            ...outputOptions,
-            assetFileNames: assetFileNames.replace('.[hash]', '')
-          }
-        }
-
-        if (
-          chunkFileNames &&
-          typeof chunkFileNames === 'string' &&
-          chunkFileNames.includes('hash')
-        ) {
-          config.build.rollupOptions.output = {
-            ...config.build.rollupOptions.output,
-            chunkFileNames: chunkFileNames.replace('.[hash]', ''),
-            ...(entryFileNames &&
-              typeof entryFileNames === 'string' && {
-                entryFileNames: entryFileNames.replace('.[hash]', '')
-              })
-          }
-        }
+      // SvelteKit names the assets in the shared build options and the entry in the client environment's.
+      config(config) {
+        unhash(config.build)
+        unhash(config.environments?.client?.build)
       }
     }
   ]

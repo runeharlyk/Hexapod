@@ -1,11 +1,11 @@
 <script lang="ts">
   import { fly } from 'svelte/transition'
   import { exitBeforeEnter, type ModalProps } from 'svelte-modals'
-  import { Cancel, Check } from '$lib/components/icons'
-  import { PasswordInput } from '$lib/components/input'
-  import Field from '$lib/components/layout/Field.svelte'
-  import { IPV4_HINT, IPV4_PATTERN } from '$lib/components/layout/validators'
-  import type { KnownNetworkItem } from '$lib/types/models'
+  import { Cancel, Check } from '#lib/components/icons/index.ts'
+  import { PasswordInput } from '#lib/components/input/index.ts'
+  import Field from '#lib/components/layout/Field.svelte'
+  import { IPV4_HINT, IPV4_PATTERN } from '#lib/components/layout/validators.ts'
+  import type { KnownNetworkItem } from '#lib/types/models.ts'
 
   interface Props extends ModalProps {
     /** The network to edit; a new one has only its SSID, if any. */

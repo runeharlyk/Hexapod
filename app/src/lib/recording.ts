@@ -1,4 +1,4 @@
-import { Message, type TickSample } from '$lib/platform_shared/message'
+import { Message, type TickSample } from '#lib/platform_shared/message.ts'
 
 /**
  * The .hexrec format of simulation/src/sim/recording.py, so its loader and report_recording.py read what the app

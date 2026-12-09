@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitest/config'
 import { sveltekit } from '@sveltejs/kit/vite'
 import EnvCaster from '@niku/vite-env-caster'
+import { kit } from './kit.config.ts'
 
 export default defineConfig({
-  plugins: [sveltekit(), EnvCaster()],
+  plugins: [sveltekit(kit), EnvCaster()],
   test: {
     globals: true,
     environment: 'jsdom',

@@ -1,7 +1,7 @@
-import type { ControllerInput } from '$lib/types/models'
-import type { Command } from '$lib/simulation/virtual-robot'
+import type { ControllerInput } from '#lib/types/models.ts'
+import type { Command } from '#lib/simulation/virtual-robot.ts'
 import type { URDFRobot } from 'urdf-loader'
-import { persistentStore } from '$lib/utilities/svelte-utilities'
+import { persistentStore } from '#lib/utilities/svelte-utilities.ts'
 import { writable, type Writable } from 'svelte/store'
 
 export const jointNames = persistentStore('joint_names', <string[]>[])

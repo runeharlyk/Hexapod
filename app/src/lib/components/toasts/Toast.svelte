@@ -1,7 +1,7 @@
 <script>
   import { flip } from 'svelte/animate'
   import { fly } from 'svelte/transition'
-  import { notifications } from '$lib/components/toasts/notifications'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
   import { error, info, success, warning } from '../icons'
 
   /** @type {{theme?: any, icon?: any}} */

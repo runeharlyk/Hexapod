@@ -35,7 +35,7 @@ jobs:
 
       - uses: pnpm/action-setup@v6
         with:
-          version: 9
+          package_json_file: app/package.json
 
       - uses: actions/setup-node@v7
         with:
@@ -57,7 +57,7 @@ jobs:
       # The simulation view runs the firmware's motion code compiled to WebAssembly.
       - uses: mymindstorm/setup-emsdk@v16
         with:
-          version: 6.0.12
+          version: 7.0.4
           actions-cache-folder: emsdk-cache
 
       - run: pnpm install

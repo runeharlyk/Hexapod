@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { resolve } from '$app/paths'
-  import { link } from '$lib/stores/link'
-  import { gateState } from '$lib/link-gate'
+  import { link } from '#lib/stores/link.ts'
+  import { gateState } from '#lib/link-gate.ts'
   import { Warning } from './icons'
 
   const { children }: { children: Snippet } = $props()

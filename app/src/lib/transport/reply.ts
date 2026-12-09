@@ -1,5 +1,5 @@
-import { protoMetadata, type CorrelationRequest } from '$lib/platform_shared/message'
-import { protoMetadata as apiProtoMetadata } from '$lib/platform_shared/api'
+import { protoMetadata, type CorrelationRequest } from '#lib/platform_shared/message.ts'
+import { protoMetadata as apiProtoMetadata } from '#lib/platform_shared/api.ts'
 
 /** A request as the data broker sends it (transport/databroker.ts), which numbers it itself. */
 export type RequestPayload = Omit<CorrelationRequest, 'correlationId'>

@@ -1,13 +1,13 @@
 <script lang="ts">
-  import Section from '$lib/components/layout/Section.svelte'
-  import { Save, DownloadIcon, UploadIcon } from '$lib/components/icons'
+  import Section from '#lib/components/layout/Section.svelte'
+  import { Save, DownloadIcon, UploadIcon } from '#lib/components/icons/index.ts'
   import {
     applyConfig,
     exportConfig,
     parseConfig,
     serializeConfig,
     type RobotConfig
-  } from '$lib/robot-config'
+  } from '#lib/robot-config.ts'
 
   type Step =
     | { kind: 'idle' }

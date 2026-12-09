@@ -1,6 +1,6 @@
-import type { CoreDumpReport } from '$lib/platform_shared/message'
-import type { FileChunk } from '$lib/platform_shared/api'
-import { ask } from '$lib/transport/reply'
+import type { CoreDumpReport } from '#lib/platform_shared/message.ts'
+import type { FileChunk } from '#lib/platform_shared/api.ts'
+import { ask } from '#lib/transport/reply.ts'
 
 /**
  * The crash the robot kept (CoreDumpGet, CoreDumpRead and CoreDumpErase in message.proto). Every transport carries

@@ -1,6 +1,6 @@
 import type { Object3D } from 'three'
 import type { URDFRobot } from 'urdf-loader'
-import { URDF_TO_BODY } from '$lib/model-frame'
+import { URDF_TO_BODY } from '#lib/model-frame.ts'
 
 /** The simulation view's URDF model is drawn at 120 mm per URDF unit. */
 const METRES_PER_URDF_UNIT = 0.12

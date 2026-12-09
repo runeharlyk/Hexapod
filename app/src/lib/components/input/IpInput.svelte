@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { IPV4_PATTERN } from '$lib/components/layout/validators'
-  import { ipToString, ipToU32 } from '$lib/proto-api'
+  import { IPV4_PATTERN } from '#lib/components/layout/validators.ts'
+  import { ipToString, ipToU32 } from '#lib/proto-api.ts'
 
   interface Props {
     /**

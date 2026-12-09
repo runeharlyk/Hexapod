@@ -2,20 +2,20 @@
 // last reported, which counts only when the robot there is the saved one.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { get } from 'svelte/store'
-import type { Robot } from '$lib/stores/robots'
+import type { Robot } from '#lib/stores/robots.ts'
 
 const network = vi.hoisted(() => ({
   online: new Set<string>(),
   reports: new Map<string, { robotId: string | null }>(),
   probed: [] as string[]
 }))
-vi.mock('$lib/services/discovery', () => ({
+vi.mock('#lib/services/discovery.ts', () => ({
   probeAddress: async (address: string) => {
     network.probed.push(address)
     return network.online.has(address)
   }
 }))
-vi.mock('$lib/services/firmware-report', () => ({
+vi.mock('#lib/services/firmware-report.ts', () => ({
   readFirmwareReport: async (address: string) => {
     const report = network.reports.get(address)
     return report ? { version: '0.2.0', build: 'aa', servosCalibrated: true, ...report } : null
@@ -28,9 +28,9 @@ const IP = '192.168.1.50'
 
 const load = async (saved: object[]) => {
   vi.resetModules()
-  const { robots } = await import('$lib/stores/robots')
+  const { robots } = await import('#lib/stores/robots.ts')
   robots.set(saved.map(r => ({ lastSeenAt: null, ...r })) as Robot[])
-  const { refreshSavedRobot } = await import('$lib/services/saved-robot-refresh')
+  const { refreshSavedRobot } = await import('#lib/services/saved-robot-refresh.ts')
   return { robots, refreshSavedRobot }
 }
 

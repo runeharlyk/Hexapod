@@ -4,18 +4,18 @@
 // frame queues behind older ones. Nothing waits while the link is down, so nothing old is sent after a reconnect.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { get, writable } from 'svelte/store'
-import { DataBroker } from '$lib/transport/databroker'
-import type { ITransport } from '$lib/interfaces/transport.interface'
+import { DataBroker } from '#lib/transport/databroker.ts'
+import type { ITransport } from '#lib/interfaces/transport.interface.ts'
 import {
   ControllerInputData,
   JointAngleData,
   Message,
   PoseData
-} from '$lib/platform_shared/message'
-import { followSticks, STICK_INTERVAL_MS } from '$lib/stick-link'
-import { MotionModes } from '$lib/motion'
-import type { Command } from '$lib/simulation/virtual-robot'
-import { createSerialAdapter } from '$lib/transport/serial-adapter'
+} from '#lib/platform_shared/message.ts'
+import { followSticks, STICK_INTERVAL_MS } from '#lib/stick-link.ts'
+import { MotionModes } from '#lib/motion.ts'
+import type { Command } from '#lib/simulation/virtual-robot.ts'
+import { createSerialAdapter } from '#lib/transport/serial-adapter.ts'
 import { FakeSerialPort, fakeSerial, pongs, serialRobot } from './fake-serial'
 
 /** A transport over a stand-in for the browser's API, whose writes can be held under way. */
@@ -71,7 +71,7 @@ const bleRig = async (): Promise<Rig> => {
   }
   const device = { name: 'Hexapod', gatt, addEventListener: () => {} }
   vi.stubGlobal('navigator', { bluetooth: { requestDevice: async () => device } })
-  const { ble } = await import('$lib/transport/ble-adapter')
+  const { ble } = await import('#lib/transport/ble-adapter.ts')
   return {
     transport: ble,
     connect: () => ble.connect(),
@@ -119,7 +119,7 @@ const websocketRig = async (): Promise<Rig & { serverCloses(): void }> => {
     }
   }
   vi.stubGlobal('WebSocket', FakeSocket)
-  const { websocket } = await import('$lib/transport/websocket-adapter')
+  const { websocket } = await import('#lib/transport/websocket-adapter.ts')
   return {
     transport: websocket,
     connect: async () => {

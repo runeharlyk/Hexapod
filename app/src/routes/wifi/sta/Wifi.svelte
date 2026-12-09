@@ -1,17 +1,17 @@
 <script lang="ts">
   import { modals } from 'svelte-modals'
   import DragDropList, { VerticalDropZone, reorder, type DropEvent } from 'svelte-dnd-list'
-  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-  import InfoDialog from '$lib/components/InfoDialog.svelte'
-  import StatusItem from '$lib/components/StatusItem.svelte'
-  import { notifications } from '$lib/components/toasts/notifications'
-  import Advanced from '$lib/components/layout/Advanced.svelte'
-  import Field from '$lib/components/layout/Field.svelte'
-  import ChangedNote from '$lib/components/layout/ChangedNote.svelte'
-  import Section from '$lib/components/layout/Section.svelte'
-  import SettingsForm from '$lib/components/layout/SettingsForm.svelte'
-  import WatchedStatus from '$lib/components/layout/WatchedStatus.svelte'
-  import { Settings } from '$lib/components/layout/settings.svelte'
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+  import InfoDialog from '#lib/components/InfoDialog.svelte'
+  import StatusItem from '#lib/components/StatusItem.svelte'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
+  import Advanced from '#lib/components/layout/Advanced.svelte'
+  import Field from '#lib/components/layout/Field.svelte'
+  import ChangedNote from '#lib/components/layout/ChangedNote.svelte'
+  import Section from '#lib/components/layout/Section.svelte'
+  import SettingsForm from '#lib/components/layout/SettingsForm.svelte'
+  import WatchedStatus from '#lib/components/layout/WatchedStatus.svelte'
+  import { Settings } from '#lib/components/layout/settings.svelte.ts'
   import {
     Add,
     AP,
@@ -29,21 +29,21 @@
     SSID,
     Subnet,
     WiFi
-  } from '$lib/components/icons'
+  } from '#lib/components/icons/index.ts'
   import ScanNetworks from './Scan.svelte'
   import ConnectDialog from './ConnectDialog.svelte'
   import NetworkDialog from './NetworkDialog.svelte'
   import { afterDelete, afterMove } from './selection'
-  import type { KnownNetworkItem } from '$lib/types/models'
-  import { ipToString, ipToU32 } from '$lib/proto-api'
+  import type { KnownNetworkItem } from '#lib/types/models.ts'
+  import { ipToString, ipToU32 } from '#lib/proto-api.ts'
   import {
     WifiSettings,
     WifiStatus,
     type WifiNetwork,
     type WifiNetworkScan
-  } from '$lib/platform_shared/api'
-  import { topicSource } from '$lib/robot/settings-sources'
-  import { watch } from '$lib/robot/watch'
+  } from '#lib/platform_shared/api.ts'
+  import { topicSource } from '#lib/robot/settings-sources.ts'
+  import { watch } from '#lib/robot/watch.ts'
 
   const MAX_NETWORKS = 5
 

@@ -3,9 +3,9 @@
 // following a rename. The draft must outlive that read.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { writable, type Writable } from 'svelte/store'
-import type { WifiSettings } from '$lib/platform_shared/api'
-import type { ITransport } from '$lib/interfaces/transport.interface'
-import type { Settings } from '$lib/components/layout/settings.svelte'
+import type { WifiSettings } from '#lib/platform_shared/api.ts'
+import type { ITransport } from '#lib/interfaces/transport.interface.ts'
+import type { Settings } from '#lib/components/layout/settings.svelte.ts'
 import { fakeLink } from '../fake-robot/transport'
 import { stockRobot, type StockRobot } from '../fake-robot/stock'
 
@@ -20,11 +20,11 @@ const featureReads = () => robot.requests('featuresDataRequest').length
 // afresh, the types with them.
 beforeEach(async () => {
   vi.resetModules()
-  const { WifiSettings } = await import('$lib/platform_shared/api')
-  const { dataBroker } = await import('$lib/transport/databroker')
-  const { followFeatureFlags } = await import('$lib/stores/featureFlags')
-  const { topicSource } = await import('$lib/robot/settings-sources')
-  const { Settings } = await import('$lib/components/layout/settings.svelte')
+  const { WifiSettings } = await import('#lib/platform_shared/api.ts')
+  const { dataBroker } = await import('#lib/transport/databroker.ts')
+  const { followFeatureFlags } = await import('#lib/stores/featureFlags.ts')
+  const { topicSource } = await import('#lib/robot/settings-sources.ts')
+  const { Settings } = await import('#lib/components/layout/settings.svelte.ts')
   robot = stockRobot()
   websocket = fakeLink(robot)
   const ble = fakeLink(robot)

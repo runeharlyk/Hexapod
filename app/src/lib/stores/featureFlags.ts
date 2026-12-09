@@ -1,9 +1,9 @@
-import { api } from '$lib/api'
-import { dataBroker } from '$lib/transport/databroker'
-import { ask } from '$lib/transport/reply'
+import { api } from '#lib/api.ts'
+import { dataBroker } from '#lib/transport/databroker.ts'
+import { ask } from '#lib/transport/reply.ts'
 import { get, writable, type Readable } from 'svelte/store'
 import { canReachRobot, location } from './location-store'
-import { robotData } from '$lib/robot/data'
+import { robotData } from '#lib/robot/data.ts'
 
 export interface Features {
   firmware_name: string

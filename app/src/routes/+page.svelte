@@ -1,10 +1,10 @@
 <script lang="ts">
   import { resolve } from '$app/paths'
   import { onDestroy, onMount } from 'svelte'
-  import Visualization from '$lib/components/Visualization.svelte'
-  import { location } from '$lib/stores'
-  import { MotionModes } from '$lib/motion'
-  import { connectBluetooth, connectWebsocket, link } from '$lib/stores/link'
+  import Visualization from '#lib/components/Visualization.svelte'
+  import { location } from '#lib/stores/index.ts'
+  import { MotionModes } from '#lib/motion.ts'
+  import { connectBluetooth, connectWebsocket, link } from '#lib/stores/link.ts'
   import {
     addRobot,
     agoLabel,
@@ -13,18 +13,18 @@
     robots,
     subnetPrefix,
     type Robot
-  } from '$lib/stores/robots'
-  import { refreshSavedRobot } from '$lib/services/saved-robot-refresh'
+  } from '#lib/stores/robots.ts'
+  import { refreshSavedRobot } from '#lib/services/saved-robot-refresh.ts'
   import {
     normalizeRobotAddress,
     normalizeSubnetPrefix,
     probeCandidates,
     sweepSubnet,
     type CandidateStatus
-  } from '$lib/services/discovery'
-  import { websocket } from '$lib/transport/websocket-adapter'
-  import { notifications } from '$lib/components/toasts/notifications'
-  import { Add, Bluetooth, Cancel, Check, Delete, Scan } from '$lib/components/icons'
+  } from '#lib/services/discovery.ts'
+  import { websocket } from '#lib/transport/websocket-adapter.ts'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
+  import { Add, Bluetooth, Cancel, Check, Delete, Scan } from '#lib/components/icons/index.ts'
 
   type Reachability = 'probing' | 'online' | 'offline'
 

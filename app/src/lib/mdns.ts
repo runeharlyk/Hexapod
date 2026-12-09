@@ -1,6 +1,6 @@
-import type { MDNSQueryResult, MDNSServiceDef, MDNSTxtRecord } from '$lib/platform_shared/api'
-import { compareIp } from '$lib/utilities'
-import { createScan } from '$lib/scan'
+import type { MDNSQueryResult, MDNSServiceDef, MDNSTxtRecord } from '#lib/platform_shared/api.ts'
+import { compareIp } from '#lib/utilities/index.ts'
+import { createScan } from '#lib/scan.ts'
 
 export type ServiceType = Pick<MDNSServiceDef, 'service' | 'protocol'>
 

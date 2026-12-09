@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { selectedView, views } from '$lib/stores/application'
+  import { selectedView, views } from '#lib/stores/application.ts'
   import Selector from '../widget/Selector.svelte'
 </script>
 

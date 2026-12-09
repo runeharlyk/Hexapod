@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { IconComponent } from '$lib/components/icons'
+  import type { IconComponent } from '#lib/components/icons/index.ts'
   import MenuList from './MenuList.svelte'
   type MenuItem = {
     title: string

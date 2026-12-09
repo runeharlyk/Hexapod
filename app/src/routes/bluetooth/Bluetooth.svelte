@@ -1,10 +1,16 @@
 <script lang="ts">
-  import BluetoothIconButton from '$lib/components/BluetoothIconButton.svelte'
-  import StatusItem from '$lib/components/StatusItem.svelte'
-  import Section from '$lib/components/layout/Section.svelte'
-  import { Bluetooth, BluetoothConnected, Health, Remote, Router } from '$lib/components/icons'
-  import { ble, SERVICE_UUID } from '$lib/transport/ble-adapter'
-  import { dataBroker } from '$lib/transport/databroker'
+  import BluetoothIconButton from '#lib/components/BluetoothIconButton.svelte'
+  import StatusItem from '#lib/components/StatusItem.svelte'
+  import Section from '#lib/components/layout/Section.svelte'
+  import {
+    Bluetooth,
+    BluetoothConnected,
+    Health,
+    Remote,
+    Router
+  } from '#lib/components/icons/index.ts'
+  import { ble, SERVICE_UUID } from '#lib/transport/ble-adapter.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
 
   const status = ble.status
   const deviceName = ble.deviceName

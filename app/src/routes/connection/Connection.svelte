@@ -1,8 +1,8 @@
 <script lang="ts">
   import { resolve } from '$app/paths'
-  import Card from '$lib/components/layout/Card.svelte'
-  import { Bluetooth, Check, Connection as Usb, WiFi } from '$lib/components/icons'
-  import { location } from '$lib/stores'
+  import Card from '#lib/components/layout/Card.svelte'
+  import { Bluetooth, Check, Connection as Usb, WiFi } from '#lib/components/icons/index.ts'
+  import { location } from '#lib/stores/index.ts'
   import {
     chooseSerialPort,
     connectBluetooth,
@@ -12,12 +12,12 @@
     serialAvailable,
     transportLabels,
     type TransportKind
-  } from '$lib/stores/link'
-  import { linkStatusLabels, wifiAction } from '$lib/connection'
-  import type { LinkStatus } from '$lib/interfaces/transport.interface'
-  import { ble } from '$lib/transport/ble-adapter'
-  import { serial } from '$lib/transport/serial-adapter'
-  import { socketUrl, websocket } from '$lib/transport/websocket-adapter'
+  } from '#lib/stores/link.ts'
+  import { linkStatusLabels, wifiAction } from '#lib/connection.ts'
+  import type { LinkStatus } from '#lib/interfaces/transport.interface.ts'
+  import { ble } from '#lib/transport/ble-adapter.ts'
+  import { serial } from '#lib/transport/serial-adapter.ts'
+  import { socketUrl, websocket } from '#lib/transport/websocket-adapter.ts'
 
   const wsStatus = websocket.status
   const bleStatus = ble.status
@@ -142,9 +142,9 @@
     <p class="text-base-content/70 text-sm">This browser has no Web Serial: use Chrome or Edge.</p>
   {:else}
     <div class="flex flex-wrap items-center justify-end gap-2">
-      <span class="text-base-content/70 min-w-0 flex-1 basis-48 text-sm"
-        >The robot's native USB port.</span
-      >
+      <span class="text-base-content/70 min-w-0 flex-1 basis-48 text-sm">
+        The robot's native USB port.
+      </span>
       {#if $serialStatus === 'connected'}
         <button class="btn btn-outline" onclick={() => serial.disconnect()}>Disconnect</button>
       {:else}

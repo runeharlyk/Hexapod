@@ -1,14 +1,14 @@
-import { GaitType } from '$lib/gait'
-import { Stance, stanceToWire } from '$lib/stance'
-import { MotionModes, UNKNOWN_MODE_HINT, modeToWire } from '$lib/motion'
-import { mode as modeStore } from '$lib/robot/state'
-import { dataBroker } from '$lib/transport/databroker'
-import { describeFailure } from '$lib/transport/reply'
-import { notifications } from '$lib/components/toasts/notifications'
+import { GaitType } from '#lib/gait.ts'
+import { Stance, stanceToWire } from '#lib/stance.ts'
+import { MotionModes, UNKNOWN_MODE_HINT, modeToWire } from '#lib/motion.ts'
+import { mode as modeStore } from '#lib/robot/state.ts'
+import { dataBroker } from '#lib/transport/databroker.ts'
+import { describeFailure } from '#lib/transport/reply.ts'
+import { notifications } from '#lib/components/toasts/notifications.ts'
 import { get } from 'svelte/store'
-import { throttler } from '$lib/utilities'
-import type { ParamId, LegTarget } from '$lib/platform_shared/animation'
-import type { Pose } from '$lib/animation/model'
+import { throttler } from '#lib/utilities/index.ts'
+import type { ParamId, LegTarget } from '#lib/platform_shared/animation.ts'
+import type { Pose } from '#lib/animation/model.ts'
 import {
   AnimationPlay,
   AnimationStop,
@@ -17,7 +17,7 @@ import {
   PoseData,
   StanceData,
   type MessageFns
-} from '$lib/platform_shared/message'
+} from '#lib/platform_shared/message.ts'
 
 // An action that moves the robot fails at once while no link is up, and says so, rather than wait for a link and move a
 // robot whose state may have changed meanwhile (transport/request-kinds.ts).

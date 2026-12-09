@@ -1,17 +1,15 @@
 import { sveltekit } from '@sveltejs/kit/vite'
 import { defineConfig } from 'vite'
 import Icons from 'unplugin-icons/vite'
-import viteLittleFS from './vite-plugin-littlefs'
+import viteLittleFS from './vite-plugin-littlefs.ts'
 import EnvCaster from '@niku/vite-env-caster'
 import tailwindcss from '@tailwindcss/vite'
-
-const basePath = process.env.BASE_PATH ?? ''
+import { kit } from './kit.config.ts'
 
 export default defineConfig({
-  base: basePath,
   plugins: [
     tailwindcss(),
-    sveltekit(),
+    sveltekit(kit),
     Icons({
       compiler: 'svelte'
     }),

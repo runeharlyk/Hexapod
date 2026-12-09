@@ -1,7 +1,7 @@
 // The file client against the stock robot's file tree, which answers as the firmware does (file_transfer.h).
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DataBroker } from '$lib/transport/databroker'
-import { RequestFailed } from '$lib/transport/reply'
+import { DataBroker } from '#lib/transport/databroker.ts'
+import { RequestFailed } from '#lib/transport/reply.ts'
 import {
   CHUNK,
   childPath,
@@ -11,7 +11,7 @@ import {
   makeDirectory,
   readFile,
   writeFile
-} from '$lib/files'
+} from '#lib/files.ts'
 import { fakeLink } from '../fake-robot/transport'
 import { stockRobot, type StockRobot } from '../fake-robot/stock'
 

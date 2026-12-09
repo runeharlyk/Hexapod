@@ -9,14 +9,14 @@
     makeDirectory,
     readFile,
     writeFile
-  } from '$lib/files'
-  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-  import { FolderIcon, Add, FileIcon, Cancel, Check } from '$lib/components/icons'
-  import LoadFailure from '$lib/components/layout/LoadFailure.svelte'
-  import Loading from '$lib/components/layout/Loading.svelte'
-  import Section from '$lib/components/layout/Section.svelte'
-  import { guardUnsaved } from '$lib/components/layout/unsaved-guard'
-  import { notifications } from '$lib/components/toasts/notifications'
+  } from '#lib/files.ts'
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+  import { FolderIcon, Add, FileIcon, Cancel, Check } from '#lib/components/icons/index.ts'
+  import LoadFailure from '#lib/components/layout/LoadFailure.svelte'
+  import Loading from '#lib/components/layout/Loading.svelte'
+  import Section from '#lib/components/layout/Section.svelte'
+  import { guardUnsaved } from '#lib/components/layout/unsaved-guard.ts'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
   import { modals } from 'svelte-modals'
   import NewFolderDialog from './NewFolderDialog.svelte'
   import NewFileDialog from './NewFileDialog.svelte'
@@ -250,8 +250,7 @@
             <textarea
               class="textarea h-72 w-full font-mono sm:h-[32rem]"
               disabled={saving}
-              bind:value={content}
-            ></textarea>
+              bind:value={content}></textarea>
           {:else if binarySize !== undefined}
             <p class="text-base-content/70 text-sm">
               {binarySize} bytes that are not UTF-8 text, which this page cannot show or edit.

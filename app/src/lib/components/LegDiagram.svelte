@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Servo } from '$lib/platform_shared/api'
-  import { config } from '$lib/components/config'
+  import type { Servo } from '#lib/platform_shared/api.ts'
+  import { config } from '#lib/components/config.ts'
   import {
     JOINT_NAMES,
     LEG_NAMES,
@@ -12,7 +12,7 @@
     referenceLeg,
     servoJoint,
     type LegAngles
-  } from '$lib/calibration/leg-pose'
+  } from '#lib/calibration/leg-pose.ts'
 
   interface Props {
     servos: Servo[]

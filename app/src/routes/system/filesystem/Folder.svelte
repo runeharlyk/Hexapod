@@ -2,10 +2,10 @@
   import Folder from './Folder.svelte'
   import File from './File.svelte'
   import type { DirectoryTree } from './tree.svelte'
-  import { childPath } from '$lib/files'
-  import { FolderIcon, FolderOpenOutline } from '$lib/components/icons'
-  import LoadFailure from '$lib/components/layout/LoadFailure.svelte'
-  import Loading from '$lib/components/layout/Loading.svelte'
+  import { childPath } from '#lib/files.ts'
+  import { FolderIcon, FolderOpenOutline } from '#lib/components/icons/index.ts'
+  import LoadFailure from '#lib/components/layout/LoadFailure.svelte'
+  import Loading from '#lib/components/layout/Loading.svelte'
 
   interface Props {
     expanded?: boolean

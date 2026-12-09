@@ -1,5 +1,5 @@
-import { Message, protoMetadata, type MessageFns } from '$lib/platform_shared/message'
-import { protoMetadata as apiProtoMetadata } from '$lib/platform_shared/api'
+import { Message, protoMetadata, type MessageFns } from '#lib/platform_shared/message.ts'
+import { protoMetadata as apiProtoMetadata } from '#lib/platform_shared/api.ts'
 
 const TYPE_TO_TAG = new Map<MessageFns<unknown>, number>()
 const TYPE_TO_KEY = new Map<MessageFns<unknown>, string>()

@@ -1,13 +1,13 @@
 <script lang="ts">
   import Controls from './Controls.svelte'
-  import WidgetContainer from '$lib/components/layout/WidgetContainer.svelte'
+  import WidgetContainer from '#lib/components/layout/WidgetContainer.svelte'
   import {
     isWidgetConfig,
     selectedView,
     views,
     type WidgetContainerConfig
-  } from '$lib/stores/application'
-  import { driveSimulation } from '$lib/stores/drive'
+  } from '#lib/stores/application.ts'
+  import { driveSimulation } from '#lib/stores/drive.ts'
 
   const hasSimulation = (container: WidgetContainerConfig): boolean =>
     container.widgets.some(widget =>

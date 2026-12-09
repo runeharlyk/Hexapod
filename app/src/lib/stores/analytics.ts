@@ -1,4 +1,4 @@
-import { type AnalyticsData, type I2CDeviceErrors } from '$lib/platform_shared/message'
+import { type AnalyticsData, type I2CDeviceErrors } from '#lib/platform_shared/message.ts'
 import { writable } from 'svelte/store'
 
 const analytics_data = {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { resolveUrl } from '$lib/proto-api'
-  import { robotHost } from '$lib/stores/robot-host'
+  import { resolveUrl } from '#lib/proto-api.ts'
+  import { robotHost } from '#lib/stores/robot-host.ts'
 
   // Absolute URL so it works from the dev origin too, at the host the socket reached, which is the saved robot's IP
   // while its name does not open; an <img> source isn't subject to CORS.

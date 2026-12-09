@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cardinalDirection } from '$lib/compass'
+  import { cardinalDirection } from '#lib/compass.ts'
 
   interface Props {
     heading?: number
@@ -41,8 +41,10 @@
         x={at(i * 90, 62).x}
         y={at(i * 90, 62).y + 5}
         text-anchor="middle"
-        class="fill-current text-sm font-bold">{label}</text
+        class="fill-current text-sm font-bold"
       >
+        {label}
+      </text>
     {/each}
     <g transform="rotate({heading}, 100, 100)">
       <polygon points="100,25 93,100 100,90 107,100" class="fill-error" />

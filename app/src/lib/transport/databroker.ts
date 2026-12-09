@@ -1,5 +1,5 @@
 import { get, writable } from 'svelte/store'
-import type { ITransport } from '$lib/interfaces/transport.interface'
+import type { ITransport } from '#lib/interfaces/transport.interface.ts'
 import {
   CorrelationRequest,
   type CorrelationResponse,
@@ -8,7 +8,7 @@ import {
   SubscribeNotification,
   UnsubscribeNotification,
   type MessageFns
-} from '$lib/platform_shared/message'
+} from '#lib/platform_shared/message.ts'
 import { decodeMessage, encodeMessage, keyOf, tagOf } from './message-codec'
 import { RequestFailed } from './reply'
 import { StateEntry, type StateLink, type Watched } from './topics'

@@ -1,6 +1,6 @@
 import { derived, get, writable } from 'svelte/store'
-import { Animation } from '$lib/platform_shared/animation'
-import type { AnimationEntry } from '$lib/platform_shared/message'
+import { Animation } from '#lib/platform_shared/animation.ts'
+import type { AnimationEntry } from '#lib/platform_shared/message.ts'
 import { loadAnimationJson } from './model'
 import { listAnimations } from './transfer'
 

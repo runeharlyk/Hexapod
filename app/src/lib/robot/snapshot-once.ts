@@ -1,7 +1,7 @@
-import type { MessageFns } from '$lib/platform_shared/message'
-import { dataBroker, REQUEST_TIMEOUT_MS, type DataBroker } from '$lib/transport/databroker'
-import { RequestFailed } from '$lib/transport/reply'
-import type { StateTopic, ValueOf } from '$lib/transport/topics'
+import type { MessageFns } from '#lib/platform_shared/message.ts'
+import { dataBroker, REQUEST_TIMEOUT_MS, type DataBroker } from '#lib/transport/databroker.ts'
+import { RequestFailed } from '#lib/transport/reply.ts'
+import type { StateTopic, ValueOf } from '#lib/transport/topics.ts'
 
 /**
  * A state topic's current value, read once: follows the topic until the robot's snapshot is in and live, resolves with
