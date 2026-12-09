@@ -1,5 +1,5 @@
-import { isHostname, localName } from '$lib/mdns'
-import { persistentStore } from '$lib/utilities'
+import { isHostname, localName } from '#lib/mdns.ts'
+import { persistentStore } from '#lib/utilities/index.ts'
 import { get } from 'svelte/store'
 
 /** What a robot says it runs, from its /api/features. */

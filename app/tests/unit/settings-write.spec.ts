@@ -2,11 +2,11 @@
 // over the real DataBroker and the stock fake robot, which stores the update and pushes the group as the firmware does.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Readable } from 'svelte/store'
-import { DataBroker } from '$lib/transport/databroker'
-import type { Watched } from '$lib/transport/topics'
-import { watch } from '$lib/robot/watch'
-import { writeSettings } from '$lib/robot/settings-write'
-import { WifiSettings } from '$lib/platform_shared/api'
+import { DataBroker } from '#lib/transport/databroker.ts'
+import type { Watched } from '#lib/transport/topics.ts'
+import { watch } from '#lib/robot/watch.ts'
+import { writeSettings } from '#lib/robot/settings-write.ts'
+import { WifiSettings } from '#lib/platform_shared/api.ts'
 import { fakeLink } from '../fake-robot/transport'
 import { stockRobot, type StockRobot } from '../fake-robot/stock'
 

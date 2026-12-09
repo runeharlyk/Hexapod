@@ -3,13 +3,15 @@
 /// <reference lib="webworker" />
 /// <reference types="@sveltejs/kit" />
 
-import { base, build, files, version } from '$service-worker'
+import { version } from '$app/env'
+import { assets, immutable } from '$app/manifest'
+import { resolve } from '$app/paths'
 
 const worker = self as unknown as ServiceWorkerGlobalScope
 
 const CACHE = `shell-${version}`
-const SHELL = `${base}/`
-const PRECACHED = new Set([...build, ...files, SHELL])
+const SHELL = resolve('/')
+const PRECACHED = new Set([...[...immutable, ...assets].map(file => resolve(file.path)), SHELL])
 const NAVIGATION_TIMEOUT_MS = 3000
 
 worker.addEventListener('install', event => {
@@ -31,7 +33,7 @@ worker.addEventListener('activate', event => {
 })
 
 const isRobotEndpoint = (pathname: string) =>
-  pathname.startsWith('/api/') || pathname.startsWith(`${base}/api/`)
+  pathname.startsWith('/api/') || pathname.startsWith(`${SHELL}api/`)
 
 const cachedShell = async () => (await caches.match(SHELL)) ?? Response.error()
 

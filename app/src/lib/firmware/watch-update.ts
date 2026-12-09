@@ -1,7 +1,7 @@
 import { get } from 'svelte/store'
-import { isLinked } from '$lib/stores/link'
-import { refreshFeatureFlags } from '$lib/stores/featureFlags'
-import { notifications } from '$lib/components/toasts/notifications'
+import { isLinked } from '#lib/stores/link.ts'
+import { refreshFeatureFlags } from '#lib/stores/featureFlags.ts'
+import { notifications } from '#lib/components/toasts/notifications.ts'
 import { forgetUpdate, judgeUpdate, pendingUpdate } from './update-outcome'
 
 // Reports how a pending update ended each time the link comes back. Returns the unsubscriber.

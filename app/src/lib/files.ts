@@ -1,7 +1,7 @@
-import { dataBroker } from '$lib/transport/databroker'
-import { ask, type RequestLink, type RequestPayload } from '$lib/transport/reply'
-import type { CorrelationResponse } from '$lib/platform_shared/message'
-import type { FileEntry } from '$lib/platform_shared/api'
+import { dataBroker } from '#lib/transport/databroker.ts'
+import { ask, type RequestLink, type RequestPayload } from '#lib/transport/reply.ts'
+import type { CorrelationResponse } from '#lib/platform_shared/message.ts'
+import type { FileEntry } from '#lib/platform_shared/api.ts'
 
 export type { FileEntry }
 
@@ -28,7 +28,7 @@ export const listDirectory = async (
 ): Promise<FileEntry[]> => {
   const entries = new Map<string, FileEntry>()
   let offset = 0
-  let total = 0
+  let total: number
   do {
     const res = await ask(broker, { fileList: { path, offset } }, `listing ${path}`)
     if (!res.fileList) throw new Error(`the listing of ${path} returned no entries`)
@@ -59,7 +59,7 @@ export const readFile = async (
 ): Promise<Uint8Array> => {
   const parts: Uint8Array[] = []
   let offset = 0
-  let total = 0
+  let total: number
   do {
     const res = await ask(
       broker,

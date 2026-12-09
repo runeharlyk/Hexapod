@@ -1,5 +1,5 @@
-import type { CorrelationResponse } from '$lib/platform_shared/message'
-import { ask, type RequestPayload } from '$lib/transport/reply'
+import type { CorrelationResponse } from '#lib/platform_shared/message.ts'
+import { ask, type RequestPayload } from '#lib/transport/reply.ts'
 
 // The robot's OtaChunk.data limit (platform_shared/message.options).
 export const OTA_CHUNK_BYTES = 512

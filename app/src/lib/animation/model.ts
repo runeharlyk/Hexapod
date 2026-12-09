@@ -6,7 +6,7 @@ import {
   ParamId,
   type Keyframe,
   type LegTarget
-} from '$lib/platform_shared/animation'
+} from '#lib/platform_shared/animation.ts'
 
 const KEYFRAME_MAX = 32
 const OVERLAY_MAX = 8

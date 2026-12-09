@@ -1,4 +1,4 @@
-import { GoalKind, GoalState, GoalStatus } from '$lib/platform_shared/message'
+import { GoalKind, GoalState, GoalStatus } from '#lib/platform_shared/message.ts'
 
 export const GOAL_END_HOLD_MS = 3000
 

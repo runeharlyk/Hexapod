@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { writable } from 'svelte/store'
-import { MotionModes, urdfJointOrder } from '$lib/motion'
-import type { JointAngleData } from '$lib/platform_shared/message'
+import { MotionModes, urdfJointOrder } from '#lib/motion.ts'
+import type { JointAngleData } from '#lib/platform_shared/message.ts'
 import {
   JOINT_LIMIT_DEG,
   JointDrive,
@@ -13,8 +13,8 @@ import {
   drivesJoints,
   servoOfUrdfJoint,
   withinTravel
-} from '$lib/joint-drive'
-import { loadVirtualRobot, type VirtualRobot } from '$lib/simulation/virtual-robot'
+} from '#lib/joint-drive.ts'
+import { loadVirtualRobot, type VirtualRobot } from '#lib/simulation/virtual-robot.ts'
 
 const SERVOS = Array.from({ length: 18 }, (_, servo) => servo)
 

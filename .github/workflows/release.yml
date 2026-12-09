@@ -21,12 +21,12 @@ jobs:
       contents: write
       actions: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: firmware-esp32-wroom-camera
           path: firmware
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: elf-esp32-wroom-camera
           path: elf

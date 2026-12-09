@@ -1,22 +1,22 @@
 <script lang="ts">
   import { page } from '$app/state'
   import { modals } from 'svelte-modals'
-  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-  import LoadFailure from '$lib/components/layout/LoadFailure.svelte'
-  import Loading from '$lib/components/layout/Loading.svelte'
-  import Section from '$lib/components/layout/Section.svelte'
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+  import LoadFailure from '#lib/components/layout/LoadFailure.svelte'
+  import Loading from '#lib/components/layout/Loading.svelte'
+  import Section from '#lib/components/layout/Section.svelte'
 
   import { compareVersions } from 'compare-versions'
-  import GithubUpdateDialog from '$lib/components/GithubUpdateDialog.svelte'
-  import InfoDialog from '$lib/components/InfoDialog.svelte'
+  import GithubUpdateDialog from '#lib/components/GithubUpdateDialog.svelte'
+  import InfoDialog from '#lib/components/InfoDialog.svelte'
   import {
     fetchReleases,
     findFirmwareAsset,
     requestFirmwareDownload
-  } from '$lib/services/firmware-update'
-  import type { GithubAsset } from '$lib/types/models'
-  import { useFeatureFlags } from '$lib/stores'
-  import { Cancel, Check, CloudDown, Github } from '$lib/components/icons'
+  } from '#lib/services/firmware-update.ts'
+  import type { GithubAsset } from '#lib/types/models.ts'
+  import { useFeatureFlags } from '#lib/stores/index.ts'
+  import { Cancel, Check, CloudDown, Github } from '#lib/components/icons/index.ts'
 
   const features = useFeatureFlags()
 
@@ -77,8 +77,10 @@
               href={release.html_url}
               class="link link-hover font-semibold"
               target="_blank"
-              rel="noopener noreferrer">{release.name}</a
+              rel="noopener noreferrer"
             >
+              {release.name}
+            </a>
             <div class="text-base-content/70 text-sm">{released(release.published_at)}</div>
           </div>
           <div class="flex items-center gap-2">

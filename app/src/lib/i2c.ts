@@ -1,4 +1,4 @@
-import { createScan } from '$lib/scan'
+import { createScan } from '#lib/scan.ts'
 
 export type I2CRow = { address: number; part: string | null; name: string }
 

@@ -1,9 +1,9 @@
-import type { DownloadOTA } from '$lib/types/models'
+import type { DownloadOTA } from '#lib/types/models.ts'
 import { get, writable, type Readable } from 'svelte/store'
-import { FeaturesDataResponse, TelemetryBatch } from '$lib/platform_shared/message'
-import type { DataBroker } from '$lib/transport/databroker'
-import { ask } from '$lib/transport/reply'
-import { HexrecWriter, tickTiming, type TimedTick, type TickTiming } from '$lib/recording'
+import { FeaturesDataResponse, TelemetryBatch } from '#lib/platform_shared/message.ts'
+import type { DataBroker } from '#lib/transport/databroker.ts'
+import { ask } from '#lib/transport/reply.ts'
+import { HexrecWriter, tickTiming, type TimedTick, type TickTiming } from '#lib/recording.ts'
 
 const telemetry_data = {
   download_ota: {

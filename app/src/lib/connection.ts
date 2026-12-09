@@ -1,4 +1,4 @@
-import type { LinkStatus } from '$lib/interfaces/transport.interface'
+import type { LinkStatus } from '#lib/interfaces/transport.interface.ts'
 
 export type WifiAction = 'connect' | 'stop' | 'disconnect'
 

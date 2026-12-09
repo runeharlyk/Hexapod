@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { connectBluetooth } from '$lib/stores/link'
-  import { ble } from '$lib/transport/ble-adapter'
+  import { connectBluetooth } from '#lib/stores/link.ts'
+  import { ble } from '#lib/transport/ble-adapter.ts'
   import { BluetoothConnected, BluetoothDisconnected } from './icons'
 
   let isConnected = ble.connected

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { page } from '$app/state'
-  import UpdateIndicator from '$lib/components/statusbar/UpdateIndicator.svelte'
-  import LinkIndicator from '$lib/components/statusbar/LinkIndicator.svelte'
+  import UpdateIndicator from '#lib/components/statusbar/UpdateIndicator.svelte'
+  import LinkIndicator from '#lib/components/statusbar/LinkIndicator.svelte'
   import FullscreenButton from './FullscreenButton.svelte'
   import ViewSelector from './ViewSelector.svelte'
   import { Hamburger } from '../icons'
-  import { handheldDriving } from '$lib/robot/state'
+  import { handheldDriving } from '#lib/robot/state.ts'
 </script>
 
 <div

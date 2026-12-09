@@ -1,8 +1,8 @@
 import type { Readable } from 'svelte/store'
-import { notifications } from '$lib/components/toasts/notifications'
-import { robotData } from '$lib/robot/data'
-import { describeFailure } from '$lib/transport/reply'
-import type { Watched } from '$lib/transport/topics'
+import { notifications } from '#lib/components/toasts/notifications.ts'
+import { robotData } from '#lib/robot/data.ts'
+import { describeFailure } from '#lib/transport/reply.ts'
+import type { Watched } from '#lib/transport/topics.ts'
 import { clone, copyField, fieldOf, fieldValue, mergePush, sameField, type Together } from './merge'
 
 export interface SettingsSource<T> {

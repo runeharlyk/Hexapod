@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { Settings as SettingsIcon } from '$lib/components/icons'
-  import Advanced from '$lib/components/layout/Advanced.svelte'
-  import ChangedNote from '$lib/components/layout/ChangedNote.svelte'
-  import Field from '$lib/components/layout/Field.svelte'
-  import SettingsForm from '$lib/components/layout/SettingsForm.svelte'
-  import { Settings } from '$lib/components/layout/settings.svelte'
-  import { topicSource } from '$lib/robot/settings-sources'
-  import { CameraSettings } from '$lib/platform_shared/api'
+  import { Settings as SettingsIcon } from '#lib/components/icons/index.ts'
+  import Advanced from '#lib/components/layout/Advanced.svelte'
+  import ChangedNote from '#lib/components/layout/ChangedNote.svelte'
+  import Field from '#lib/components/layout/Field.svelte'
+  import SettingsForm from '#lib/components/layout/SettingsForm.svelte'
+  import { Settings } from '#lib/components/layout/settings.svelte.ts'
+  import { topicSource } from '#lib/robot/settings-sources.ts'
+  import { CameraSettings } from '#lib/platform_shared/api.ts'
 
   const SPECIAL_EFFECTS = [
     'No effect',

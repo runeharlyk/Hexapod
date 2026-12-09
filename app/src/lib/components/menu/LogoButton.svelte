@@ -1,5 +1,5 @@
 <script lang="ts">
-  import logo from '$lib/assets/logo512.png'
+  import logo from '#lib/assets/logo512.png'
   import { resolve } from '$app/paths'
 
   const base = resolve('/')

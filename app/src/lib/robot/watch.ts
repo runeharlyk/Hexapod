@@ -1,7 +1,7 @@
 import { readable, type Readable } from 'svelte/store'
-import type { MessageFns } from '$lib/platform_shared/message'
-import { dataBroker, type DataBroker } from '$lib/transport/databroker'
-import type { StateTopic, ValueOf, Watched } from '$lib/transport/topics'
+import type { MessageFns } from '#lib/platform_shared/message.ts'
+import { dataBroker, type DataBroker } from '#lib/transport/databroker.ts'
+import type { StateTopic, ValueOf, Watched } from '#lib/transport/topics.ts'
 
 const NOTHING_YET: Watched<never> = {
   value: undefined,

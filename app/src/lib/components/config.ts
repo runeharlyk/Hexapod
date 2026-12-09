@@ -1,4 +1,4 @@
-import type { HexapodConfig } from '$lib/kinematic'
+import type { HexapodConfig } from '#lib/kinematic.ts'
 
 export const config: HexapodConfig = {
   legMountX: [44.82, 61.03, 44.82, -44.82, -61.03, -44.82],

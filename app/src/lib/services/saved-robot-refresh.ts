@@ -1,7 +1,7 @@
 import { get } from 'svelte/store'
-import { probeAddress } from '$lib/services/discovery'
-import { readFirmwareReport } from '$lib/services/firmware-report'
-import { markSeen, recordFirmware, robots } from '$lib/stores/robots'
+import { probeAddress } from '#lib/services/discovery.ts'
+import { readFirmwareReport } from '#lib/services/firmware-report.ts'
+import { markSeen, recordFirmware, robots } from '#lib/stores/robots.ts'
 
 export interface Refreshed {
   online: boolean

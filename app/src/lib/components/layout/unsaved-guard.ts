@@ -1,8 +1,8 @@
 import { onMount } from 'svelte'
 import { beforeNavigate, goto } from '$app/navigation'
 import { modals } from 'svelte-modals'
-import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-import { Cancel, Check } from '$lib/components/icons'
+import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+import { Cancel, Check } from '#lib/components/icons/index.ts'
 
 /**
  * Holds the page while `unsaved` says it has changes that are not saved. Moving on inside the app asks first, and
@@ -12,7 +12,7 @@ import { Cancel, Check } from '$lib/components/icons'
 export const guardUnsaved = (unsaved: () => boolean) => {
   let leaving = false
   beforeNavigate(navigation => {
-    const { to, from, type, delta, willUnload } = navigation
+    const { to, from, willUnload } = navigation
     if (leaving || !unsaved() || willUnload || !to) return
     if (to.url.pathname === from?.url.pathname) return
     navigation.cancel()
@@ -26,7 +26,7 @@ export const guardUnsaved = (unsaved: () => boolean) => {
       onConfirm: () => {
         leaving = true
         modals.closeAll()
-        if (type === 'popstate' && delta) history.go(delta)
+        if (navigation.type === 'popstate' && navigation.delta) history.go(navigation.delta)
         else goto(to.url)
       }
     })

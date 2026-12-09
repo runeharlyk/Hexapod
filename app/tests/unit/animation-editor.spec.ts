@@ -3,18 +3,18 @@ import { resolve } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { get } from 'svelte/store'
 
-vi.mock('$lib/stores', async () => {
+vi.mock('#lib/stores/index.ts', async () => {
   const { writable } = await import('svelte/store')
   return { outControllerData: writable([0, 0, 0, 0, 0, 0, 0, 0, 0, false]) }
 })
 
-import { Animation, Ease, ParamId } from '$lib/platform_shared/animation'
+import { Animation, Ease, ParamId } from '#lib/platform_shared/animation.ts'
 import {
   DEFAULT_FEET,
   loadAnimationJson,
   serializeAnimation,
   type Vec3
-} from '$lib/animation/model'
+} from '#lib/animation/model.ts'
 import {
   builtIn,
   deleteDraft,
@@ -23,8 +23,8 @@ import {
   reloadDrafts,
   saveDraft,
   type DraftRef
-} from '$lib/animation/library'
-import { LEGS_TOUCH, State } from '$lib/animation/engine'
+} from '#lib/animation/library.ts'
+import { LEGS_TOUCH, State } from '#lib/animation/engine.ts'
 import {
   animationEngine,
   clampedJoints,
@@ -34,8 +34,8 @@ import {
   previewClip,
   shown,
   stanceFor
-} from '$lib/stores/animation-editor'
-import { outControllerData } from '$lib/stores'
+} from '#lib/stores/animation-editor.ts'
+import { outControllerData } from '#lib/stores/index.ts'
 
 // The editor previews with the firmware's code compiled to WebAssembly (scripts/build_virtual_robot.js).
 beforeAll(async () => {

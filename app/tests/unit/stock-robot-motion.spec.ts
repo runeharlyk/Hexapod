@@ -11,8 +11,8 @@ import {
   ModesEnum,
   StanceData,
   StanceEnum
-} from '$lib/platform_shared/message'
-import { DataBroker } from '$lib/transport/databroker'
+} from '#lib/platform_shared/message.ts'
+import { DataBroker } from '#lib/transport/databroker.ts'
 import { fakeLink } from '../fake-robot/transport'
 import { stockRobot, type StockRobot } from '../fake-robot/stock'
 

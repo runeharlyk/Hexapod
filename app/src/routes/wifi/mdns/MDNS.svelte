@@ -1,17 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import ChangedNote from '$lib/components/layout/ChangedNote.svelte'
-  import Field from '$lib/components/layout/Field.svelte'
-  import LoadFailure from '$lib/components/layout/LoadFailure.svelte'
-  import Loading from '$lib/components/layout/Loading.svelte'
-  import Section from '$lib/components/layout/Section.svelte'
-  import SettingsForm from '$lib/components/layout/SettingsForm.svelte'
-  import { Settings } from '$lib/components/layout/settings.svelte'
-  import { Add, DNS, Delete, Devices } from '$lib/components/icons'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { MDNSSettings, type MDNSServiceDef, type MDNSTxtRecord } from '$lib/platform_shared/api'
-  import { topicSource } from '$lib/robot/settings-sources'
-  import { ask } from '$lib/transport/reply'
+  import ChangedNote from '#lib/components/layout/ChangedNote.svelte'
+  import Field from '#lib/components/layout/Field.svelte'
+  import LoadFailure from '#lib/components/layout/LoadFailure.svelte'
+  import Loading from '#lib/components/layout/Loading.svelte'
+  import Section from '#lib/components/layout/Section.svelte'
+  import SettingsForm from '#lib/components/layout/SettingsForm.svelte'
+  import { Settings } from '#lib/components/layout/settings.svelte.ts'
+  import { Add, DNS, Delete, Devices } from '#lib/components/icons/index.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import {
+    MDNSSettings,
+    type MDNSServiceDef,
+    type MDNSTxtRecord
+  } from '#lib/platform_shared/api.ts'
+  import { topicSource } from '#lib/robot/settings-sources.ts'
+  import { ask } from '#lib/transport/reply.ts'
   import {
     HOSTNAME_PATTERN,
     MDNS_LIMITS,
@@ -22,7 +26,7 @@
     serviceTypeLabel,
     sortScanResults,
     txtLabel
-  } from '$lib/mdns'
+  } from '#lib/mdns.ts'
 
   const SERVICE_PATTERN = String.raw`_[a-z0-9\-]{1,${MDNS_LIMITS.serviceType - 1}}`
   const PROTOCOL_PATTERN = '_(?:tcp|udp)'

@@ -1,12 +1,12 @@
 <script lang="ts">
   import { get } from 'svelte/store'
   import { modals } from 'svelte-modals'
-  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-  import { Cancel, Check } from '$lib/components/icons'
-  import { notifications } from '$lib/components/toasts/notifications'
-  import type { Animation } from '$lib/platform_shared/animation'
-  import type { DraftRef } from '$lib/animation/library'
-  import { editor, engineReady } from '$lib/stores/animation-editor'
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+  import { Cancel, Check } from '#lib/components/icons/index.ts'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
+  import type { Animation } from '#lib/platform_shared/animation.ts'
+  import type { DraftRef } from '#lib/animation/library.ts'
+  import { editor, engineReady } from '#lib/stores/animation-editor.ts'
   import Library from './Library.svelte'
   import Editor from './Editor.svelte'
 
@@ -52,14 +52,18 @@
       role="tab"
       class="tab"
       class:tab-active={view === 'library'}
-      onclick={() => (view = 'library')}>Library</button
+      onclick={() => (view = 'library')}
     >
+      Library
+    </button>
     <button
       role="tab"
       class="tab"
       class:tab-active={view === 'editor'}
-      onclick={() => (view = 'editor')}>Editor</button
+      onclick={() => (view = 'editor')}
     >
+      Editor
+    </button>
   </div>
   {#if view === 'library'}
     <Library onEdit={openDocument} />

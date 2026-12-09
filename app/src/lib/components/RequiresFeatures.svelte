@@ -6,7 +6,7 @@
     refreshFeatureFlags,
     useFeatureFlags,
     type Features
-  } from '$lib/stores/featureFlags'
+  } from '#lib/stores/featureFlags.ts'
 
   // Shows its children once the robot's feature flags are in and `has` finds the feature among them. Until the flags
   // arrive every one reads false, which says nothing about the robot, so the page waits rather than deciding on that;

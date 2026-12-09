@@ -1,4 +1,4 @@
-import type { CorrelationRequest } from '$lib/platform_shared/message'
+import type { CorrelationRequest } from '#lib/platform_shared/message.ts'
 
 export type RequestKey = Exclude<keyof CorrelationRequest, 'correlationId'>
 

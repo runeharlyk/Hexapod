@@ -1,8 +1,10 @@
 // A notification may carry a link, which the toast shows as an anchor after its message.
 import { describe, expect, it, vi } from 'vitest'
-// The unit config resolves `svelte` to its server build, which cannot mount; the client build is imported by path.
+// The unit config resolves `svelte` to its server build, which cannot mount; the client build is imported by path,
+// and so is the browser side of `svelte/internal/init-operations`, which a compiled component imports to set up the DOM.
 // @ts-expect-error The client build ships no declarations; its types are those of `svelte`.
 import * as client from '../../node_modules/svelte/src/index-client.js'
+import '../../node_modules/svelte/src/internal/init-operations.js'
 import { get } from 'svelte/store'
 import Toast from '../../src/lib/components/toasts/Toast.svelte'
 import { notifications } from '../../src/lib/components/toasts/notifications'

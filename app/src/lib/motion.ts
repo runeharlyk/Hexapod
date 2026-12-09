@@ -1,5 +1,5 @@
-import { ModesEnum } from '$lib/platform_shared/message'
-import { describeFailure } from '$lib/transport/reply'
+import { ModesEnum } from '#lib/platform_shared/message.ts'
+import { describeFailure } from '#lib/transport/reply.ts'
 
 export enum MotionModes {
   DEACTIVATED = 'deactivated',

@@ -1,16 +1,16 @@
 <script lang="ts">
   import { modals } from 'svelte-modals'
-  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-  import Section from '$lib/components/layout/Section.svelte'
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+  import Section from '#lib/components/layout/Section.svelte'
 
-  import { resolveUrl } from '$lib/proto-api'
-  import { notifications } from '$lib/components/toasts/notifications'
-  import { Cancel, OTA } from '$lib/components/icons'
-  import { IMAGE_HEAD_BYTES, inspectImage, type AppImage } from '$lib/firmware/image'
-  import { rememberUpdate } from '$lib/firmware/update-outcome'
-  import { sendFirmware } from '$lib/firmware/ota'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { useFeatureFlags } from '$lib/stores'
+  import { resolveUrl } from '#lib/proto-api.ts'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
+  import { Cancel, OTA } from '#lib/components/icons/index.ts'
+  import { IMAGE_HEAD_BYTES, inspectImage, type AppImage } from '#lib/firmware/image.ts'
+  import { rememberUpdate } from '#lib/firmware/update-outcome.ts'
+  import { sendFirmware } from '#lib/firmware/ota.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import { useFeatureFlags } from '#lib/stores/index.ts'
 
   const features = useFeatureFlags()
 

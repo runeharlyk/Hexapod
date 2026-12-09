@@ -267,7 +267,7 @@ export default class SceneBuilder {
     this.transform.addEventListener('dragging-changed', event => {
       this.orbit.enabled = !event.value
     })
-    this.scene.add(this.transform)
+    this.scene.add(this.transform.getHelper())
     // Registered after TransformControls' own listener, so a press on the gizmo is already dragging.
     this.renderer.domElement.addEventListener('pointerdown', this.pickHandle)
     return this.handles

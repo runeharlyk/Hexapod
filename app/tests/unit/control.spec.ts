@@ -2,13 +2,13 @@
 // reaches the robot when a link comes later (src/lib/control.ts).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { get } from 'svelte/store'
-import { dataBroker } from '$lib/transport/databroker'
-import { notifications } from '$lib/components/toasts/notifications'
-import { inactiveModeWarning, playAnimation, requestGait, requestMode } from '$lib/control'
-import { MotionModes, UNKNOWN_MODE_HINT } from '$lib/motion'
-import { mode } from '$lib/robot/state'
-import { ModeData, ModesEnum } from '$lib/platform_shared/message'
-import { GaitType } from '$lib/gait'
+import { dataBroker } from '#lib/transport/databroker.ts'
+import { notifications } from '#lib/components/toasts/notifications.ts'
+import { inactiveModeWarning, playAnimation, requestGait, requestMode } from '#lib/control.ts'
+import { MotionModes, UNKNOWN_MODE_HINT } from '#lib/motion.ts'
+import { mode } from '#lib/robot/state.ts'
+import { ModeData, ModesEnum } from '#lib/platform_shared/message.ts'
+import { GaitType } from '#lib/gait.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 
 const robot = new FakeRobot()

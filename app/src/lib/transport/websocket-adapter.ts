@@ -1,8 +1,8 @@
 import { derived, get, writable } from 'svelte/store'
 import { type ITransport, type LinkStatus } from '../interfaces/transport.interface'
-import { canReachRobot, location } from '$lib/stores/location-store'
-import { fallbackHost, robotHost } from '$lib/stores/robot-host'
-import { robots } from '$lib/stores/robots'
+import { canReachRobot, location } from '#lib/stores/location-store.ts'
+import { fallbackHost, robotHost } from '#lib/stores/robot-host.ts'
+import { robots } from '#lib/stores/robots.ts'
 import { LatestFrames } from './latest-frames'
 
 const RECONNECT_MIN_MS = 1000
@@ -11,6 +11,10 @@ const RECONNECT_MAX_MS = 15000
 const DRAIN_POLL_MS = 10
 
 export const socketUrl = (host: string) => `ws://${host}/api/ws`
+
+// send() refuses a view whose buffer may be shared; no frame here lives in a SharedArrayBuffer.
+const transmit = (socket: WebSocket, data: Uint8Array) =>
+  socket.send(data as Uint8Array<ArrayBuffer>)
 
 function createWebSocketAdapter(): ITransport {
   const dataCallbacks: ((data: Uint8Array) => void)[] = []
@@ -28,7 +32,7 @@ function createWebSocketAdapter(): ITransport {
 
   const latest = new LatestFrames({
     busy: () => (ws?.bufferedAmount ?? 0) > 0,
-    write: data => ws?.send(data)
+    write: data => ws && transmit(ws, data)
   })
 
   const watchDrain = () => {
@@ -159,7 +163,7 @@ function createWebSocketAdapter(): ITransport {
 
   const send = (data: Uint8Array) => {
     if (!ws || ws.readyState !== WebSocket.OPEN) return
-    ws.send(data)
+    transmit(ws, data)
   }
 
   const sendLatest = (kind: string, data: Uint8Array) => {

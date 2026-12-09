@@ -2,18 +2,18 @@
 // stored group, redacted, as the snapshot; a push to every subscribed client when an update changes what is stored;
 // none for an update that leaves it as it was or one the robot refuses.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MessageFns } from '$lib/platform_shared/message'
-import { DataBroker } from '$lib/transport/databroker'
-import { RequestFailed } from '$lib/transport/reply'
-import { snapshotOnce } from '$lib/robot/snapshot-once'
-import { writeSettings } from '$lib/robot/settings-write'
+import type { MessageFns } from '#lib/platform_shared/message.ts'
+import { DataBroker } from '#lib/transport/databroker.ts'
+import { RequestFailed } from '#lib/transport/reply.ts'
+import { snapshotOnce } from '#lib/robot/snapshot-once.ts'
+import { writeSettings } from '#lib/robot/settings-write.ts'
 import {
   APSettings,
   CameraSettings,
   MDNSSettings,
   ServoSettings,
   WifiSettings
-} from '$lib/platform_shared/api'
+} from '#lib/platform_shared/api.ts'
 import { fakeLink } from '../fake-robot/transport'
 import { stockRobot, type StockRobot } from '../fake-robot/stock'
 

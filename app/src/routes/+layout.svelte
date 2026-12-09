@@ -3,12 +3,12 @@
   import { derived } from 'svelte/store'
   import { page } from '$app/state'
   import { Modals, modals } from 'svelte-modals'
-  import Toast from '$lib/components/toasts/Toast.svelte'
+  import Toast from '#lib/components/toasts/Toast.svelte'
   import { fade } from 'svelte/transition'
   import '../app.css'
   import Menu from '../lib/components/menu/Menu.svelte'
   import Statusbar from '../lib/components/statusbar/statusbar.svelte'
-  import { canReachRobot, location, outControllerData } from '$lib/stores'
+  import { canReachRobot, location, outControllerData } from '#lib/stores/index.ts'
   import {
     animationState,
     gaitState,
@@ -17,24 +17,24 @@
     modeState,
     reportFailure,
     stanceState
-  } from '$lib/robot/state'
-  import { notifications } from '$lib/components/toasts/notifications'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { serial } from '$lib/transport/serial-adapter'
-  import { ble } from '$lib/transport/ble-adapter'
-  import { websocket } from '$lib/transport/websocket-adapter'
-  import { ControllerInputData } from '$lib/platform_shared/message'
-  import { connectWebsocket, isLinked, link, reachedRobot } from '$lib/stores/link'
+  } from '#lib/robot/state.ts'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import { serial } from '#lib/transport/serial-adapter.ts'
+  import { ble } from '#lib/transport/ble-adapter.ts'
+  import { websocket } from '#lib/transport/websocket-adapter.ts'
+  import { ControllerInputData } from '#lib/platform_shared/message.ts'
+  import { connectWebsocket, isLinked, link, reachedRobot } from '#lib/stores/link.ts'
   import {
     currentFeatureFlags,
     featureFlagsState,
     followFeatureFlags
-  } from '$lib/stores/featureFlags'
-  import { MDNSSettings, WifiStatus } from '$lib/platform_shared/api'
-  import { watch } from '$lib/robot/watch'
-  import { startSavedRobotSync } from '$lib/robot/saved-robot-sync'
-  import { followSticks } from '$lib/stick-link'
-  import { watchUpdateOutcome } from '$lib/firmware/watch-update'
+  } from '#lib/stores/featureFlags.ts'
+  import { MDNSSettings, WifiStatus } from '#lib/platform_shared/api.ts'
+  import { watch } from '#lib/robot/watch.ts'
+  import { startSavedRobotSync } from '#lib/robot/saved-robot-sync.ts'
+  import { followSticks } from '#lib/stick-link.ts'
+  import { watchUpdateOutcome } from '#lib/firmware/watch-update.ts'
 
   interface Props {
     children?: import('svelte').Snippet

@@ -3,7 +3,7 @@
 // the frames after it: the adapter drops it and reconnects, so the stream starts clean.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { get } from 'svelte/store'
-import type { ITransport } from '$lib/interfaces/transport.interface'
+import type { ITransport } from '#lib/interfaces/transport.interface.ts'
 
 const CHUNK = 180
 
@@ -82,7 +82,7 @@ describe('BLE adapter', () => {
     vi.resetModules()
     robot = fakeRobot()
     vi.stubGlobal('navigator', { bluetooth: { requestDevice: async () => robot.device } })
-    ble = (await import('$lib/transport/ble-adapter')).ble
+    ble = (await import('#lib/transport/ble-adapter.ts')).ble
     received = []
     connects = 0
     ble.onData(data => received.push(data))
@@ -136,7 +136,7 @@ describe('BLE adapter', () => {
   })
 
   it('gives up reconnecting after a bounded number of attempts', async () => {
-    const { BLE_RECONNECT_ATTEMPTS } = await import('$lib/transport/ble-adapter')
+    const { BLE_RECONNECT_ATTEMPTS } = await import('#lib/transport/ble-adapter.ts')
     vi.useFakeTimers()
     robot.gatt.refusals = Infinity
     robot.drop()

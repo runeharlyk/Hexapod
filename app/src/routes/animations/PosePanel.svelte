@@ -1,7 +1,13 @@
 <script lang="ts">
-  import { BodyAxis, bodyOf, legTarget, type Vec3 } from '$lib/animation/model'
-  import { legMask } from '$lib/animation/handles'
-  import { JOINT_NAMES, LEG_NAMES, commitNumber, editor, shown } from '$lib/stores/animation-editor'
+  import { BodyAxis, bodyOf, legTarget, type Vec3 } from '#lib/animation/model.ts'
+  import { legMask } from '#lib/animation/handles.ts'
+  import {
+    JOINT_NAMES,
+    LEG_NAMES,
+    commitNumber,
+    editor,
+    shown
+  } from '#lib/stores/animation-editor.ts'
 
   const { mask } = editor
 

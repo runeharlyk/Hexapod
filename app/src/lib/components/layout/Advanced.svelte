@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { Down } from '$lib/components/icons'
+  import { Down } from '#lib/components/icons/index.ts'
 
   interface Props {
     title: string

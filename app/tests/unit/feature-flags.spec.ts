@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { get, writable, type Writable } from 'svelte/store'
-import { FeaturesDataResponse } from '$lib/platform_shared/message'
+import { FeaturesDataResponse } from '#lib/platform_shared/message.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 
-type FeatureFlagsModule = typeof import('$lib/stores/featureFlags')
+type FeatureFlagsModule = typeof import('#lib/stores/featureFlags.ts')
 
 // The robot's webserver, which the flags fall back to on an origin that can reach it: here it never answers.
 const httpFeatures = vi.hoisted(() => vi.fn())
-vi.mock('$lib/api', () => ({ api: { get: httpFeatures } }))
+vi.mock('#lib/api.ts', () => ({ api: { get: httpFeatures } }))
 
 const featuresOf = (imu: boolean) =>
   FeaturesDataResponse.create({
@@ -61,8 +61,8 @@ beforeEach(async () => {
   httpFeatures.mockReset()
   httpFeatures.mockResolvedValue({ isErr: () => true, inner: new Error('no webserver') })
   vi.resetModules()
-  const { dataBroker } = await import('$lib/transport/databroker')
-  flags = await import('$lib/stores/featureFlags')
+  const { dataBroker } = await import('#lib/transport/databroker.ts')
+  flags = await import('#lib/stores/featureFlags.ts')
   const transport = fakeTransport()
   dataBroker.addTransport(transport)
   await transport.connect()
@@ -151,8 +151,8 @@ describe('followFeatureFlags', () => {
   // before the link store reports it, and it reaches the robot the link reaches.
   it('asks once when a read waited for the link', async () => {
     vi.resetModules()
-    const { dataBroker } = await import('$lib/transport/databroker')
-    flags = await import('$lib/stores/featureFlags')
+    const { dataBroker } = await import('#lib/transport/databroker.ts')
+    flags = await import('#lib/stores/featureFlags.ts')
     const transport = fakeTransport()
     dataBroker.addTransport(transport)
     flags.followFeatureFlags(reached)

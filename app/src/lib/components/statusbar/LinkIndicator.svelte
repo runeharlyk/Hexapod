@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { location } from '$lib/stores'
-  import { connectBluetooth, connectWebsocket, link, transportLabels } from '$lib/stores/link'
-  import { ble } from '$lib/transport/ble-adapter'
-  import { websocket } from '$lib/transport/websocket-adapter'
+  import { location } from '#lib/stores/index.ts'
+  import { connectBluetooth, connectWebsocket, link, transportLabels } from '#lib/stores/link.ts'
+  import { ble } from '#lib/transport/ble-adapter.ts'
+  import { websocket } from '#lib/transport/websocket-adapter.ts'
   import { Bluetooth, Connection } from '../icons'
-  import { normalizeRobotAddress } from '$lib/services/discovery'
+  import { normalizeRobotAddress } from '#lib/services/discovery.ts'
 
-  import { latencyMs } from '$lib/stores/link'
+  import { latencyMs } from '#lib/stores/link.ts'
 
   const wsStatus = websocket.status
   const bleStatus = ble.status
@@ -59,9 +59,9 @@
     <div class="flex items-center gap-2">
       <Connection class="h-5 w-5 shrink-0" />
       <span class="flex-1 text-sm font-semibold">WiFi</span>
-      <span class="text-xs opacity-70"
-        >{statusText($wsStatus, $wsStatus === 'connected' ? $latencyMs : null)}</span
-      >
+      <span class="text-xs opacity-70">
+        {statusText($wsStatus, $wsStatus === 'connected' ? $latencyMs : null)}
+      </span>
     </div>
 
     <div class="mt-2 flex gap-2">
@@ -85,9 +85,9 @@
       <div class="flex items-center gap-2">
         <Bluetooth class="h-5 w-5 shrink-0" />
         <span class="flex-1 text-sm font-semibold">Bluetooth</span>
-        <span class="text-xs opacity-70"
-          >{statusText($bleStatus, $bleStatus === 'connected' ? $latencyMs : null)}</span
-        >
+        <span class="text-xs opacity-70">
+          {statusText($bleStatus, $bleStatus === 'connected' ? $latencyMs : null)}
+        </span>
       </div>
 
       <div class="mt-2 flex justify-end">

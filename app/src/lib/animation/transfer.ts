@@ -1,8 +1,8 @@
-import { dataBroker } from '$lib/transport/databroker'
-import { ask } from '$lib/transport/reply'
-import { Animation } from '$lib/platform_shared/animation'
-import type { AnimationEntry, AnimationReport } from '$lib/platform_shared/message'
-import { deleteFile, readFile, writeFile, type Progress } from '$lib/files'
+import { dataBroker } from '#lib/transport/databroker.ts'
+import { ask } from '#lib/transport/reply.ts'
+import { Animation } from '#lib/platform_shared/animation.ts'
+import type { AnimationEntry, AnimationReport } from '#lib/platform_shared/message.ts'
+import { deleteFile, readFile, writeFile, type Progress } from '#lib/files.ts'
 import { froundAnimation, validate } from './model'
 
 export const animationPath = (name: string) => '/animations/' + name + '.pb'

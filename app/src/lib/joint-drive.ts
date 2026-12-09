@@ -1,10 +1,10 @@
 import { derived, writable, type Readable } from 'svelte/store'
-import { MotionModes, urdfJointOrder } from '$lib/motion'
-import { JointAngleData } from '$lib/platform_shared/message'
-import { mode } from '$lib/robot/state'
-import { drivesSimulation } from '$lib/stores/drive'
-import { isLinked } from '$lib/stores/link'
-import { dataBroker } from '$lib/transport/databroker'
+import { MotionModes, urdfJointOrder } from '#lib/motion.ts'
+import { JointAngleData } from '#lib/platform_shared/message.ts'
+import { mode } from '#lib/robot/state.ts'
+import { drivesSimulation } from '#lib/stores/drive.ts'
+import { isLinked } from '#lib/stores/link.ts'
+import { dataBroker } from '#lib/transport/databroker.ts'
 
 const URDF_SERVOS = urdfJointOrder(Array.from({ length: 18 }, (_, servo) => servo))
 

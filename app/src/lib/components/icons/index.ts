@@ -1,8 +1,8 @@
-import type { ComponentType, SvelteComponent } from 'svelte'
+import type { Component } from 'svelte'
 import type { SvelteHTMLElements } from 'svelte/elements'
 
-// unplugin-icons declares `~icons/*` as a legacy class component over an <svg> prop set.
-export type IconComponent = ComponentType<SvelteComponent<SvelteHTMLElements['svg']>>
+// unplugin-icons declares `~icons/*` as a component over an <svg> prop set.
+export type IconComponent = Component<SvelteHTMLElements['svg']>
 
 export { default as Connection } from '~icons/mdi/connection'
 export { default as Settings } from '~icons/mdi/settings'

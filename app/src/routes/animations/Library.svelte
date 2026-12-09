@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { modals } from 'svelte-modals'
-  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-  import { Cancel, Delete } from '$lib/components/icons'
-  import { notifications } from '$lib/components/toasts/notifications'
-  import { ParamId, type Animation } from '$lib/platform_shared/animation'
-  import { AnimationState } from '$lib/platform_shared/message'
-  import { isLinked } from '$lib/stores/link'
-  import { animationStatus } from '$lib/robot/state'
-  import { clampedJoints, shown } from '$lib/stores/animation-editor'
-  import { inactiveModeWarning, playAnimation, stopAnimation } from '$lib/control'
-  import { deleteAnimation, downloadAnimation, uploadAnimation } from '$lib/animation/transfer'
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+  import { Cancel, Delete } from '#lib/components/icons/index.ts'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
+  import { ParamId, type Animation } from '#lib/platform_shared/animation.ts'
+  import { AnimationState } from '#lib/platform_shared/message.ts'
+  import { isLinked } from '#lib/stores/link.ts'
+  import { animationStatus } from '#lib/robot/state.ts'
+  import { clampedJoints, shown } from '#lib/stores/animation-editor.ts'
+  import { inactiveModeWarning, playAnimation, stopAnimation } from '#lib/control.ts'
+  import { deleteAnimation, downloadAnimation, uploadAnimation } from '#lib/animation/transfer.ts'
   import {
     builtIn,
     deleteDraft,
@@ -19,7 +19,7 @@
     refreshRobotList,
     robotAnimations,
     type DraftRef
-  } from '$lib/animation/library'
+  } from '#lib/animation/library.ts'
 
   const JOINT_INDICES = Array.from({ length: 18 }, (_, j) => j)
 
@@ -109,9 +109,9 @@
     <label class="flex flex-col text-xs">
       <span class="flex justify-between">
         <span>{ParamId[spec.id]} {value.toFixed(2)}</span>
-        <span class="opacity-60"
-          >{shown(spec.min)} / {shown(spec.defaultValue)} / {shown(spec.max)}</span
-        >
+        <span class="opacity-60">
+          {shown(spec.min)} / {shown(spec.defaultValue)} / {shown(spec.max)}
+        </span>
       </span>
       <input
         type="range"
@@ -191,12 +191,12 @@
             </div>
             <div class="flex flex-wrap gap-2">
               {@render playStop(() => play(entry.name, new Map()))}
-              <button class="btn btn-xs" onclick={() => openFromRobot(entry.name)}
-                >Download to editor</button
-              >
-              <button class="btn btn-xs btn-error" onclick={() => confirmDelete(entry.name)}
-                >Delete</button
-              >
+              <button class="btn btn-xs" onclick={() => openFromRobot(entry.name)}>
+                Download to editor
+              </button>
+              <button class="btn btn-xs btn-error" onclick={() => confirmDelete(entry.name)}>
+                Delete
+              </button>
             </div>
           </div>
         {:else}

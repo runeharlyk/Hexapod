@@ -47,7 +47,7 @@ pnpm lint               # prettier --check + eslint
 pnpm format             # prettier --write
 pnpm test               # integration (playwright) + unit (vitest)
 pnpm test:unit          # vitest only, after rebuilding a virtual robot older than its firmware sources (without Emscripten only the suites that load it fail, naming the changed sources)
-pnpm test:unit <file>   # run a single test file, e.g. tests/unit/throttler.spec.ts (pnpm 10 passes a `--` on to vitest, which then runs every file)
+pnpm test:unit <file>   # run a single test file, e.g. tests/unit/throttler.spec.ts
 pnpm test:integration   # playwright only
 pnpm screenshots        # capture the settings-style pages against the stock fake robot (tests/screenshots; SHOT_DIR, SHOT_LABEL, SHOT_PAGES, SHOT_THEMES)
 ```

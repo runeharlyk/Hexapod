@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state'
-  import { useFeatureFlags } from '$lib/stores/featureFlags'
+  import { useFeatureFlags } from '#lib/stores/featureFlags.ts'
   import GithubButton from '../menu/GithubButton.svelte'
   import LogoButton from '../menu/LogoButton.svelte'
   import MenuList from '../menu/MenuList.svelte'
@@ -26,8 +26,8 @@
     DNS,
     Bluetooth,
     AnimationPlay
-  } from '$lib/components/icons'
-  import type { IconComponent } from '$lib/components/icons'
+  } from '#lib/components/icons/index.ts'
+  import type { IconComponent } from '#lib/components/icons/index.ts'
 
   const features = useFeatureFlags()
   const base = resolve('/')

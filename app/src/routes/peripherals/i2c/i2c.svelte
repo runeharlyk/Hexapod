@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import Loading from '$lib/components/layout/Loading.svelte'
-  import LoadFailure from '$lib/components/layout/LoadFailure.svelte'
-  import Section from '$lib/components/layout/Section.svelte'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { Connection } from '$lib/components/icons'
-  import { describeI2C, hexAddress, i2cScan } from '$lib/i2c'
-  import { ask } from '$lib/transport/reply'
+  import Loading from '#lib/components/layout/Loading.svelte'
+  import LoadFailure from '#lib/components/layout/LoadFailure.svelte'
+  import Section from '#lib/components/layout/Section.svelte'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import { Connection } from '#lib/components/icons/index.ts'
+  import { describeI2C, hexAddress, i2cScan } from '#lib/i2c.ts'
+  import { ask } from '#lib/transport/reply.ts'
 
   const scan = () =>
     i2cScan.run(async () => {

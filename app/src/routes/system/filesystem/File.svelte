@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FileIcon, TrashIcon } from '$lib/components/icons'
+  import { FileIcon, TrashIcon } from '#lib/components/icons/index.ts'
 
   interface Props {
     name: string

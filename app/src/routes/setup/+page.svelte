@@ -1,9 +1,9 @@
 <script lang="ts">
-  import PageShell from '$lib/components/layout/PageShell.svelte'
-  import Section from '$lib/components/layout/Section.svelte'
-  import { Connection as Usb, Warning } from '$lib/components/icons'
-  import { connectSerial, serialAvailable } from '$lib/stores/link'
-  import { serial } from '$lib/transport/serial-adapter'
+  import PageShell from '#lib/components/layout/PageShell.svelte'
+  import Section from '#lib/components/layout/Section.svelte'
+  import { Connection as Usb, Warning } from '#lib/components/icons/index.ts'
+  import { connectSerial, serialAvailable } from '#lib/stores/link.ts'
+  import { serial } from '#lib/transport/serial-adapter.ts'
   import Wifi from '../wifi/sta/Wifi.svelte'
 
   const status = serial.status

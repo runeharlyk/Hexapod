@@ -1,7 +1,7 @@
-import { api } from '$lib/api'
-import type { GithubAsset, GithubRelease } from '$lib/types/models'
+import { api } from '#lib/api.ts'
+import type { GithubAsset, GithubRelease } from '#lib/types/models.ts'
 import { compareVersions, validate } from 'compare-versions'
-import { rememberUpdate } from '$lib/firmware/update-outcome'
+import { rememberUpdate } from '#lib/firmware/update-outcome.ts'
 
 const GITHUB_HEADERS = {
   accept: 'application/vnd.github+json',

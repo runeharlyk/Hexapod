@@ -3,16 +3,21 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { ParamId } from '$lib/platform_shared/animation'
-import type { body_state_t } from '$lib/kinematic'
+import { ParamId } from '#lib/platform_shared/animation.ts'
+import type { body_state_t } from '#lib/kinematic.ts'
 import {
   DEFAULT_FEET,
   loadAnimationJson,
   type Pose,
   type Stance,
   type Vec3
-} from '$lib/animation/model'
-import { LEGS_TOUCH, State, loadAnimationEngine, type AnimationEngine } from '$lib/animation/engine'
+} from '#lib/animation/model.ts'
+import {
+  LEGS_TOUCH,
+  State,
+  loadAnimationEngine,
+  type AnimationEngine
+} from '#lib/animation/engine.ts'
 
 const FIXTURES = resolve(__dirname, '../../../animations/fixtures')
 const expected = JSON.parse(readFileSync(resolve(FIXTURES, 'expected.json'), 'utf8'))

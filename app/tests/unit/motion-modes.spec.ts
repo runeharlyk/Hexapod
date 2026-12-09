@@ -2,8 +2,8 @@
 // carries too (firmware/include/motion_state_wire.h). The proto reserves POSE's 2, so the later modes keep their
 // numbers and a robot that reports 2 reports no mode this app knows.
 import { describe, expect, it } from 'vitest'
-import { ModesEnum } from '$lib/platform_shared/message'
-import { MotionModes, modeFromWire, modeToWire } from '$lib/motion'
+import { ModesEnum } from '#lib/platform_shared/message.ts'
+import { MotionModes, modeFromWire, modeToWire } from '#lib/motion.ts'
 
 describe('MotionModes on the wire', () => {
   it('sends each mode as its ModesEnum value and reads it back', () => {

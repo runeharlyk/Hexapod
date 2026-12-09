@@ -38,12 +38,12 @@ jobs:
       run:
         working-directory: simulation
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # nanopb, which the virtual robot (src/sim/virtual_robot.py) compiles.
           submodules: true
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
 
@@ -52,6 +52,8 @@ jobs:
         run: >-
           uv sync --locked
           --no-install-package torch --no-install-package triton
+          --no-install-package cuda-bindings --no-install-package cuda-pathfinder
+          --no-install-package cuda-toolkit
           --no-install-package nvidia-cublas-cu12 --no-install-package nvidia-cuda-cupti-cu12
           --no-install-package nvidia-cuda-nvrtc-cu12 --no-install-package nvidia-cuda-runtime-cu12
           --no-install-package nvidia-cudnn-cu12 --no-install-package nvidia-cufft-cu12

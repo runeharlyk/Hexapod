@@ -1,8 +1,8 @@
 <script lang="ts">
   import nipplejs from 'nipplejs'
   import { onDestroy, onMount } from 'svelte'
-  import { capitalize } from '$lib/utilities'
-  import { input } from '$lib/stores'
+  import { capitalize } from '#lib/utilities/index.ts'
+  import { input } from '#lib/stores/index.ts'
   import {
     drive,
     driveGait,
@@ -13,26 +13,26 @@
     drivenMode,
     drivenStance,
     drivesSimulation
-  } from '$lib/stores/drive'
-  import { isLinked } from '$lib/stores/link'
-  import { goalLine } from '$lib/stores/goal'
-  import type { ControllerInput, vector } from '$lib/types/models'
-  import { MotionModes, UNKNOWN_MODE_HINT, servoCount } from '$lib/motion'
-  import { headingHoldApplies, strideApplies } from '$lib/gait'
-  import { Stance, climbApplies, gaitsOffered, modesOffered } from '$lib/stance'
-  import { notifications } from '$lib/components/toasts/notifications'
-  import { gamepadAxes, gamepadButtons, hasGamepad } from '$lib/stores/gamepad'
-  import { gamepadSticks, shapeStick } from '$lib/utilities/stick'
-  import { commandOf } from '$lib/controller-input'
-  import { controlsFor } from '$lib/mode-controls'
-  import { drivingJoints, limpServos } from '$lib/joint-drive'
+  } from '#lib/stores/drive.ts'
+  import { isLinked } from '#lib/stores/link.ts'
+  import { goalLine } from '#lib/stores/goal.ts'
+  import type { ControllerInput, vector } from '#lib/types/models.ts'
+  import { MotionModes, UNKNOWN_MODE_HINT, servoCount } from '#lib/motion.ts'
+  import { headingHoldApplies, strideApplies } from '#lib/gait.ts'
+  import { Stance, climbApplies, gaitsOffered, modesOffered } from '#lib/stance.ts'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
+  import { gamepadAxes, gamepadButtons, hasGamepad } from '#lib/stores/gamepad.ts'
+  import { gamepadSticks, shapeStick } from '#lib/utilities/stick.ts'
+  import { commandOf } from '#lib/controller-input.ts'
+  import { controlsFor } from '#lib/mode-controls.ts'
+  import { drivingJoints, limpServos } from '#lib/joint-drive.ts'
   import { resolve } from '$app/paths'
   import AnimationControls from './AnimationControls.svelte'
 
   type SliderKey = 'height' | 'feetDistance' | 'speed' | 's1' | 'stride'
 
-  let left: nipplejs.JoystickManager
-  let right: nipplejs.JoystickManager
+  let left: ReturnType<typeof nipplejs.create>
+  let right: ReturnType<typeof nipplejs.create>
   let adjustmentsOpen = $state(false)
   let leftActive = $state(false)
   let rightActive = $state(false)
@@ -90,12 +90,12 @@
 
     left.on('start', () => (leftActive = true))
     right.on('start', () => (rightActive = true))
-    left.on('move', (_, d) => handleJoyMove('left', shapeStick(d.vector)))
+    left.on('move', evt => handleJoyMove('left', shapeStick(evt.data.vector)))
     left.on('end', () => {
       leftActive = false
       handleJoyMove('left', { x: 0, y: 0 })
     })
-    right.on('move', (_, d) => handleJoyMove('right', shapeStick(d.vector)))
+    right.on('move', evt => handleJoyMove('right', shapeStick(evt.data.vector)))
     right.on('end', () => {
       rightActive = false
       handleJoyMove('right', { x: 0, y: 0 })
@@ -256,7 +256,7 @@
         {#if $drivenMode === null}
           <option value="" disabled>Unknown mode</option>
         {/if}
-        {#each modesOffered($drivenStance) as modeValue}
+        {#each modesOffered($drivenStance) as modeValue (modeValue)}
           <option value={modeValue}>{capitalize(modeValue)}</option>
         {/each}
       </select>
@@ -299,7 +299,7 @@
             value={$drivenStance}
             onchange={e => choose(e, driveStance, () => $drivenStance)}
           >
-            {#each Object.values(Stance) as stanceValue}
+            {#each Object.values(Stance) as stanceValue (stanceValue)}
               <option value={stanceValue}>{capitalize(stanceValue)}</option>
             {/each}
           </select>
@@ -311,7 +311,7 @@
             value={$drivenGait}
             onchange={e => choose(e, driveGait, () => $drivenGait)}
           >
-            {#each gaitsOffered($drivenStance) as gaitValue}
+            {#each gaitsOffered($drivenStance) as gaitValue (gaitValue)}
               <option value={gaitValue}>{capitalize(gaitValue.toString())}</option>
             {/each}
           </select>
@@ -366,9 +366,9 @@
     {#if controls.joints}
       <div class="flex flex-wrap items-center gap-2">
         {#if $drivingJoints}
-          <span class="badge badge-warning badge-sm" aria-live="polite"
-            >Driving the robot's joints</span
-          >
+          <span class="badge badge-warning badge-sm" aria-live="polite">
+            Driving the robot's joints
+          </span>
           {#if $limpServos}
             <span class="badge badge-ghost badge-sm" aria-live="polite">
               {servoCount($limpServos)} of 18 servos limp
@@ -418,6 +418,12 @@
 <svelte:document onvisibilitychange={handleVisibilityChange} />
 
 <style>
+  /* nipplejs pins a static joystick to its zone's top left; the zone's flex alignment places it instead. */
+  .joystick-zone :global(.joystick) {
+    top: auto !important;
+    left: auto !important;
+  }
+
   .joystick-zone :global(.back) {
     opacity: 1 !important;
     border: 2px solid rgb(255 255 255 / 75%);

@@ -1,9 +1,9 @@
-import { dataBroker } from '$lib/transport/databroker'
-import { PeripheralSettings, ServoSettings } from '$lib/platform_shared/api'
-import { ask, describeFailure, RequestFailed, type RequestPayload } from '$lib/transport/reply'
-import { snapshotOnce } from '$lib/robot/snapshot-once'
-import { settingsTopicsServed } from '$lib/robot/settings-sources'
-import type { StateTopic, ValueOf } from '$lib/transport/topics'
+import { dataBroker } from '#lib/transport/databroker.ts'
+import { PeripheralSettings, ServoSettings } from '#lib/platform_shared/api.ts'
+import { ask, describeFailure, RequestFailed, type RequestPayload } from '#lib/transport/reply.ts'
+import { snapshotOnce } from '#lib/robot/snapshot-once.ts'
+import { settingsTopicsServed } from '#lib/robot/settings-sources.ts'
+import type { StateTopic, ValueOf } from '#lib/transport/topics.ts'
 
 const FORMAT = 'hexapod-robot-config'
 const VERSION = 1
@@ -35,8 +35,10 @@ async function askOr(payload: RequestPayload, feature: string, refusal: string) 
       error.failure.kind === 'refused' &&
       !error.failure.message
     )
-      throw new Error(refusal)
-    throw new Error(`${refusal}: ${error instanceof Error ? error.message : error}`)
+      throw new Error(refusal, { cause: error })
+    throw new Error(`${refusal}: ${error instanceof Error ? error.message : error}`, {
+      cause: error
+    })
   }
 }
 
@@ -53,7 +55,7 @@ async function robotHolds<F extends StateTopic>(
     return await snapshotOnce(topic)
   } catch (error) {
     if (error instanceof RequestFailed)
-      throw new Error(`${refusal}: ${describeFailure(error.failure, feature)}`)
+      throw new Error(`${refusal}: ${describeFailure(error.failure, feature)}`, { cause: error })
     throw error
   }
 }

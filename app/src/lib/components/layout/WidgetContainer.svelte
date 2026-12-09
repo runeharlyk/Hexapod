@@ -1,11 +1,11 @@
 <script lang="ts">
   import WidgetContainer from './WidgetContainer.svelte'
-  import { type WidgetContainerConfig, isWidgetConfig } from '$lib/stores/application'
+  import { type WidgetContainerConfig, isWidgetConfig } from '#lib/stores/application.ts'
   import Widget from './Widget.svelte'
-  import Visualization from '$lib/components/Visualization.svelte'
-  import Stream from '$lib/components/Stream.svelte'
-  import StreamWithRobot from '$lib/components/StreamWithRobot.svelte'
-  import LazySimulationView from '$lib/components/LazySimulationView.svelte'
+  import Visualization from '#lib/components/Visualization.svelte'
+  import Stream from '#lib/components/Stream.svelte'
+  import StreamWithRobot from '#lib/components/StreamWithRobot.svelte'
+  import LazySimulationView from '#lib/components/LazySimulationView.svelte'
 
   interface Props {
     container: WidgetContainerConfig

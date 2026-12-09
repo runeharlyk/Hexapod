@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { dataBroker } from '$lib/transport/databroker'
+import { dataBroker } from '#lib/transport/databroker.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
-import { PeripheralSettings, ServoSettings } from '$lib/platform_shared/api'
-import { applyConfig, exportConfig, parseConfig, serializeConfig } from '$lib/robot-config'
+import { PeripheralSettings, ServoSettings } from '#lib/platform_shared/api.ts'
+import { applyConfig, exportConfig, parseConfig, serializeConfig } from '#lib/robot-config.ts'
 
 const calibration = (count: number, offset: number) =>
   ServoSettings.create({
@@ -216,7 +216,7 @@ describe('robot configuration file with no link', () => {
   it('fails at once as not connected, before the feature flags are in', async () => {
     vi.useFakeTimers()
     vi.resetModules()
-    const offline = await import('$lib/robot-config')
+    const offline = await import('#lib/robot-config.ts')
     let outcome: unknown = 'unsettled'
     offline.exportConfig().then(
       () => (outcome = 'exported'),

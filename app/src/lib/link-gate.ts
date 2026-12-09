@@ -1,4 +1,4 @@
-import type { LinkState } from '$lib/stores/link'
+import type { LinkState } from '#lib/stores/link.ts'
 
 export type GateState = 'show' | 'connecting' | 'offline'
 

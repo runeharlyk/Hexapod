@@ -1,30 +1,30 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
-  import { jointNames, model, outControllerData } from '$lib/stores'
-  import { gait, mode } from '$lib/robot/state'
-  import { populateModelCache } from '$lib/utilities'
-  import SceneBuilder from '$lib/sceneBuilder'
+  import { jointNames, model, outControllerData } from '#lib/stores/index.ts'
+  import { gait, mode } from '#lib/robot/state.ts'
+  import { populateModelCache } from '#lib/utilities/index.ts'
+  import SceneBuilder from '#lib/sceneBuilder.ts'
   import type { URDFRobot } from 'urdf-loader'
   import { degToRad, radToDeg } from 'three/src/math/MathUtils'
-  import { GaitType } from '$lib/gait'
-  import { MotionModes, limpOf, modeToWire, reportedPose, urdfJointOrder } from '$lib/motion'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { AnglesData, IMUData } from '$lib/platform_shared/message'
+  import { GaitType } from '#lib/gait.ts'
+  import { MotionModes, limpOf, modeToWire, reportedPose, urdfJointOrder } from '#lib/motion.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import { AnglesData, IMUData } from '#lib/platform_shared/message.ts'
   import { Quaternion, Vector3 } from 'three'
-  import { isLinked } from '$lib/stores/link'
-  import { animationPreview, type AnimationPreview } from '$lib/stores/animation'
-  import Kinematics from '$lib/kinematic'
-  import { ShownRobot } from '$lib/ground-placement'
-  import { config } from '$lib/components/config'
+  import { isLinked } from '#lib/stores/link.ts'
+  import { animationPreview, type AnimationPreview } from '#lib/stores/animation.ts'
+  import Kinematics from '#lib/kinematic.ts'
+  import { ShownRobot } from '#lib/ground-placement.ts'
+  import { config } from '#lib/components/config.ts'
   import {
     loadVirtualRobot,
     TICK_SECONDS,
     type Command,
     type VirtualRobot
-  } from '$lib/simulation/virtual-robot'
-  import type { Vec3 } from '$lib/animation/model'
-  import { DEFAULT_FEET } from '$lib/animation/model'
-  import { handleColor, legMask, sceneToOffset, stanceToScene } from '$lib/animation/handles'
+  } from '#lib/simulation/virtual-robot.ts'
+  import type { Vec3 } from '#lib/animation/model.ts'
+  import { DEFAULT_FEET } from '#lib/animation/model.ts'
+  import { handleColor, legMask, sceneToOffset, stanceToScene } from '#lib/animation/handles.ts'
   import {
     JointDrive,
     draggedPose,
@@ -32,8 +32,8 @@
     limpServos,
     servoOfUrdfJoint,
     withinTravel
-  } from '$lib/joint-drive'
-  import { JointDrag } from '$lib/joint-drag'
+  } from '#lib/joint-drive.ts'
+  import { JointDrag } from '#lib/joint-drag.ts'
   import type { URDFJoint } from 'urdf-loader'
 
   // A view of the robot: it reads the robot's angles, mode and gait and never changes the robot's mode, which only the

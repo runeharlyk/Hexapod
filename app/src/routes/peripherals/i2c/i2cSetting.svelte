@@ -1,14 +1,14 @@
 <script lang="ts">
   import { modals } from 'svelte-modals'
-  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-  import { Cancel, Power, Settings as SettingsIcon } from '$lib/components/icons'
-  import Advanced from '$lib/components/layout/Advanced.svelte'
-  import Field from '$lib/components/layout/Field.svelte'
-  import SettingsForm from '$lib/components/layout/SettingsForm.svelte'
-  import ChangedNote from '$lib/components/layout/ChangedNote.svelte'
-  import { Settings } from '$lib/components/layout/settings.svelte'
-  import { topicSource } from '$lib/robot/settings-sources'
-  import { PeripheralSettings } from '$lib/platform_shared/api'
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+  import { Cancel, Power, Settings as SettingsIcon } from '#lib/components/icons/index.ts'
+  import Advanced from '#lib/components/layout/Advanced.svelte'
+  import Field from '#lib/components/layout/Field.svelte'
+  import SettingsForm from '#lib/components/layout/SettingsForm.svelte'
+  import ChangedNote from '#lib/components/layout/ChangedNote.svelte'
+  import { Settings } from '#lib/components/layout/settings.svelte.ts'
+  import { topicSource } from '#lib/robot/settings-sources.ts'
+  import { PeripheralSettings } from '#lib/platform_shared/api.ts'
 
   const settings = new Settings<PeripheralSettings>(
     topicSource(PeripheralSettings, {

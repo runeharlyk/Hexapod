@@ -16,7 +16,7 @@
   import { onDestroy } from 'svelte'
   import { on } from 'svelte/events'
   import { Chart, registerables } from 'chart.js'
-  import { daisyColor } from '$lib/utilities'
+  import { daisyColor } from '#lib/utilities/index.ts'
 
   Chart.register(...registerables)
 

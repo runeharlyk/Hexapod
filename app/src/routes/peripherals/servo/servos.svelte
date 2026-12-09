@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { MotorOutline } from '$lib/components/icons'
-  import Field from '$lib/components/layout/Field.svelte'
-  import Section from '$lib/components/layout/Section.svelte'
-  import { throttler as Throttler } from '$lib/utilities'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { ServoPWMData, ServoStateData } from '$lib/platform_shared/message'
-  import { COXA_SAFE_PULSE, JOINT_NAMES, LEG_NAMES, servoJoint } from '$lib/calibration/leg-pose'
-  import { centreServos } from '$lib/servo-centre'
-  import { notifications } from '$lib/components/toasts/notifications'
+  import { MotorOutline } from '#lib/components/icons/index.ts'
+  import Field from '#lib/components/layout/Field.svelte'
+  import Section from '#lib/components/layout/Section.svelte'
+  import { throttler as Throttler } from '#lib/utilities/index.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import { ServoPWMData, ServoStateData } from '#lib/platform_shared/message.ts'
+  import { COXA_SAFE_PULSE, JOINT_NAMES, LEG_NAMES, servoJoint } from '#lib/calibration/leg-pose.ts'
+  import { centreServos } from '#lib/servo-centre.ts'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
 
   let active = $state(false)
 

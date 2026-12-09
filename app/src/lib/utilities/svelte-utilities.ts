@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store'
-import { browser } from '$app/environment'
+import { browser } from '$app/env'
 
 const load = <T>(key: string, initialValue: T): T => {
   if (!browser) return initialValue

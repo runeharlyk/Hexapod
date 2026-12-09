@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { ParamId } from '$lib/platform_shared/animation'
-  import { DEFAULT_ENTRY_S, DEFAULT_EXIT_S, PARAM_COUNT } from '$lib/animation/model'
-  import { commitNumber, editor, shown } from '$lib/stores/animation-editor'
+  import { ParamId } from '#lib/platform_shared/animation.ts'
+  import { DEFAULT_ENTRY_S, DEFAULT_EXIT_S, PARAM_COUNT } from '#lib/animation/model.ts'
+  import { commitNumber, editor, shown } from '#lib/stores/animation-editor.ts'
 
   const { validation } = editor
   const SPEC_FIELDS = ['min', 'defaultValue', 'max'] as const
@@ -175,8 +175,10 @@
             onclick={() => {
               if (adding !== '') editor.addParam(adding)
               adding = ''
-            }}>Add</button
+            }}
           >
+            Add
+          </button>
         </div>
       {/if}
     </div>

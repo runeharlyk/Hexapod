@@ -1,5 +1,5 @@
 import { writable, type Readable } from 'svelte/store'
-import { robotData } from '$lib/robot/data'
+import { robotData } from '#lib/robot/data.ts'
 
 type ScanState<R> =
   | { state: 'idle' }

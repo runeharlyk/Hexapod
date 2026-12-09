@@ -1,10 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state'
   import { resolve } from '$app/paths'
-  import { useFeatureFlags } from '$lib/stores/featureFlags'
-  import { isLinked } from '$lib/stores/link'
-  import { latestReleaseOncePerSession, newerRelease } from '$lib/services/firmware-update'
-  import type { GithubRelease } from '$lib/types/models'
+  import { useFeatureFlags } from '#lib/stores/featureFlags.ts'
+  import { isLinked } from '#lib/stores/link.ts'
+  import { latestReleaseOncePerSession, newerRelease } from '#lib/services/firmware-update.ts'
+  import type { GithubRelease } from '#lib/types/models.ts'
   import { Firmware } from '../icons'
 
   const features = useFeatureFlags()

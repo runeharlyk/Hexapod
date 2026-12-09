@@ -1,8 +1,8 @@
 // The firmware's Hexapod compiled to WebAssembly (firmware/host/virtual_robot.h, built by
 // scripts/build_virtual_robot.js): the robot's own motion code, run on the simulation's clock.
 
-import type { ParamId } from '$lib/platform_shared/animation'
-import { AnimationPlay, AnimationStatus } from '$lib/platform_shared/message'
+import type { ParamId } from '#lib/platform_shared/animation.ts'
+import { AnimationPlay, AnimationStatus } from '#lib/platform_shared/message.ts'
 
 /** One pass of the firmware's control loop. */
 export const TICK_SECONDS = 0.005

@@ -1,10 +1,10 @@
 // The stance as the app sends and shows it (src/lib/stance.ts), and what the selectors offer in each stance: the robot
 // refuses AUTO, TUNED and WALK_NN in the crab (firmware test_stance), so the app does not offer them there.
 import { describe, expect, it } from 'vitest'
-import { StanceEnum } from '$lib/platform_shared/message'
-import { GaitType } from '$lib/gait'
-import { MotionModes } from '$lib/motion'
-import { Stance, gaitsOffered, modesOffered, stanceFromWire, stanceToWire } from '$lib/stance'
+import { StanceEnum } from '#lib/platform_shared/message.ts'
+import { GaitType } from '#lib/gait.ts'
+import { MotionModes } from '#lib/motion.ts'
+import { Stance, gaitsOffered, modesOffered, stanceFromWire, stanceToWire } from '#lib/stance.ts'
 
 describe('the stance', () => {
   it("crosses the wire as the proto's StanceEnum value", () => {

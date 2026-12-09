@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store'
-import type { IMU } from '$lib/types/models'
+import type { IMU } from '#lib/types/models.ts'
 
 const maxIMUData = 100
 

@@ -2,10 +2,10 @@
 // the fake robot, which answers a subscribe with the topic's value and then the ack, as the firmware does.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { get, type Readable } from 'svelte/store'
-import { DataBroker } from '$lib/transport/databroker'
-import { ACK_TIMEOUT_MS } from '$lib/transport/topics'
-import { reportFailure, robotState } from '$lib/robot/state'
-import { GOAL_END_HOLD_MS } from '$lib/stores/goal'
+import { DataBroker } from '#lib/transport/databroker.ts'
+import { ACK_TIMEOUT_MS } from '#lib/transport/topics.ts'
+import { reportFailure, robotState } from '#lib/robot/state.ts'
+import { GOAL_END_HOLD_MS } from '#lib/stores/goal.ts'
 import {
   AnimationState,
   AnimationStatus,
@@ -20,10 +20,10 @@ import {
   OtaStatusData,
   StanceData,
   StanceEnum
-} from '$lib/platform_shared/message'
-import { MotionModes } from '$lib/motion'
-import { GaitType } from '$lib/gait'
-import { Stance } from '$lib/stance'
+} from '#lib/platform_shared/message.ts'
+import { MotionModes } from '#lib/motion.ts'
+import { GaitType } from '#lib/gait.ts'
+import { Stance } from '#lib/stance.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 
 const settle = () => vi.advanceTimersByTimeAsync(0)

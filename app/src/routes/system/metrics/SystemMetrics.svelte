@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { analytics } from '$lib/stores/analytics'
-  import { AnalyticsData } from '$lib/platform_shared/message'
+  import { analytics } from '#lib/stores/analytics.ts'
+  import { AnalyticsData } from '#lib/platform_shared/message.ts'
   import {
     STATE_NOTE,
     taskRows,
@@ -9,13 +9,20 @@
     watchTaskStats,
     TASK_STATS_REFRESH_MS,
     type TaskStatsView
-  } from '$lib/stores/task-stats'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { Connection, CPU, Folder, Heap, Metrics, Temperature } from '$lib/components/icons'
-  import LineChart from '$lib/components/LineChart.svelte'
-  import Card from '$lib/components/layout/Card.svelte'
-  import LoadFailure from '$lib/components/layout/LoadFailure.svelte'
-  import Loading from '$lib/components/layout/Loading.svelte'
+  } from '#lib/stores/task-stats.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import {
+    Connection,
+    CPU,
+    Folder,
+    Heap,
+    Metrics,
+    Temperature
+  } from '#lib/components/icons/index.ts'
+  import LineChart from '#lib/components/LineChart.svelte'
+  import Card from '#lib/components/layout/Card.svelte'
+  import LoadFailure from '#lib/components/layout/LoadFailure.svelte'
+  import Loading from '#lib/components/layout/Loading.svelte'
 
   let taskView: TaskStatsView = $state({ stats: null, error: null, loading: false })
   let autoRefresh = $state(false)

@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Animation, Ease } from '$lib/platform_shared/animation'
+import { Animation, Ease } from '#lib/platform_shared/animation.ts'
 import {
   froundAnimation,
   legOf,
   legTarget,
   loadAnimationJson,
   stanceLeg
-} from '$lib/animation/model'
+} from '#lib/animation/model.ts'
 
 const validation: { case: string; fragments: string[]; animation: unknown }[] = JSON.parse(
   readFileSync(resolve(__dirname, '../../../animations/fixtures/validation.json'), 'utf8')

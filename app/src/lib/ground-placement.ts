@@ -1,10 +1,10 @@
 import { Quaternion, Vector3 } from 'three'
-import type Kinematics from '$lib/kinematic'
-import { levelBody, type Ground } from '$lib/kinematic'
-import { DEFAULT_FEET } from '$lib/animation/model'
-import { stanceToScene } from '$lib/animation/handles'
-import { LEVEL } from '$lib/model-frame'
-import { DMP_ANGLE_SIGNS } from '$lib/simulation/virtual-robot'
+import type Kinematics from '#lib/kinematic.ts'
+import { levelBody, type Ground } from '#lib/kinematic.ts'
+import { DEFAULT_FEET } from '#lib/animation/model.ts'
+import { stanceToScene } from '#lib/animation/handles.ts'
+import { LEVEL } from '#lib/model-frame.ts'
+import { DMP_ANGLE_SIGNS } from '#lib/simulation/virtual-robot.ts'
 
 const UP = new Vector3(0, 1, 0)
 

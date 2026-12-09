@@ -1,15 +1,15 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { imu } from '$lib/stores/imu'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { IMUData } from '$lib/platform_shared/message'
-  import { useFeatureFlags } from '$lib/stores/featureFlags'
-  import { Compass as CompassIcon, Rotate3d, Temperature } from '$lib/components/icons'
-  import Compass from '$lib/components/Compass.svelte'
-  import LineChart from '$lib/components/LineChart.svelte'
-  import Section from '$lib/components/layout/Section.svelte'
-  import { notifications } from '$lib/components/toasts/notifications'
-  import { calibrateImu } from '$lib/imu-calibration'
+  import { imu } from '#lib/stores/imu.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import { IMUData } from '#lib/platform_shared/message.ts'
+  import { useFeatureFlags } from '#lib/stores/featureFlags.ts'
+  import { Compass as CompassIcon, Rotate3d, Temperature } from '#lib/components/icons/index.ts'
+  import Compass from '#lib/components/Compass.svelte'
+  import LineChart from '#lib/components/LineChart.svelte'
+  import Section from '#lib/components/layout/Section.svelte'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
+  import { calibrateImu } from '#lib/imu-calibration.ts'
 
   const features = useFeatureFlags()
 

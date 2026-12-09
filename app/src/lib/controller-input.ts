@@ -1,6 +1,6 @@
-import type { ControllerInputData } from '$lib/platform_shared/message'
-import type { Command } from '$lib/simulation/virtual-robot'
-import type { ControllerInput } from '$lib/types/models'
+import type { ControllerInputData } from '#lib/platform_shared/message.ts'
+import type { Command } from '#lib/simulation/virtual-robot.ts'
+import type { ControllerInput } from '#lib/types/models.ts'
 
 /** The controller's sticks, sliders, heading hold and climb as the firmware's command. */
 export const commandOf = (i: ControllerInput): Command => [

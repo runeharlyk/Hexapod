@@ -1,15 +1,21 @@
 import { derived, get, writable } from 'svelte/store'
-import { playAnimation, stopAnimation, requestGait, requestMode, requestStance } from '$lib/control'
-import { GaitType } from '$lib/gait'
-import { Stance } from '$lib/stance'
-import { MotionModes } from '$lib/motion'
-import { haptics } from '$lib/utilities/haptics'
-import type { Command } from '$lib/simulation/virtual-robot'
-import { gait, goalStatus, mode, stance } from '$lib/robot/state'
+import {
+  playAnimation,
+  stopAnimation,
+  requestGait,
+  requestMode,
+  requestStance
+} from '#lib/control.ts'
+import { GaitType } from '#lib/gait.ts'
+import { Stance } from '#lib/stance.ts'
+import { MotionModes } from '#lib/motion.ts'
+import { haptics } from '#lib/utilities/haptics.ts'
+import type { Command } from '#lib/simulation/virtual-robot.ts'
+import { gait, goalStatus, mode, stance } from '#lib/robot/state.ts'
 import { input, outControllerData } from './model-store'
-import type { ParamId } from '$lib/platform_shared/animation'
-import type { AnimationStatus } from '$lib/platform_shared/message'
-import type { VirtualRobot } from '$lib/simulation/virtual-robot'
+import type { ParamId } from '#lib/platform_shared/animation.ts'
+import type { AnimationStatus } from '#lib/platform_shared/message.ts'
+import type { VirtualRobot } from '#lib/simulation/virtual-robot.ts'
 
 /**
  * The simulation view's own robot: the sticks, mode, gait and stance the controls give it. None of them reaches the real

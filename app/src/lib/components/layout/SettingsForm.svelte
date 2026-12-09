@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends object">
   import { onMount, type Snippet } from 'svelte'
-  import type { IconComponent } from '$lib/components/icons'
+  import type { IconComponent } from '#lib/components/icons/index.ts'
   import LoadFailure from './LoadFailure.svelte'
   import Section from './Section.svelte'
   import { guardUnsaved } from './unsaved-guard'

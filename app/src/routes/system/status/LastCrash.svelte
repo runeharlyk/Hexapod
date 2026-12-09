@@ -1,19 +1,19 @@
 <script lang="ts">
   import { modals } from 'svelte-modals'
-  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-  import Card from '$lib/components/layout/Card.svelte'
-  import LoadFailure from '$lib/components/layout/LoadFailure.svelte'
-  import Loading from '$lib/components/layout/Loading.svelte'
-  import { Cancel, Delete, DownloadIcon, Warning } from '$lib/components/icons'
-  import type { CoreDumpReport } from '$lib/platform_shared/message'
-  import { dataBroker } from '$lib/transport/databroker'
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+  import Card from '#lib/components/layout/Card.svelte'
+  import LoadFailure from '#lib/components/layout/LoadFailure.svelte'
+  import Loading from '#lib/components/layout/Loading.svelte'
+  import { Cancel, Delete, DownloadIcon, Warning } from '#lib/components/icons/index.ts'
+  import type { CoreDumpReport } from '#lib/platform_shared/message.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
   import {
     coreDumpFilename,
     downloadCoreDump,
     eraseCoreDump,
     lastCrash,
     readCoreDump
-  } from '$lib/stores/core-dump'
+  } from '#lib/stores/core-dump.ts'
 
   let report: CoreDumpReport | null = $state(null)
   let loadError = $state('')

@@ -1,14 +1,20 @@
 import { get, type Readable } from 'svelte/store'
-import type { MDNSSettings, WifiStatus } from '$lib/platform_shared/api'
-import { notifications } from '$lib/components/toasts/notifications'
-import { isHostname, localName } from '$lib/mdns'
-import type { Features, FeatureFlagsState } from '$lib/stores/featureFlags'
-import type { TransportKind } from '$lib/stores/link'
-import { location } from '$lib/stores/location-store'
-import { fallbackHost } from '$lib/stores/robot-host'
-import { followRename, forgetLastIp, recordLastIp, recordRobotId, robots } from '$lib/stores/robots'
-import { ipToString } from '$lib/proto-api'
-import type { Watched } from '$lib/transport/topics'
+import type { MDNSSettings, WifiStatus } from '#lib/platform_shared/api.ts'
+import { notifications } from '#lib/components/toasts/notifications.ts'
+import { isHostname, localName } from '#lib/mdns.ts'
+import type { Features, FeatureFlagsState } from '#lib/stores/featureFlags.ts'
+import type { TransportKind } from '#lib/stores/link.ts'
+import { location } from '#lib/stores/location-store.ts'
+import { fallbackHost } from '#lib/stores/robot-host.ts'
+import {
+  followRename,
+  forgetLastIp,
+  recordLastIp,
+  recordRobotId,
+  robots
+} from '#lib/stores/robots.ts'
+import { ipToString } from '#lib/proto-api.ts'
+import type { Watched } from '#lib/transport/topics.ts'
 
 const NOTICE_MS = 20000
 const LOCAL_NAME = /^([^.:]+)\.local$/i

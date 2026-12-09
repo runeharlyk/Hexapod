@@ -3,7 +3,7 @@
 // shows exactly those and a drag starts from them. A servo the robot reports limp holds no known angle: the model keeps
 // the angle it draws for it, so a drag of it starts there and not at the report's 0.
 import { describe, expect, it } from 'vitest'
-import { ALL_SERVOS, limpOf, reportedPose } from '$lib/motion'
+import { ALL_SERVOS, limpOf, reportedPose } from '#lib/motion.ts'
 
 const held = Array.from({ length: 18 }, (_, servo) => [12, 40, -110][servo % 3] + servo)
 const drawn = Array.from({ length: 18 }, (_, servo) => [-3, 25, -95][servo % 3] - servo)

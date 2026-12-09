@@ -7,10 +7,10 @@ import {
   type LegTarget,
   type Overlay,
   type ParamSpec
-} from '$lib/platform_shared/animation'
-import Kinematics, { type body_state_t } from '$lib/kinematic'
-import { config } from '$lib/components/config'
-import { outControllerData } from '$lib/stores'
+} from '#lib/platform_shared/animation.ts'
+import Kinematics, { type body_state_t } from '#lib/kinematic.ts'
+import { config } from '#lib/components/config.ts'
+import { outControllerData } from '#lib/stores/index.ts'
 import {
   BodyAxis,
   DEFAULT_FEET,
@@ -25,11 +25,11 @@ import {
   type Pose,
   type Stance,
   type Vec3
-} from '$lib/animation/model'
-import { LEGS_TOUCH, loadAnimationEngine, type AnimationEngine } from '$lib/animation/engine'
+} from '#lib/animation/model.ts'
+import { LEGS_TOUCH, loadAnimationEngine, type AnimationEngine } from '#lib/animation/engine.ts'
 import type { AnimationPreview } from './animation'
-import type { DraftRef } from '$lib/animation/library'
-import type { Command } from '$lib/simulation/virtual-robot'
+import type { DraftRef } from '#lib/animation/library.ts'
+import type { Command } from '#lib/simulation/virtual-robot.ts'
 
 const kinematics = new Kinematics(config)
 

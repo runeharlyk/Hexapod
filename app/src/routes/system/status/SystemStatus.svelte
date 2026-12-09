@@ -1,21 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { modals } from 'svelte-modals'
-  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte'
-  import Card from '$lib/components/layout/Card.svelte'
-  import LoadFailure from '$lib/components/layout/LoadFailure.svelte'
-  import Loading from '$lib/components/layout/Loading.svelte'
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte'
+  import Card from '#lib/components/layout/Card.svelte'
+  import LoadFailure from '#lib/components/layout/LoadFailure.svelte'
+  import Loading from '#lib/components/layout/Loading.svelte'
   import {
     AnalyticsData,
     SystemCommand,
     type StaticSystemInformation
-  } from '$lib/platform_shared/message'
-  import { notifications } from '$lib/components/toasts/notifications'
-  import { runSystemCommand } from '$lib/system-command'
-  import { dataBroker } from '$lib/transport/databroker'
-  import { ask } from '$lib/transport/reply'
-  import { convertSeconds } from '$lib/utilities'
-  import { useFeatureFlags } from '$lib/stores/featureFlags'
+  } from '#lib/platform_shared/message.ts'
+  import { notifications } from '#lib/components/toasts/notifications.ts'
+  import { runSystemCommand } from '#lib/system-command.ts'
+  import { dataBroker } from '#lib/transport/databroker.ts'
+  import { ask } from '#lib/transport/reply.ts'
+  import { convertSeconds } from '#lib/utilities/index.ts'
+  import { useFeatureFlags } from '#lib/stores/featureFlags.ts'
   import {
     Cancel,
     Power,
@@ -32,8 +32,8 @@
     Folder,
     Temperature,
     Stopwatch
-  } from '$lib/components/icons'
-  import StatusItem from '$lib/components/StatusItem.svelte'
+  } from '#lib/components/icons/index.ts'
+  import StatusItem from '#lib/components/StatusItem.svelte'
 
   const features = useFeatureFlags()
 

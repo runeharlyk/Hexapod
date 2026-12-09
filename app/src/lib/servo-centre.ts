@@ -1,5 +1,5 @@
-import { dataBroker } from '$lib/transport/databroker'
-import { ask, type Reply, type RequestLink } from '$lib/transport/reply'
+import { dataBroker } from '#lib/transport/databroker.ts'
+import { ask, type Reply, type RequestLink } from '#lib/transport/reply.ts'
 
 export type CentreResult = { ok: true } | { ok: false; error: string }
 

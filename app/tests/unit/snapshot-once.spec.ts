@@ -1,11 +1,11 @@
 // snapshotOnce reads a state topic once: it follows until the robot's snapshot is in, then lets go.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DataBroker } from '$lib/transport/databroker'
-import { tagOf } from '$lib/transport/message-codec'
-import { SUBSCRIBE_TRIES } from '$lib/transport/topics'
-import { RequestFailed } from '$lib/transport/reply'
-import { snapshotOnce } from '$lib/robot/snapshot-once'
-import { PeripheralSettings, WifiSettings } from '$lib/platform_shared/api'
+import { DataBroker } from '#lib/transport/databroker.ts'
+import { tagOf } from '#lib/transport/message-codec.ts'
+import { SUBSCRIBE_TRIES } from '#lib/transport/topics.ts'
+import { RequestFailed } from '#lib/transport/reply.ts'
+import { snapshotOnce } from '#lib/robot/snapshot-once.ts'
+import { PeripheralSettings, WifiSettings } from '#lib/platform_shared/api.ts'
 import { fakeLink } from '../fake-robot/transport'
 import { stockRobot, type StockRobot } from '../fake-robot/stock'
 

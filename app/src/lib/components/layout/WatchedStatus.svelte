@@ -1,7 +1,7 @@
 <script lang="ts" generics="T">
   import type { Snippet } from 'svelte'
-  import type { Watched } from '$lib/transport/topics'
-  import { describeFailure } from '$lib/transport/reply'
+  import type { Watched } from '#lib/transport/topics.ts'
+  import { describeFailure } from '#lib/transport/reply.ts'
   import LoadFailure from './LoadFailure.svelte'
   import Loading from './Loading.svelte'
 
