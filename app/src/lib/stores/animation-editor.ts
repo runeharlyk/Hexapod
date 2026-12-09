@@ -55,8 +55,7 @@ export const clampedJoints = (mask: number): string[] => [
   ...(mask & LEGS_TOUCH ? ['legs touch'] : [])
 ]
 
-// Mirrors MotionService::updateFeetDistanceTarget: the controller's feet distance scales the
-// standing feet on x and y.
+// The firmware's feetScale (gait_speed.h): the feet distance scales the standing feet on x and y.
 export const stanceFor = (feetDistance: number): Stance => {
   const clamped = Math.min(Math.max(feetDistance, -1), 1)
   const scale = 0.75 + ((clamped + 1) / 2) * 0.5
@@ -65,9 +64,9 @@ export const stanceFor = (feetDistance: number): Stance => {
 
 export const sliderBase = (height: number) => height * 50
 
-// The firmware plays at the file's ride height, else at the height slider
-// (MotionService::handleCommand, zm = h * 50). A puppeteer pose carries no base, so the robot holds
-// it at the slider height; while mirroring, the preview uses that base too so both show one pose.
+// The firmware plays at the file's ride height, else at the height slider's (bodyHeightMm). A puppeteer pose
+// carries no base, so the robot holds it at the slider height; while mirroring, the preview uses that base too so both
+// show one pose.
 export const rideBase = (a: Animation, height: number, mirroring: boolean) =>
   mirroring ? sliderBase(height) : (a.rideHeight ?? sliderBase(height))
 
@@ -79,7 +78,7 @@ export interface EditorState {
   values: Map<ParamId, number>
   showOnRobot: boolean
   dirty: boolean
-  // The draft this document was opened from or last saved as.
+  /** The draft this document was opened from or last saved as. */
   draft: DraftRef | null
   error: string | null
 }
@@ -318,8 +317,7 @@ export const createEditor = (initial: Animation = blankAnimation(), autosaveKey?
     }))
   }
 
-  // Edits hold doubles; the preview and the mask are computed on the float32 values the robot
-  // stores.
+  // Edits hold doubles; the preview and the mask are computed on the float32 values the robot stores.
   const rounded = derived(state, s => froundAnimation(s.document))
   const validation = derived(rounded, validate)
 
