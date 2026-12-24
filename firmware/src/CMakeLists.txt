@@ -23,6 +23,8 @@ set(SRCS
     "../../submodules/nanopb/pb_encode.c"
     "../../submodules/nanopb/pb_decode.c"
     "../../submodules/nanopb/pb_common.c"
+    "../vendor/vl53l5cx/vl53l5cx_api.c"
+    "../vendor/vl53l5cx/platform.c"
     ${PROTO_SRCS}
 )
 
@@ -55,6 +57,6 @@ set(COMPONENT_REQUIRES
 
 idf_component_register(
     SRCS ${SRCS}
-    INCLUDE_DIRS "../include" "platform_shared" "../../submodules/nanopb"
+    INCLUDE_DIRS "../include" "platform_shared" "../../submodules/nanopb" "../vendor/vl53l5cx"
     REQUIRES ${COMPONENT_REQUIRES}
 )

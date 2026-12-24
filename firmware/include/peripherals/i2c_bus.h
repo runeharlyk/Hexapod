@@ -90,6 +90,13 @@ class I2CBus {
         return ESP_OK;
     }
 
+    // begin() unless the bus is open: for one that several tasks use and any of them may be the first to want.
+    esp_err_t open(gpio_num_t sda, gpio_num_t scl, uint32_t freq) {
+        Lock lock(_mutex);
+        if (!lock.held()) return ESP_ERR_TIMEOUT;
+        return _initialized ? ESP_OK : begin(sda, scl, freq);
+    }
+
     void end() {
         Lock lock(_mutex);
         if (!lock.held()) return;
@@ -124,6 +131,27 @@ class I2CBus {
     esp_err_t readReg(uint8_t addr, uint8_t reg, uint8_t* data, size_t len) {
         return transfer(addr, [&](i2c_master_dev_handle_t dev) {
             return i2c_master_transmit_receive(dev, &reg, 1, data, len, TRANSFER_TIMEOUT_MS);
+        });
+    }
+
+    // For a device with 16-bit register addresses and long blocks, which it takes in pieces of at most this: about 6 ms
+    // each at 400 kHz, so that a caller who rests between two lets the others on this bus in. The lock is not fair.
+    static constexpr size_t LONGEST_PIECE = 256;
+
+    esp_err_t writeReg16(uint8_t addr, uint16_t reg, const uint8_t* data, size_t len) {
+        if (len > LONGEST_PIECE) return ESP_ERR_INVALID_SIZE;
+        const uint8_t start[2] = {uint8_t(reg >> 8), uint8_t(reg)};
+        i2c_master_transmit_multi_buffer_info_t parts[2] = {{start, sizeof(start)}, {data, len}};
+        return transfer(addr, [&](i2c_master_dev_handle_t dev) {
+            return i2c_master_multi_buffer_transmit(dev, parts, 2, TRANSFER_TIMEOUT_MS);
+        });
+    }
+
+    esp_err_t readReg16(uint8_t addr, uint16_t reg, uint8_t* data, size_t len) {
+        if (len > LONGEST_PIECE) return ESP_ERR_INVALID_SIZE;
+        const uint8_t start[2] = {uint8_t(reg >> 8), uint8_t(reg)};
+        return transfer(addr, [&](i2c_master_dev_handle_t dev) {
+            return i2c_master_transmit_receive(dev, start, sizeof(start), data, len, TRANSFER_TIMEOUT_MS);
         });
     }
 

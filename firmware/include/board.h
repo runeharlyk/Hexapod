@@ -30,6 +30,7 @@ struct Board {
     I2cPins cameraBus;
     bool cameraSharesBus; // other parts are on the camera's bus, so I2CBus::camera() opens it rather than its driver
     CameraPins camera;
+    int tofEnable; // the enable pin (LPn) of a VL53L5CX on the camera's bus that looks at the ground; -1 for none
 };
 
 // The Freenove ESP32-S3 WROOM CAM (the camera is wired as on the ESP32-S3-EYE) with two PCA9685 modules, an MPU6050 and
@@ -47,7 +48,16 @@ inline constexpr Board FREENOVE_S3_CAM = {
     .cameraBus = {.sda = 4, .scl = 5},
     .cameraSharesBus = false,
     .camera = {.xclk = 15, .vsync = 6, .href = 7, .pclk = 13, .data = {11, 9, 8, 10, 12, 18, 17, 16}},
+    .tofEnable = -1,
 };
+
+// The same with a VL53L5CX module wired to it, to try the sensor out.
+inline constexpr Board FREENOVE_S3_CAM_TOF = [] {
+    Board b = FREENOVE_S3_CAM;
+    b.cameraSharesBus = true;
+    b.tofEnable = 41;
+    return b;
+}();
 
 // PROPOSAL, no board exists and no environment builds for it: the values of the main board's circuit as drawn on
 // 2026-12-24. Its IMU and compass are other chips, whose drivers are not written.
@@ -63,6 +73,7 @@ inline constexpr Board MAIN_BOARD_PROPOSAL = {
     .cameraBus = {.sda = 4, .scl = 5},
     .cameraSharesBus = true,
     .camera = {.xclk = 15, .vsync = 6, .href = 7, .pclk = 13, .data = {11, 9, 8, 10, 12, 18, 17, 16}},
+    .tofEnable = 40,
 };
 // clang-format on
 
