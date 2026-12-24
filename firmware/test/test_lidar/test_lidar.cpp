@@ -285,7 +285,7 @@ void test_a_packets_arrival_does_not_hang_on_when_it_is_read() {
         const int64_t lidarMs = (came + came / 10000) / 1000; // it runs 100 ppm fast
         const int64_t said = clock.arrivedUs(lidarMs % ld500::TIMESTAMP_PERIOD_MS, read);
         TEST_ASSERT_LESS_OR_EQUAL_INT64(read, said);
-        if (i > 100) worst = std::max(worst, std::llabs(said - came));
+        if (i > 100) worst = std::max<int64_t>(worst, std::llabs(said - came));
     }
     TEST_ASSERT_LESS_THAN_INT64(1700, worst);
     TEST_ASSERT_EQUAL_INT64(900000000, clock.arrivedUs(17, 900000000));
