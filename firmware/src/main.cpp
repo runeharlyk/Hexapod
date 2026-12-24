@@ -58,6 +58,7 @@ I2CScan i2cScan;
 #if FT_ENABLED(USE_ESPNOW)
 EspNowAdapter espNow;
 #endif
+LidarService lidar;
 CpuMonitor cpuMonitor;
 TaskStats taskStats;
 EspCoreDumpStore coreDumpStore;

@@ -526,6 +526,16 @@
    "servo": "1 uint32",
    "degrees": "2 float"
   },
+  "socket_message.LidarScan": {
+   "seq": "1 uint32",
+   "t_us": "2 uint64",
+   "duration_ms": "3 uint32",
+   "continued": "4 bool",
+   "bad_packets": "5 uint32",
+   "packet_angles": "6 repeated uint32",
+   "distances": "7 repeated uint32",
+   "intensities": "8 bytes"
+  },
   "socket_message.Message": {
    "sub_notif": "20 socket_message.SubscribeNotification",
    "unsub_notif": "21 socket_message.UnsubscribeNotification",
@@ -551,6 +561,7 @@
    "pose": "282 socket_message.PoseData",
    "animation_status": "283 socket_message.AnimationStatus",
    "telemetry_batch": "290 socket_message.TelemetryBatch",
+   "lidar_scan": "291 socket_message.LidarScan",
    "goal_status": "300 socket_message.GoalStatus",
    "servo_settings": "310 api.ServoSettings",
    "peripheral_settings": "311 api.PeripheralSettings",
