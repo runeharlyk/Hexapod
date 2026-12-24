@@ -32,7 +32,9 @@ def test_with_the_ground_sensor_the_same_box_is_walked_round():
 
 
 def test_a_robot_with_the_ground_sensor_stays_upstairs():
-    result = Run("stair", 3).go()
+    result = Run("stair_10", 2).go()
     assert result.goals[0].end != "REACHED"  # there is no way
+    assert result.goals[0].seconds > 30  # though it did look for one
+    assert result.foot_past < 0
     assert result.goals[1].end == "REACHED"  # and back it walks
     assert result.tilt_deg < 3
