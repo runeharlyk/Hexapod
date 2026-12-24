@@ -621,7 +621,7 @@ All but `mapping_service.h` is headers without ESP-IDF, so the host tests and th
 - `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
 - `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else and 0.50 m to a drop; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
   It also knows on which cells that sensor saw the floor.
-- `navigator.h` walks the way with the robot's goal moves, plans again before each, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s for a bump, after which it goes back up to 0.15 m.
+- `navigator.h` walks the way with the robot's goal moves, plans again before each, starts it while the stop of the last one fades out, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s for a bump, after which it goes back up to 0.15 m.
   It turns only while the lidar shows nothing within the circle its feet turn in; beside someone who stands there it first steps up to 0.15 m back the way it came, or ahead, or waits, for 30 s at most.
   `Footprint` holds what room the robot takes, for the robot in use and for the main board's; `simulation/tests/test_room_run.py` measures both.
 
