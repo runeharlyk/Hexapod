@@ -10,4 +10,7 @@ void begin();
 // Once the settings are read: the task that decides whether the servos may have power (power_policy.h).
 void start();
 
+// Any task: 0 before the first measurement.
+float batteryVolts();
+
 } // namespace power_service

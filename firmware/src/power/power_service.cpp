@@ -12,9 +12,11 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/idf_additions.h>
 #include <freertos/task.h>
+#include <atomic>
 
 #include <board.h>
 #include <peripherals/drivers/bq25887.h>
+#include <power/bench.h>
 #include <power/overload_alarm.h>
 #include <power/pack_check.h>
 #include <power/power_policy.h>
@@ -80,6 +82,7 @@ class BatterySense {
 };
 
 BatterySense battery;
+std::atomic<float> lastVolts {0.0f};
 
 // No wake-up source: a battery that recovers wakes nothing, the switch and the reset button do.
 [[noreturn]] void sleepUntilReset() {
@@ -98,6 +101,7 @@ void powerLoop(void *) {
     for (;;) {
         const int64_t now = esp_timer_get_time() / 1000;
         const float volts = battery.volts();
+        lastVolts = volts;
         if (now - polledAt >= CHARGER_POLL_MS) {
             polledAt = now;
             if (policy.chargerPolled(charger.usbPresent())) {
@@ -114,6 +118,9 @@ void powerLoop(void *) {
             policy.batteryRead(volts, now);
         }
 
+#if BENCH_COMMANDS
+        bench::powerStep();
+#endif
         const ServoBlock block = ota_service::inProgress() ? ServoBlock::UPDATING : policy.block();
         servo_supply::block = block;
         if (block != shown) {
@@ -164,6 +171,8 @@ void start() {
     if (xTaskCreatePinnedToCoreWithCaps(powerLoop, "power", 4096, nullptr, 3, nullptr, 0, MALLOC_CAP_SPIRAM) != pdPASS)
         ESP_LOGE(TAG, "no memory for the power task: servos stay off");
 }
+
+float batteryVolts() { return lastVolts; }
 
 } // namespace power_service
 

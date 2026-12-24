@@ -19,6 +19,7 @@
 #include <wifi/wifi_idf.h>
 #include <communication/webserver.h>
 #include <peripherals/status_led.h>
+#include <power/bench.h>
 #include <power/flash_writes.h>
 #include <power/power_service.h>
 #include <camera_service.h>
@@ -152,6 +153,9 @@ static void setupServer() {
     server.on("/api/coredump", HTTP_GET, [](httpd_req_t *r) { return core_dump::serveDownload(r, coreDumpStore); });
 
     ota_service::registerRoutes(server);
+#if BENCH_COMMANDS
+    bench::registerRoutes(server);
+#endif
 #if USE_CAMERA
     camera_service::registerRoutes(server);
 #endif
@@ -215,6 +219,9 @@ static void controlLoop(void *) {
 #if DEBUG_HANG_CONTROL_S
         // Blocked for good, as in a deadlock: the idle task goes on running, so only the subscription above notices.
         if (startUs >= DEBUG_HANG_CONTROL_S * 1000000LL) vTaskSuspend(nullptr);
+#endif
+#if BENCH_COMMANDS
+        bench::controlTick();
 #endif
         robot.readSensors();
         robot.planMotion();

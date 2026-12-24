@@ -20,6 +20,7 @@ set(SRCS
     "communication/espnow_adapter.cpp"
     "communication/serial_adapter.cpp"
     "www_mount.cpp"
+    "power/bench.cpp"
     "power/overload_alarm.cpp"
     "power/power_service.cpp"
     "../../submodules/nanopb/pb_encode.c"

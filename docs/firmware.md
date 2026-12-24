@@ -477,6 +477,14 @@ A restart by software, a panic's included, resets the processors and leaves the 
 So the supplies are cut by a shutdown handler, by a deep-sleep hook, and before a panic writes its core dump (`__wrap_esp_panic_handler`).
 Only a reset of the whole chip, the reset button's or a power loss's, lets the resistors on the board do it.
 
+**The first power-on** has its own build, `pio run -e main-board-bench` (`include/power/bench.h`): the same firmware with commands that anyone on its network can give, so it is not for a robot that walks.
+`simulation/main_board_bench.py` sends them over WiFi, since USB blocks the servos.
+
+- `v6 <seconds>` switches the 6 V on with the outputs held off and without asking for six voltages (`BenchSupply`).
+  It refuses for the same reasons as the normal order, but has no time limit on its start; it has the overload alarm set and watched before the supply rises, and ends by itself; the robot does not switch its servos on meanwhile.
+- `status` reads the battery, the reasons, the legs' currents and the alarm line, and `scan` the addresses on both buses.
+- `restart`, `crash` and `hang` show whether the 6 V falls whenever the processor stops.
+
 ## Legs (main board)
 
 `include/leg_design.h` holds the geometry, joint travel, servo signs, centre angles, stand and link radii of the main board's robot, which `newLegs` in `include/board.h` puts in the place of the first robot's.
