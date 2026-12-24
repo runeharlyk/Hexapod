@@ -329,7 +329,12 @@
    "cpu1_usage": "12 float",
    "cpu_usage": "13 float",
    "i2c_errors": "14 repeated socket_message.I2CDeviceErrors",
-   "i2c_bus_recoveries": "15 uint32"
+   "i2c_bus_recoveries": "15 uint32",
+   "free_dma": "16 int32",
+   "max_alloc_dma": "17 int32",
+   "control_ticks": "18 uint32",
+   "control_overruns": "19 uint32",
+   "control_busy_us": "20 uint32"
   },
   "socket_message.AnglesData": {
    "angles": "1 repeated int32",

@@ -18,6 +18,7 @@
 #include <communication/serial_adapter.h>
 #include <hexapod.h>
 #include <peripherals/i2c_scan.h>
+#include <control_timing.h>
 #include <cpu_stats.h>
 #include <task_stats.h>
 #include <core_dump_flash.h>
@@ -41,6 +42,7 @@ extern SerialAdapter serialAdapter;
 #endif
 extern Hexapod robot;
 extern I2CScan i2cScan;
+extern ControlTiming controlTiming;
 extern CpuMonitor cpuMonitor;
 extern TaskStats taskStats;
 extern EspCoreDumpStore coreDumpStore;

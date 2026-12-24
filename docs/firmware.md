@@ -60,6 +60,7 @@ Paths are relative to `firmware/` unless they start at the repository root.
   The period is held with `xTaskDelayUntil`; after an overrun the schedule restarts from the current tick instead of replaying the missed ones.
 - The **service task** (`service`, priority 2) brings up WiFi, mDNS and the soft AP, then the HTTP server, the transports, ESP-NOW and the camera, in that order.
   It then loops every 100 ms: services WiFi and the AP, restarts mDNS once an update of its settings has changed them and no scan holds it, expires an abandoned OTA session, ships telemetry batches, begins and polls a requested mDNS scan and sends its reply, resends the state pushes a client could not take, samples CPU usage and emits analytics while subscribed, and confirms the running OTA image once the control loop has run 200 ticks.
+  The loop counts its ticks, its overruns (a tick still at work when the next was due) and the time it spent at work, and `AnalyticsData` carries the totals since boot, so the difference between two frames is exact however many frames the link lost.
 
 Other tasks are created by the components that need them:
 

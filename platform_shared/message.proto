@@ -124,6 +124,12 @@ message AnalyticsData {
   float cpu_usage = 13;
   repeated I2CDeviceErrors i2c_errors = 14;
   uint32 i2c_bus_recoveries = 15;  // times a device holding SDA low was clocked free
+  int32 free_dma = 16;             // DMA-capable internal RAM
+  int32 max_alloc_dma = 17;        // its largest free block
+  // The control loop since boot, for the difference between two frames; all wrap at 2^32.
+  uint32 control_ticks = 18;
+  uint32 control_overruns = 19;    // ticks still at work when the next was due, 5 ms after their own start was
+  uint32 control_busy_us = 20;     // time the ticks spent at work
 }
 
 // One I2C device's failed transfers since boot.
