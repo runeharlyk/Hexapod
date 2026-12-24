@@ -31,6 +31,11 @@ socket_message.LidarScan.packet_angles max_count:92 int_size:IS_16
 socket_message.LidarScan.distances max_count:552 int_size:IS_16
 socket_message.LidarScan.intensities max_size:552
 socket_message.CorrelationResponse.error_message max_size:64
+# mapping::Path::MAX_CORNERS corners.
+socket_message.MappingStatus.path_cm max_count:80 int_size:IS_16
+# A reply's tiles stay within PROTO_BUFFER_SIZE and below the largest response already there.
+socket_message.MapTile.cells max_size:100
+socket_message.MapTiles.tiles max_count:12
 socket_message.OtaStatusData.error max_size:48
 socket_message.AnimationPlay.name max_size:33
 socket_message.AnimationPlay.params max_count:10

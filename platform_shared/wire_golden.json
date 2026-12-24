@@ -59,6 +59,19 @@
    "GOAL_TIMED_OUT": 5,
    "GOAL_REFUSED": 6
   },
+  "socket_message.MapState": {
+   "MAP_OFF": 0,
+   "MAP_NO_SCANS": 1,
+   "MAP_PAUSED": 2,
+   "MAP_TRACKING": 3,
+   "MAP_LOST": 4
+  },
+  "socket_message.MappingCommand": {
+   "MAPPING_NONE": 0,
+   "MAPPING_START": 1,
+   "MAPPING_STOP": 2,
+   "MAPPING_CLEAR": 3
+  },
   "socket_message.ModesEnum": {
    "DEACTIVATED": 0,
    "IDLE": 1,
@@ -72,6 +85,33 @@
    "OTA_PROGRESS": 1,
    "OTA_FINISHED": 2,
    "OTA_ERROR": 3
+  },
+  "socket_message.RoomWalkEnd": {
+   "ROOM_WALK_UNDER_WAY": 0,
+   "ROOM_WALK_REACHED": 1,
+   "ROOM_WALK_STOPPED": 2,
+   "ROOM_WALK_HANDHELD": 3,
+   "ROOM_WALK_STICK": 4,
+   "ROOM_WALK_MODE": 5,
+   "ROOM_WALK_GAIT": 6,
+   "ROOM_WALK_OTHER_GOAL": 7,
+   "ROOM_WALK_TILTED": 8,
+   "ROOM_WALK_SERVOS": 9,
+   "ROOM_WALK_NO_SCAN": 10,
+   "ROOM_WALK_PLACE_LOST": 11,
+   "ROOM_WALK_LINK_LOST": 12,
+   "ROOM_WALK_GOAL_CLOSED": 13,
+   "ROOM_WALK_NO_WAY": 14,
+   "ROOM_WALK_TOO_MANY_WAYS": 15,
+   "ROOM_WALK_REFUSED": 16,
+   "ROOM_WALK_MAPPING_OFF": 17
+  },
+  "socket_message.RoomWalkState": {
+   "ROOM_WALK_IDLE": 0,
+   "ROOM_WALK_WAITING": 1,
+   "ROOM_WALK_TURNING": 2,
+   "ROOM_WALK_WALKING": 3,
+   "ROOM_WALK_ENDED": 4
   },
   "socket_message.ServoWrite": {
    "SERVO_WRITE_NONE": 0,
@@ -247,6 +287,9 @@
   "api.MDNSTxtRecord": {
    "key": "1 string",
    "value": "2 string"
+  },
+  "api.MappingSettings": {
+   "walk_without_app": "1 bool"
   },
   "api.PeripheralSettings": {
    "sda": "1 int32",
@@ -430,6 +473,10 @@
    "goal_move": "131 socket_message.GoalMove",
    "goal_cancel": "132 socket_message.GoalCancel",
    "task_stats_request": "140 socket_message.TaskStatsRequest",
+   "mapping_control": "170 socket_message.MappingControl",
+   "room_goal": "171 socket_message.RoomGoal",
+   "map_tiles_get": "172 socket_message.MapTilesGet",
+   "mapping_settings_update": "173 api.MappingSettings",
    "core_dump_get": "150 socket_message.CoreDumpGet",
    "core_dump_read": "151 socket_message.CoreDumpRead",
    "core_dump_erase": "152 socket_message.CoreDumpErase"
@@ -457,6 +504,9 @@
    "odometry": "130 socket_message.OdometryData",
    "goal_status": "131 socket_message.GoalStatus",
    "task_stats": "140 socket_message.TaskStats",
+   "mapping_status": "170 socket_message.MappingStatus",
+   "map_tiles": "172 socket_message.MapTiles",
+   "mapping_settings": "173 api.MappingSettings",
    "core_dump_report": "150 socket_message.CoreDumpReport"
   },
   "socket_message.FeaturesDataRequest": {},
@@ -536,6 +586,44 @@
    "distances": "7 repeated uint32",
    "intensities": "8 bytes"
   },
+  "socket_message.MapPose": {
+   "x": "1 float",
+   "y": "2 float",
+   "yaw": "3 float",
+   "map_version": "4 uint32",
+   "fit_percent": "5 uint32",
+   "scan_us": "6 uint32",
+   "worst_scan_us": "7 uint32",
+   "plan_us": "8 uint32",
+   "search_us": "9 uint32",
+   "scans_missed": "10 uint32"
+  },
+  "socket_message.MapTile": {
+   "index": "1 uint32",
+   "cells": "2 bytes"
+  },
+  "socket_message.MapTiles": {
+   "version": "1 uint32",
+   "tiles": "2 repeated socket_message.MapTile",
+   "next": "3 uint32"
+  },
+  "socket_message.MapTilesGet": {
+   "since": "1 uint32",
+   "from": "2 uint32"
+  },
+  "socket_message.MappingControl": {
+   "command": "1 socket_message.MappingCommand"
+  },
+  "socket_message.MappingStatus": {
+   "map": "1 socket_message.MapState",
+   "walk": "2 socket_message.RoomWalkState",
+   "end": "3 socket_message.RoomWalkEnd",
+   "walk_id": "4 uint32",
+   "goal_x": "5 float",
+   "goal_y": "6 float",
+   "new_ways": "7 uint32",
+   "path_cm": "8 repeated sint32"
+  },
   "socket_message.Message": {
    "sub_notif": "20 socket_message.SubscribeNotification",
    "unsub_notif": "21 socket_message.UnsubscribeNotification",
@@ -568,7 +656,10 @@
    "wifi_settings": "312 api.WifiSettings",
    "ap_settings": "313 api.APSettings",
    "mdns_settings": "314 api.MDNSSettings",
-   "camera_settings": "315 api.CameraSettings"
+   "camera_settings": "315 api.CameraSettings",
+   "mapping_settings": "316 api.MappingSettings",
+   "mapping_status": "320 socket_message.MappingStatus",
+   "map_pose": "321 socket_message.MapPose"
   },
   "socket_message.ModeData": {
    "mode": "1 socket_message.ModesEnum",
@@ -602,6 +693,10 @@
   "socket_message.PoseData": {
    "body": "1 animation.BodyPose",
    "legs": "2 repeated animation.LegTarget"
+  },
+  "socket_message.RoomGoal": {
+   "x": "1 float",
+   "y": "2 float"
   },
   "socket_message.ServoCentreRequest": {},
   "socket_message.ServoPWMData": {
