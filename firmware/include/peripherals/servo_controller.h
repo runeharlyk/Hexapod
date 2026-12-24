@@ -80,6 +80,7 @@ class ServoController {
         std::fill(std::begin(left_pwm), std::end(left_pwm), 0);
         std::fill(std::begin(right_pwm), std::end(right_pwm), 0);
         _driven = 0;
+        _owed = nullptr;
         const int64_t now = esp_timer_get_time();
         const bool leftWasAnswering = _left.answering();
         const bool rightWasAnswering = _right.answering();
@@ -97,6 +98,7 @@ class ServoController {
         if (!is_active) return;
         is_active = false;
         _driven = 0;
+        _owed = nullptr;
         control_state = SERVO_CONTROL_STATE::DEACTIVATED;
         _left.sleep();
         _right.sleep();
@@ -187,7 +189,7 @@ class ServoController {
             right_pwm[sr.pin] = toPwm(target_angles[i], sr, i % 3);
             left_pwm[sl.pin] = toPwm(target_angles[i + 9], sl, i % 3);
         }
-        writeBoards();
+        writeInTurn();
     }
 
     // Pins are hardware; only the angle->PWM fields come from the proto.
@@ -245,6 +247,13 @@ class ServoController {
         if (control_state == SERVO_CONTROL_STATE::ANGLE) calculatePWM();
     }
 
+    // Control task, a tick without angles from the motion: the board the last pose has not reached gets it now, so a
+    // mode that stops driving the servos leaves both sides in the same pose.
+    void finishPose() {
+        if (_owed && control_state == SERVO_CONTROL_STATE::ANGLE) writeBoard(*_owed);
+        _owed = nullptr;
+    }
+
     // Control task, before the tick's writes: a tick that writes nothing reports no write.
     void startTick() {
         _rightWrite = _leftWrite = socket_message_ServoWrite_SERVO_WRITE_NONE;
@@ -288,18 +297,35 @@ class ServoController {
             ESP_LOGW(TAG, "coxa travel under its leg's limit at this calibration, strides clip there:%s", sides);
     }
 
+    // One board a tick: the servos take a pulse every 20 ms, so a board written every 10 ms loses them nothing, and the
+    // tick keeps the bus time of the other. While a servo is still limp both are written, so the first pose after an
+    // activation reaches every servo on its own tick.
+    void writeInTurn() {
+        if (_driven != ALL_SERVOS) {
+            writeBoards();
+            return;
+        }
+        ServoBoard &board = _owed ? *_owed : _right;
+        writeBoard(board);
+        _owed = &board == &_right ? &_left : &_right;
+    }
+
     void writeBoards() {
         if (is_active) _driven = ALL_SERVOS;
-        _writtenThisTick = ALL_SERVOS;
+        _owed = nullptr;
+        writeBoard(_left);
+        writeBoard(_right);
+    }
+
+    void writeBoard(ServoBoard &board) {
+        const bool right = &board == &_right;
+        _writtenThisTick |= right ? RIGHT_SERVOS : ALL_SERVOS & ~RIGHT_SERVOS;
         const int64_t start = esp_timer_get_time();
-        const bool leftWasAnswering = _left.answering();
-        const bool rightWasAnswering = _right.answering();
-        const ServoBoard::Write left = _left.write(left_pwm, channel_count, start);
-        const ServoBoard::Write right = _right.write(right_pwm, channel_count, start);
-        // The log lines of a transition come after the timestamp: console time is not bus time.
+        const bool wasAnswering = board.answering();
+        const ServoBoard::Write write = board.write(right ? right_pwm : left_pwm, channel_count, start);
+        // The log line of a transition comes after the timestamp: console time is not bus time.
         _writeUs += static_cast<uint32_t>(esp_timer_get_time() - start);
-        _leftWrite = report(_left, leftWasAnswering, left);
-        _rightWrite = report(_right, rightWasAnswering, right);
+        (right ? _rightWrite : _leftWrite) = report(board, wasAnswering, write);
     }
 
     socket_message_ServoWrite report(const ServoBoard &board, bool wasAnswering, ServoBoard::Write write) {
@@ -358,6 +384,8 @@ class ServoController {
     uint16_t right_pwm[16] = {0};
     uint8_t channel_count = 0;
     static constexpr uint32_t ALL_SERVOS = (1u << NUM_SERVO) - 1;
+    static constexpr uint32_t RIGHT_SERVOS = (1u << 9) - 1;
+    ServoBoard *_owed = nullptr; // the board the newest pose has not been written to
     uint32_t _driven = 0;
     uint32_t _writtenThisTick = 0; // a bit per servo this tick wrote, for its telemetry
 

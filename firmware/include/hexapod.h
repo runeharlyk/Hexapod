@@ -37,6 +37,8 @@ class Hexapod {
         if (updatedMotion) {
             _servoController.setAngles(_motionService.getAngles(), _motionService.coxaTravel());
             _servoController.updateServoState();
+        } else {
+            _servoController.finishPose();
         }
         _motionService.logMail();
     }

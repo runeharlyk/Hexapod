@@ -482,6 +482,10 @@ Per-tick telemetry (`include/telemetry/telemetry.h`) is recorded by the control 
 Each `TickSample` also carries the tick's servo write: the 18 pulses written or meant to be written (`pwm`, in PCA9685 counts), the time the write took (`servo_write_us`) and each board's result (`servo_write_right`, `servo_write_left`).
 A board's result is `OK`, `FAILED` for a write it did not acknowledge, `SKIPPED` for one left out while the board backs off, which never reached the bus, `RESTARTED` for one it took after being started again, and `NONE` for a tick that wrote nothing: a mode that drives no servo, a `WALK_NN` tick on which the policy produced no angles, or a tick on which a servo calibration signal took over the pulses.
 A joint dragged in `IDLE` is its board's write of the tick: written to its one channel, backed off and started again as the motion's writes are, and reported for that board, the other board reporting `NONE`; `pwm` reports that servo's pulse alone, the other 17 as 0.
+The motion's pose goes to one board a tick, in turn, so a board is written every 10 ms and the other reports `NONE`: the servos take a pulse only every 20 ms, and the tick keeps the bus time of the second write.
+A pose therefore reaches one side a tick after the other at worst.
+The first pose after an activation goes to both boards on its own tick, and when the motion stops driving the servos, as on entering `IDLE`, the next tick writes the board the last pose had not reached.
+Switching the servos off, by `DEACTIVATED` or on the servo page, puts both boards to sleep at once.
 The centring writes both boards and is reported too.
 `link_lost` is set from the tick the dead-man stop zeroed the command until a command arrives or a goal takes the walk, so the tick it rises on is the tick the stop fired.
 `simulation/report_recording.py` lists the failed writes and the dead-man stops of a recording.
@@ -586,7 +590,7 @@ The service task, the bus workers and the transport tasks are not watched: none 
 The timeout has to exceed the longest stall of a tick that is not hung:
 
 - An I2C transfer waits at most 50 ms for the bus lock and 20 ms for the transfer (`include/peripherals/i2c_bus.h`).
-  A tick that reads the IMU and the magnetometer and writes both boards makes about seven transfers, 140 ms when each times out on a held bus; a board that has failed three times in a row is then skipped.
+  A tick that reads the IMU and the magnetometer and writes both boards, as the first pose after an activation does, makes about seven transfers, 140 ms when each times out on a held bus; a board that has failed three times in a row is then skipped.
   The worst tick wakes both boards and restarts both on their first write, some 31 transfers: about 2.2 s if every one of them also waits out the lock.
 - Entering or leaving `DEACTIVATED` sleeps 5 ms per board.
 - The control task reads and writes no flash: animation clips are loaded by the adapter tasks, and the control task takes the clip lock without waiting.
