@@ -37,6 +37,7 @@ STEP_S = 0.01  # between two looks of the mapping's task
 SCAN_MS = 50.0  # that the task takes over a scan, an estimate for the S3
 HEARD_S = 0.5  # between two signs of life of the app
 GOAL_PATIENCE = 120.0  # s for one goal
+LOOK_ROUND = 4.0  # s that it stands before the first goal, for the map to fill
 LIFT = 0.4  # m
 CARRY_S = 3.0
 
@@ -59,6 +60,8 @@ class Case:
     carry: Carry | None = None
     friction: float = 1.0  # the feet's on the floor; the model's own is 2.0
     ground_sensor: bool = False
+    ground_until: float = math.inf  # s: the ground sensor falls silent
+    lower_floor: float = 0.0  # m: how high the floor lies where no box of the kind "floor" is
     by_hand: bool = False  # plain goal moves from place to place, so that only the place in the map is judged
 
 
@@ -82,6 +85,10 @@ LAP = [(-3.0, 2.2), (0.0, 2.5), (3.0, 2.8), (3.2, -0.2), (2.9, -2.6), (0.0, -2.3
 ACROSS = walls(-4, -3, 4, 3) + [Box(-4.0, 1.6, -3.4, 3.0, 2.0), Box(2.6, 2.2, 4.0, 3.0, 0.8),
                                 Box(2.9, -2.4, 3.5, -1.6, 0.9), Box(-2.5, -2.8, -1.4, -2.0, 1.2)]
 
+# An upper floor that ends 1.2 m ahead of the start, at a stair down of 18 cm.
+STAIR_AT = 1.2
+UPSTAIRS = ACROSS + [Box(-4.1, -3.1, 4.1, STAIR_AT, 0.0, -0.18, kind="floor")]
+
 CASES = {
     "room": Case("a furnished room of 8 x 6 m, 9 goals round it", LIVING_ROOM, ROUND_THE_ROOM),
     "flat": Case("four rooms in a ring, two laps through doors of 0.80 m", FLAT, LAP * 2, start=(-3.2, 0.0)),
@@ -104,6 +111,20 @@ CASES = {
                 [(0.0, 2.2), (0.0, 0.0)]),
     "low_seen": Case("the same with a sensor that looks at the ground", ACROSS + [Box(-0.6, 1.0, 0.6, 1.3, 0.08)],
                      [(0.0, 2.2), (0.0, 0.0)], ground_sensor=True),
+    "room_seen": Case("the furnished room with that sensor", LIVING_ROOM, ROUND_THE_ROOM, ground_sensor=True),
+    "stair": Case("a stair down across the way, straight ahead", UPSTAIRS, [(0.0, 2.2), (0.0, -1.0)],
+                  ground_sensor=True, lower_floor=-0.18),
+    "stair_askew": Case("the same stair met at 45 deg", UPSTAIRS, [(1.2, 2.2), (0.0, -1.0)], start=(-1.0, 0.0),
+                        ground_sensor=True, lower_floor=-0.18),
+    "stair_along": Case("the same stair met at 20 deg, which the sensor sees late", UPSTAIRS, [(1.5, 1.7), (-1.5, -1.0)],
+                        start=(-2.0, 0.4), ground_sensor=True, lower_floor=-0.18),
+    "rug": Case("a rug of 12 mm across the way", ACROSS + [Box(-1.5, 0.8, 1.5, 2.0, 0.012, kind="floor")],
+                [(0.0, 2.4), (0.0, 0.0)], ground_sensor=True),
+    "glass_seen": Case("the pane of glass with that sensor, which does not see it either",
+                       ACROSS + [Box(-1.0, 1.2, 1.0, 1.21, 2.0, kind="glass")], [(-0.7, 2.2), (0.6, 0.0)],
+                       start=(0.6, 0.0), ground_sensor=True),
+    "silent": Case("the furnished room, the sensor silent from the 8th second on", LIVING_ROOM, ROUND_THE_ROOM[:2],
+                   ground_sensor=True, ground_until=8.0),
 }
 
 
@@ -123,7 +144,7 @@ class GoalResult:
     end: str
     seconds: float
     off: float  # m from the goal, in truth
-    given: int = 1  # times: the operator gives it again after a lost place was found
+    given: int = 1  # times: the operator gives it again after a lost place was found, or the ground sensor was lost
     new_ways: int = 0  # the most in one walk
 
 
@@ -162,10 +183,11 @@ class Run:
         self.case = CASES[name]
         self.rng = np.random.default_rng([seed, *name.encode()])
         self.errors = Errors.draw(self.rng, self.case.friction)
-        self.sim = RoomSim(self.case.boxes, self.case.person, self.errors, self.rng)
+        self.sim = RoomSim(self.case.boxes, self.case.person, self.errors, self.rng, self.case.ground_sensor,
+                           self.case.lower_floor)
         self.sim.start(*self.case.start, self.rng.uniform(-math.pi, math.pi))
         self.loop = FirmwareLoop(self.sim, TRI_GATE)
-        self.nav = RoomWalk(Shape(lidar=tuple(room.LIDAR_AT)))
+        self.nav = RoomWalk(Shape(lidar=tuple(room.LIDAR_AT), ground_sensor=self.case.ground_sensor))
         self.scan_s = scan_ms / 1000
         self.next_step = self.next_heard = 0.0
         self.result = Result(name, seed, build_of(scan_ms))
@@ -182,7 +204,7 @@ class Run:
 
     def go(self) -> Result:
         self.loop.stand()
-        while self.now() < 2.0:
+        while self.now() < LOOK_ROUND:
             self.tick()
         for number, goal in enumerate(self.goals):
             self.head_for(number, goal)
@@ -206,7 +228,7 @@ class Run:
         while end is None and self.now() - begun < GOAL_PATIENCE:
             status = self.nav.status()
             if given == 0 or status.walk == Walk.ENDED:
-                if given and status.end != End.PLACE_LOST:
+                if given and status.end not in (End.PLACE_LOST, End.GROUND_UNSEEN):
                     end = status.end
                 elif status.map == Map.TRACKING and self.nav.go_to(*on_map) == 202:
                     given += 1
@@ -272,15 +294,15 @@ class Run:
         while self.sim.packets and self.sim.packets[0].arrival <= begun:
             packet = self.sim.packets.pop(0)
             nav.add_packet(packet.start, packet.end, packet.distances, packet.arrival + behind)
+        while self.sim.looks and self.sim.looks[0].t + room.GROUND_DELAY <= begun:
+            look = self.sim.looks.pop(0)
+            if look.t < self.case.ground_until:
+                nav.add_look(look.depths, look.status, look.t + self.rng.normal(0, 0.005) + behind)
         before = nav.status().scan_at
         nav.step()
         if (at := nav.status().scan_at) != before:
             self.next_step = now + self.scan_s
             self.judge(at - behind)
-        while self.sim.ground_looks and self.sim.ground_looks[0][0] <= begun:
-            t, points = self.sim.ground_looks.pop(0)
-            if self.case.ground_sensor and len(points):
-                nav.add_ground(points, t + behind)
 
     def judge(self, at: float) -> None:
         """Compares the place in the map with where the robot truly was at the scan's end."""
@@ -356,7 +378,7 @@ class Run:
         half = len(self.lidar) * CELL_M / 2
         shade = np.where(self.low > 0, -60, self.lidar)
         ax.imshow(shade, origin="lower", extent=(-half, half, -half, half), cmap="Greys", vmin=-100, vmax=100)
-        colours = {"solid": "tab:orange", "glass": "tab:cyan", "black": "tab:purple"}
+        colours = {"solid": "tab:orange", "glass": "tab:cyan", "black": "tab:purple", "floor": "tab:brown"}
         for b in self.case.boxes:
             x, y, yaw = compose(self.map_from_world, (b.x0, b.y0, 0))
             ax.add_patch(Rectangle((x, y), b.x1 - b.x0, b.y1 - b.y0, angle=math.degrees(yaw), fill=False,

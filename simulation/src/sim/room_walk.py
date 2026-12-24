@@ -15,7 +15,8 @@ Tracking = IntEnum("Tracking", "STARTING TRACKING LOST", start=0)
 Map = IntEnum("Map", "OFF NO_SCANS PAUSED TRACKING LOST", start=0)  # MapState
 Walk = IntEnum("Walk", "IDLE WAITING TURNING WALKING ENDED", start=0)  # RoomWalkState
 End = IntEnum("End", "UNDER_WAY REACHED STOPPED HANDHELD STICK MODE GAIT OTHER_GOAL TILTED SERVOS NO_SCAN PLACE_LOST "
-                     "LINK_LOST GOAL_CLOSED NO_WAY TOO_MANY_WAYS REFUSED MAPPING_OFF", start=0)  # RoomWalkEnd
+                     "LINK_LOST GOAL_CLOSED NO_WAY TOO_MANY_WAYS REFUSED MAPPING_OFF "
+                     "GROUND_UNSEEN", start=0)  # RoomWalkEnd
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class Shape:
     wished: float = 0.45
     half_width: float = 0.20
     front: float = 0.22
+    ground_sensor: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,14 +51,16 @@ class RoomWalk:
         lib = self._lib = native_library()
         c_float, c_double, c_int = ctypes.c_float, ctypes.c_double, ctypes.c_int
         bytes_ = np.ctypeslib.ndpointer(np.int8, flags="C")
-        lib.mappingReset.argtypes = [c_float] * 8
+        lib.mappingReset.argtypes = [c_float] * 8 + [ctypes.c_bool]
         lib.mappingClock.restype = c_double
         lib.mappingPacket.argtypes = [c_int, c_int, ctypes.POINTER(ctypes.c_uint16), c_double]
-        lib.mappingGround.argtypes = [np.ctypeslib.ndpointer(np.float32, flags="C"), c_int, c_double]
+        lib.mappingLook.argtypes = [np.ctypeslib.ndpointer(np.uint16, shape=64, flags="C"),
+                                    np.ctypeslib.ndpointer(np.uint8, shape=64, flags="C"), c_double]
         lib.mappingGoTo.argtypes = [c_float, c_float]
         lib.mappingStatus.argtypes = [ctypes.POINTER(c_double)]
         lib.mappingCells.argtypes = [bytes_, bytes_]
-        lib.mappingReset(*shape.lidar, shape.self_radius, shape.needed, shape.wished, shape.half_width, shape.front)
+        lib.mappingReset(*shape.lidar, shape.self_radius, shape.needed, shape.wished, shape.half_width, shape.front,
+                         shape.ground_sensor)
 
     def clock(self) -> float:
         return self._lib.mappingClock() * 1e-6
@@ -67,8 +71,8 @@ class RoomWalk:
     def add_packet(self, start: int, end: int, distances: list[int], arrival: float) -> None:
         self._lib.mappingPacket(start, end, (ctypes.c_uint16 * 12)(*distances), arrival * 1e6)
 
-    def add_ground(self, points: np.ndarray, t: float) -> None:
-        self._lib.mappingGround(np.ascontiguousarray(points, np.float32), len(points), t * 1e6)
+    def add_look(self, depths: np.ndarray, status: np.ndarray, t: float) -> None:
+        self._lib.mappingLook(depths, status, t * 1e6)
 
     def step(self) -> None:
         self._lib.mappingStep()
