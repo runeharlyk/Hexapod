@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 #include <driver/gpio.h>
 
 using esp_err_t = int;
@@ -40,6 +41,7 @@ struct FakeI2cPort {
     int devices = 0;
     int opened = 0; // times since the last reset
     int transfers = 0;
+    std::vector<uint8_t> sent; // by the last transfer
 };
 struct FakeI2cDevice {
     FakeI2cPort* port;
@@ -88,11 +90,26 @@ inline esp_err_t fakeTransfer(FakeI2cPort* port) {
     return held ? ESP_ERR_INVALID_STATE : ESP_OK;
 }
 
-inline esp_err_t i2c_master_transmit(i2c_master_dev_handle_t device, const uint8_t*, size_t, int) {
+struct i2c_master_transmit_multi_buffer_info_t {
+    const uint8_t* write_buffer;
+    size_t buffer_size;
+};
+
+inline esp_err_t i2c_master_transmit(i2c_master_dev_handle_t device, const uint8_t* data, size_t size, int) {
+    device->port->sent.assign(data, data + size);
     return fakeTransfer(device->port);
 }
-inline esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t device, const uint8_t*, size_t, uint8_t*, size_t,
-                                             int) {
+inline esp_err_t i2c_master_multi_buffer_transmit(i2c_master_dev_handle_t device,
+                                                  i2c_master_transmit_multi_buffer_info_t* parts, size_t count, int) {
+    device->port->sent.clear();
+    for (size_t i = 0; i < count; i++)
+        device->port->sent.insert(device->port->sent.end(), parts[i].write_buffer,
+                                  parts[i].write_buffer + parts[i].buffer_size);
+    return fakeTransfer(device->port);
+}
+inline esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t device, const uint8_t* data, size_t size, uint8_t*,
+                                             size_t, int) {
+    device->port->sent.assign(data, data + size);
     return fakeTransfer(device->port);
 }
 inline esp_err_t i2c_master_probe(i2c_master_bus_handle_t bus, uint16_t, int) { return fakeTransfer(bus); }

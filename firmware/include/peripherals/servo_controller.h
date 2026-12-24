@@ -147,6 +147,10 @@ class ServoController {
     // the boards sleep.
     uint32_t driven() const { return _driven; }
 
+    // Whether both boards take what is written to them. It says nothing of the servos' own supply, which no board
+    // measures.
+    bool answering() const { return _left.answering() && _right.answering(); }
+
     // The supply goes first and needs no bus, so a dead one cannot keep it on.
     void deactivate() {
         if constexpr (SWITCHED) {

@@ -31,6 +31,7 @@ inline constexpr TopicKindEntry TOPIC_KINDS[] = {
     {socket_message_Message_ota_status_tag, TopicKind::STATE},
     {socket_message_Message_animation_status_tag, TopicKind::STATE},
     {socket_message_Message_telemetry_batch_tag, TopicKind::STREAM},
+    {socket_message_Message_lidar_scan_tag, TopicKind::STREAM},
     {socket_message_Message_goal_status_tag, TopicKind::STATE},
     {socket_message_Message_servo_settings_tag, TopicKind::STATE},
     {socket_message_Message_peripheral_settings_tag, TopicKind::STATE},
@@ -39,6 +40,9 @@ inline constexpr TopicKindEntry TOPIC_KINDS[] = {
     {socket_message_Message_mdns_settings_tag, TopicKind::STATE},
     {socket_message_Message_camera_settings_tag, TopicKind::STATE},
     {socket_message_Message_power_status_tag, TopicKind::STATE},
+    {socket_message_Message_mapping_settings_tag, TopicKind::STATE},
+    {socket_message_Message_mapping_status_tag, TopicKind::STATE},
+    {socket_message_Message_map_pose_tag, TopicKind::STREAM},
 };
 
 // A topic as an adapter serves it: a state topic's snapshot reads its owner's current value and puts it into the sink,

@@ -26,6 +26,16 @@ void driving(MotionInbox &inbox) {
     inbox.take(0);
 }
 
+// A walk over the map and its first move, taken: the mark of the takeovers it began with.
+uint32_t walkingTheRoom(MotionInbox &inbox, unsigned long nowMs = 0) {
+    const uint32_t takeovers = inbox.takeovers().count;
+    inbox.beginRoomWalk(takeovers);
+    TEST_ASSERT_EQUAL(MotionInbox::GoalPost::ACCEPTED, inbox.postGoal(FORWARD_GOAL, STYLE, GaitType::TRI_GATE,
+                                                                      Stance::DEFAULT, ROOM_WALK, nowMs, takeovers));
+    inbox.take(nowMs);
+    return takeovers;
+}
+
 } // namespace
 
 void setUp() {}
@@ -717,6 +727,64 @@ void test_a_crab_taken_is_noted_before_the_control_task_notes_it() {
     TEST_ASSERT_TRUE(inbox.stanceSelected() == Stance::DEFAULT);
 }
 
+void test_a_room_walk_taken_over_between_two_moves_gets_no_other() {
+    MotionInbox inbox;
+    const uint32_t before = walkingTheRoom(inbox);
+    inbox.endGoalDrive();
+    inbox.cancelGoal();
+    TEST_ASSERT_EQUAL(WalkTakeover::STOP, inbox.takeovers().last);
+    TEST_ASSERT_EQUAL(MotionInbox::GoalPost::TAKEN_OVER,
+                      inbox.postGoal(FORWARD_GOAL, STYLE, GaitType::TRI_GATE, Stance::DEFAULT, ROOM_WALK, 0, before));
+    TEST_ASSERT_FALSE(inbox.take(0).goal.has_value());
+}
+
+void test_the_walk_mode_a_room_move_asks_for_takes_nothing_over() {
+    MotionInbox inbox;
+    inbox.noteMode({MOTION_STATE::STAND});
+    const uint32_t before = walkingTheRoom(inbox);
+    inbox.postMode({MOTION_STATE::WALK}, false);
+    TEST_ASSERT_EQUAL_UINT32(before, inbox.takeovers().count);
+    inbox.postMode({MOTION_STATE::STAND}, false);
+    TEST_ASSERT_EQUAL(WalkTakeover::MODE, inbox.takeovers().last);
+    TEST_ASSERT_TRUE(inbox.take(0).goalCancelled);
+}
+
+void test_a_room_move_is_kept_by_scans_and_not_by_clients() {
+    MotionInbox inbox;
+    walkingTheRoom(inbox, 1000);
+    inbox.ownerHeard(ROOM_WALK, 1200);
+    inbox.ownerHeard(OWNER, 1500);
+    TEST_ASSERT_FALSE(inbox.take(1200 + MotionInbox::SCAN_SILENCE_MS).goalCancelled);
+    TEST_ASSERT_TRUE(inbox.take(1201 + MotionInbox::SCAN_SILENCE_MS).goalCancelled);
+    TEST_ASSERT_EQUAL(WalkTakeover::NO_SCAN, inbox.takeovers().last);
+}
+
+void test_ending_a_room_move_leaves_a_clients_goal_alone() {
+    MotionInbox inbox;
+    walkingTheRoom(inbox);
+    inbox.endRoomMove();
+    TEST_ASSERT_TRUE(inbox.take(0).goalCancelled);
+    inbox.postGoal(FORWARD_GOAL, STYLE, GaitType::TRI_GATE, Stance::DEFAULT, OWNER, 0);
+    TEST_ASSERT_EQUAL(WalkTakeover::OTHER_GOAL, inbox.takeovers().last);
+    inbox.endRoomMove();
+    inbox.takeOver(WalkTakeover::TILT);
+    TEST_ASSERT_FALSE(inbox.take(0).goalCancelled);
+}
+
+void test_between_two_moves_of_a_room_walk_heartbeats_are_dropped_and_a_stick_ends_it() {
+    MotionInbox inbox;
+    walkingTheRoom(inbox);
+    inbox.endGoalDrive();
+    inbox.postCommand(CENTRED, 10);
+    TEST_ASSERT_FALSE(inbox.take(10).command.has_value());
+    TEST_ASSERT_FALSE(inbox.requestOdometryReset());
+    inbox.postCommand(FORWARD_STICK, 20);
+    TEST_ASSERT_TRUE(inbox.take(20).command.has_value());
+    TEST_ASSERT_EQUAL(WalkTakeover::STICK, inbox.takeovers().last);
+    inbox.postCommand(CENTRED, 30);
+    TEST_ASSERT_TRUE(inbox.take(30).command.has_value());
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_a_goal_is_taken_once_and_reported_settling_until_then);
@@ -765,5 +833,10 @@ int main(int, char **) {
     RUN_TEST(test_a_joint_is_dropped_unless_the_robot_idles);
     RUN_TEST(test_the_newest_angle_of_each_joint_is_taken_once);
     RUN_TEST(test_centring_the_servos_is_accepted_only_in_idle);
+    RUN_TEST(test_a_room_walk_taken_over_between_two_moves_gets_no_other);
+    RUN_TEST(test_the_walk_mode_a_room_move_asks_for_takes_nothing_over);
+    RUN_TEST(test_a_room_move_is_kept_by_scans_and_not_by_clients);
+    RUN_TEST(test_ending_a_room_move_leaves_a_clients_goal_alone);
+    RUN_TEST(test_between_two_moves_of_a_room_walk_heartbeats_are_dropped_and_a_stick_ends_it);
     return UNITY_END();
 }

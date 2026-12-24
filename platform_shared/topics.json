@@ -12,6 +12,7 @@
     { "name": "ota_status", "tag": 270, "kind": "state" },
     { "name": "animation_status", "tag": 283, "kind": "state" },
     { "name": "telemetry_batch", "tag": 290, "kind": "stream" },
+    { "name": "lidar_scan", "tag": 291, "kind": "stream" },
     { "name": "goal_status", "tag": 300, "kind": "state" },
     { "name": "servo_settings", "tag": 310, "kind": "state" },
     { "name": "peripheral_settings", "tag": 311, "kind": "state" },
@@ -19,6 +20,9 @@
     { "name": "ap_settings", "tag": 313, "kind": "state" },
     { "name": "mdns_settings", "tag": 314, "kind": "state" },
     { "name": "camera_settings", "tag": 315, "kind": "state" },
-    { "name": "power_status", "tag": 322, "kind": "state" }
+    { "name": "power_status", "tag": 322, "kind": "state" },
+    { "name": "mapping_settings", "tag": 316, "kind": "state" },
+    { "name": "mapping_status", "tag": 320, "kind": "state" },
+    { "name": "map_pose", "tag": 321, "kind": "stream" }
   ]
 }

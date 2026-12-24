@@ -3,6 +3,7 @@ import {
   AnimationStatus,
   GaitData,
   GoalStatus,
+  MappingStatus,
   ModeData,
   OtaStatusData,
   PowerStatus,
@@ -13,6 +14,7 @@ import {
   APSettings,
   APStatus,
   CameraSettings,
+  MappingSettings,
   MDNSSettings,
   PeripheralSettings,
   ServoSettings,
@@ -28,7 +30,8 @@ const SETTINGS_TOPICS = [
   WifiSettings,
   APSettings,
   MDNSSettings,
-  CameraSettings
+  CameraSettings,
+  MappingSettings
 ] as const
 
 export type SettingsTopic = (typeof SETTINGS_TOPICS)[number]
@@ -50,6 +53,7 @@ export const STATE_TOPICS = [
   AnimationStatus,
   GoalStatus,
   PowerStatus,
+  MappingStatus,
   ...SETTINGS_TOPICS
 ] as const
 

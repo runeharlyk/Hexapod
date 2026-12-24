@@ -26,6 +26,7 @@
 #include <animation/animation_runner.h>
 #include <animation/mode_arbiter.h>
 #include <motion_inbox.h>
+#include <mapping/motion_history.h>
 #include <robot_gaits.h>
 
 /** The goal status the motion pushes: a few pushes a tick at most, to the app's bridge. */
@@ -433,10 +434,14 @@ class MotionService {
   public:
     // imuFresh: the IMU was read on this tick, so its DMP packet and gyro rate are this tick's.
     bool updateMotion(bool imuFresh) {
+        guardRoomWalk(imuFresh);
         MotionInbox::Mail mail = _inbox.take(millis());
         if (mail.sitDown || _sittingDown) sitDown(mail);
         if (mail.servoSwitch) switchServos(*mail.servoSwitch);
-        if (_servoController->takeLoss()) handleInputMode({MOTION_STATE::DEACTIVATED});
+        if (_servoController->takeLoss()) {
+            _inbox.takeOver(WalkTakeover::SERVOS);
+            handleInputMode({MOTION_STATE::DEACTIVATED});
+        }
         // Accepted in IDLE with no mode queued (MotionInbox::postCentreServos): before every mode taken with it.
         if (mail.centreServos) centreServos();
         _modesTaken = mail.modes;
@@ -633,8 +638,9 @@ class MotionService {
     // none, a gait of other legs, AUTO in the crab, or
     // a posture none of whose cells walks the goal's axes, and a goal while the handheld drives 423. The style's
     // posture is clamped as the sliders' is, in the stance selected, and its sticks are the goal's. A goal accepted
-    // while another runs replaces it.
-    int startGoal(const Goal &goal, const CommandMsg &style, GaitType gait, GoalOwner owner) {
+    // while another runs replaces it. `takeovers` is MotionInbox::postGoal's.
+    int startGoal(const Goal &goal, const CommandMsg &style, GaitType gait, GoalOwner owner,
+                  std::optional<uint32_t> takeovers = std::nullopt) {
         CommandMsg s = style;
         if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || gait > GaitType::SPRINT) return 400;
         if (!walksGoals(gait)) return 422;
@@ -649,10 +655,11 @@ class MotionService {
         // A full stick walks the gait's top speed, which the goal's speed is a share of.
         s.lx = s.ly = s.rx = s.ry = 0.f;
         s.s = 1.f;
-        switch (_inbox.postGoal(goal, s, gait, stance, owner, millis())) {
+        switch (_inbox.postGoal(goal, s, gait, stance, owner, millis(), takeovers)) {
             case MotionInbox::GoalPost::ACCEPTED: return 202;
             case MotionInbox::GoalPost::NOT_OFFERED: return 422;
-            case MotionInbox::GoalPost::STANCE_CHANGED: return 409;
+            case MotionInbox::GoalPost::STANCE_CHANGED:
+            case MotionInbox::GoalPost::TAKEN_OVER: return 409;
             case MotionInbox::GoalPost::HANDHELD_DRIVES: return 423;
         }
         return 423;
@@ -660,6 +667,33 @@ class MotionService {
 
     // Any task.
     void cancelGoal() { _inbox.cancelGoal(); }
+
+    // Mapping task, for its walk over the map (mapping/room_walk.h): one move of it on the gait the robot starts
+    // in, at the neutral posture, the end of that move, the whole walk's beginning and end, the end of the scan taken
+    // in last, and what took the walk over.
+    int startRoomMove(const Goal &goal, uint32_t takeovers) {
+        return startGoal(goal, {}, STARTING_GAIT, ROOM_WALK, takeovers);
+    }
+    void endRoomMove() { _inbox.endRoomMove(); }
+    void beginRoomWalk(uint32_t takeovers) { _inbox.beginRoomWalk(takeovers); }
+    void endRoomWalk() { _inbox.endRoomWalk(); }
+    void scanTakenIn(unsigned long endedMs) { _inbox.ownerHeard(ROOM_WALK, endedMs); }
+    WalkTakeovers takeovers() const { return _inbox.takeovers(); }
+
+    // Control task, after the tick: how the body stands. None while the odometry rests, as the feet and the height are
+    // then not the gait's.
+    std::optional<mapping::MotionSample> bodyMotion(int64_t timeUs) const {
+        if (motionState != MOTION_STATE::STAND && motionState != MOTION_STATE::WALK) return std::nullopt;
+        const OdometryEstimate at = _odometry.estimate();
+        float floor = body_state.feet[0][2];
+        for (const auto &foot : body_state.feet) floor = std::min(floor, foot[2]);
+        mapping::MotionSample sample;
+        sample.timeUs = timeUs;
+        sample.odometry = {at.x, at.y, at.yaw};
+        _peripherals->gravityBody(sample.up);
+        sample.height = -(body_state.zm + floor) / 1000; // zm counts downwards
+        return sample;
+    }
 
     // Adapter task: a client left. The goal it asked for ends; another client's does not.
     void clientGone(GoalOwner owner) { _inbox.clientGone(owner); }
@@ -1202,6 +1236,20 @@ class MotionService {
         s.x = pose.x;
         s.y = pose.y;
         s.yaw = pose.yaw;
+    }
+
+    // A walk over the map ends at a tilt beyond this. The simulated robot tilted itself by at most 5 deg, pushing
+    // against glass and a box included, and by 10 where a person walked into its leg; a door's ramp may add 5 and the
+    // IMU's error 1. Beyond it the lidar sees the floor nearer than the longest move is long.
+    static constexpr float ROOM_WALK_COS_TILT = 0.9781f; // 12 deg
+
+    // Control task, before the inbox is taken: ends a walk over the map, if there is one, on what only this task sees.
+    void guardRoomWalk(bool imuFresh) {
+        if (!_servoController->answering()) _inbox.takeOver(WalkTakeover::SERVOS);
+        if (!imuFresh) return;
+        float up[3];
+        _peripherals->gravityBody(up);
+        if (up[2] < ROOM_WALK_COS_TILT) _inbox.takeOver(WalkTakeover::TILT);
     }
 
     bool goalActive() const { return _goalState == GoalState::SETTLING || _goalState == GoalState::RUNNING; }

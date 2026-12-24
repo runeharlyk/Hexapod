@@ -25,7 +25,17 @@ socket_message.TickSample.angles max_count:18 fixed_count:true
 socket_message.TickSample.command max_count:9 fixed_count:true
 socket_message.TickSample.mag max_count:3 fixed_count:true
 socket_message.TickSample.pwm max_count:18 fixed_count:true int_size:IS_16
+# 46 packets a scan: a revolution at 9 Hz or faster, at the lidar's 5000 points a second, and the most whose encoded size
+# stays within PROTO_BUFFER_SIZE.
+socket_message.LidarScan.packet_angles max_count:92 int_size:IS_16
+socket_message.LidarScan.distances max_count:552 int_size:IS_16
+socket_message.LidarScan.intensities max_size:552
 socket_message.CorrelationResponse.error_message max_size:64
+# mapping::Path::MAX_CORNERS corners.
+socket_message.MappingStatus.path_cm max_count:80 int_size:IS_16
+# A reply's tiles stay within PROTO_BUFFER_SIZE and below the largest response already there.
+socket_message.MapTile.cells max_size:100
+socket_message.MapTiles.tiles max_count:12
 socket_message.OtaStatusData.error max_size:48
 socket_message.AnimationPlay.name max_size:33
 socket_message.AnimationPlay.params max_count:10

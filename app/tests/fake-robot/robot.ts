@@ -5,6 +5,7 @@ import {
   CorrelationResponse,
   GaitData,
   GoalStatus,
+  MappingStatus,
   Message,
   ModeData,
   OtaStatusData,
@@ -17,6 +18,7 @@ import {
   APSettings,
   APStatus,
   CameraSettings,
+  MappingSettings,
   MDNSSettings,
   PeripheralSettings,
   ServoSettings,
@@ -70,12 +72,14 @@ const BOOT_VALUES: Record<string, unknown> = {
   animationStatus: AnimationStatus.create(),
   goalStatus: GoalStatus.create(),
   powerStatus: PowerStatus.create(),
+  mappingStatus: MappingStatus.create(),
   servoSettings: ServoSettings.create(),
   peripheralSettings: PeripheralSettings.create(),
   wifiSettings: WifiSettings.create(),
   apSettings: APSettings.create(),
   mdnsSettings: FACTORY_MDNS_SETTINGS,
-  cameraSettings: FACTORY_CAMERA_SETTINGS
+  cameraSettings: FACTORY_CAMERA_SETTINGS,
+  mappingSettings: MappingSettings.create()
 }
 
 const requestKeyOf = (request: CorrelationRequest) =>

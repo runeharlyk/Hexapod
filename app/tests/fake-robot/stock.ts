@@ -10,6 +10,7 @@ import {
   GaitEnum,
   GoalStatus,
   IMUData,
+  MappingStatus,
   Message,
   ModeData,
   ModesEnum,
@@ -26,6 +27,7 @@ import {
   APSettings,
   APStatus,
   CameraSettings,
+  MappingSettings,
   MDNSSettings,
   PeripheralSettings,
   Servo,
@@ -36,6 +38,7 @@ import {
 import type { StateTopic } from '../../src/lib/transport/topics'
 import { COXA_SAFE_PULSE, coxaHoldsZero } from '../../src/lib/calibration/leg-pose'
 import { FakeRobot, serveRobot } from './playwright'
+import { FakeRoom } from './room'
 import { FileTree } from './file-tree'
 import { FACTORY_MDNS_SETTINGS, type RequestKey } from './robot'
 
@@ -175,6 +178,7 @@ interface Held {
   peripheralSettings: PeripheralSettings
   mdnsSettings: MDNSSettings
   cameraSettings: CameraSettings
+  mappingSettings: MappingSettings
 }
 
 const HELD_KEYS = [
@@ -183,7 +187,8 @@ const HELD_KEYS = [
   'servoSettings',
   'peripheralSettings',
   'mdnsSettings',
-  'cameraSettings'
+  'cameraSettings',
+  'mappingSettings'
 ] as const satisfies readonly (keyof Held)[]
 
 const SETTINGS_TYPES = {
@@ -192,7 +197,8 @@ const SETTINGS_TYPES = {
   servoSettings: ServoSettings,
   peripheralSettings: PeripheralSettings,
   mdnsSettings: MDNSSettings,
-  cameraSettings: CameraSettings
+  cameraSettings: CameraSettings,
+  mappingSettings: MappingSettings
 } as const satisfies Record<keyof Held, MessageFns<unknown>>
 
 // Each settings update, by the settings it replaces.
@@ -202,7 +208,8 @@ const UPDATES = {
   servoSettingsUpdate: 'servoSettings',
   peripheralSettingsUpdate: 'peripheralSettings',
   mdnsSettingsUpdate: 'mdnsSettings',
-  cameraSettingsUpdate: 'cameraSettings'
+  cameraSettingsUpdate: 'cameraSettings',
+  mappingSettingsUpdate: 'mappingSettings'
 } as const satisfies Partial<Record<RequestKey, keyof Held>>
 
 export type SettingsUpdate = keyof typeof UPDATES
@@ -308,7 +315,8 @@ const STOCK_HELD: Held = {
   servoSettings: ServoSettings.create({ servos: STOCK.servos }),
   peripheralSettings: STOCK.peripheralSettings,
   mdnsSettings: FACTORY_MDNS_SETTINGS,
-  cameraSettings: STOCK.cameraSettings
+  cameraSettings: STOCK.cameraSettings,
+  mappingSettings: MappingSettings.create()
 }
 
 /**
@@ -323,6 +331,8 @@ export class StockRobot extends FakeRobot {
   held: Held
   /** The files the robot's LittleFS holds, which the file requests read and change. */
   readonly files = new FileTree(STOCK_FILES)
+  /** Its mapping of a room, which begins off. */
+  readonly room = new FakeRoom(this)
   // Whether the feet still stand on the crab after the default stance was asked for outside STAND and WALK.
   private crabFeet = false
 
@@ -459,6 +469,9 @@ export class StockRobot extends FakeRobot {
         this.hold(key, camera)
         break
       }
+      case 'mappingSettings':
+        this.hold(key, request.mappingSettingsUpdate!)
+        break
     }
     return { [key]: this.shown(key) }
   }
@@ -485,7 +498,8 @@ export const stockRobot = () => {
     otaStatus: OtaStatusData.create(),
     animationStatus: AnimationStatus.create(),
     goalStatus: GoalStatus.create(),
-    powerStatus: PowerStatus.create()
+    powerStatus: PowerStatus.create(),
+    mappingStatus: MappingStatus.create()
   })
   robot.respond('featuresDataRequest', () => ({ featuresDataResponse: STOCK.features }))
   robot.respond('i2cScanDataRequest', () => ({
