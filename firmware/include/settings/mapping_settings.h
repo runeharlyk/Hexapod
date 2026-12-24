@@ -10,7 +10,8 @@ inline MappingSettings MappingSettings_defaults() { return api_MappingSettings_i
 inline void MappingSettings_read(const MappingSettings &settings, MappingSettings &proto) { proto = settings; }
 
 inline StateUpdateResult MappingSettings_update(const MappingSettings &proto, MappingSettings &settings) {
-    if (proto.walk_without_app == settings.walk_without_app) return StateUpdateResult::UNCHANGED;
+    if (proto.walk_without_app == settings.walk_without_app && proto.no_open_stairs == settings.no_open_stairs)
+        return StateUpdateResult::UNCHANGED;
     settings = proto;
     return StateUpdateResult::CHANGED;
 }

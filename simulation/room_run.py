@@ -37,6 +37,7 @@ STEP_S = 0.01  # between two looks of the mapping's task
 SCAN_MS = 50.0  # that the task takes over a scan, an estimate for the S3
 HEARD_S = 0.5  # between two signs of life of the app
 GOAL_PATIENCE = 120.0  # s for one goal
+LOOKING_PATIENCE = 600.0  # where it looks at every floor first
 LOOK_ROUND = 4.0  # s that it stands before the first goal, for the map to fill
 LIFT = 0.4  # m
 CARRY_S = 3.0
@@ -61,6 +62,7 @@ class Case:
     friction: float = 1.0  # the feet's on the floor; the model's own is 2.0
     ground_sensor: bool = False
     ground_until: float = math.inf  # s: the ground sensor falls silent
+    no_open_stairs: bool = False  # as the user vouches, so that it walks on floor that this sensor has not seen
     lower_floor: float = 0.0  # m: how high the floor lies where no box of the kind "floor" is
     by_hand: bool = False  # plain goal moves from place to place, so that only the place in the map is judged
 
@@ -82,12 +84,19 @@ FLAT = (walls(-5, -4, 5, 4) + [Box(-1.5, -1.0, 1.5, 1.0)]
            Box(-0.5, -4.0, 1.0, -3.4, 0.9), *legs(3.0, -1.7, 4.4, -0.9, 0.05, 0.72), Box(-5.0, -1.0, -4.4, 0.6, 0.6)])
 LAP = [(-3.0, 2.2), (0.0, 2.5), (3.0, 2.8), (3.2, -0.2), (2.9, -2.6), (0.0, -2.3), (-3.0, -2.0), (-3.2, 0.0)]
 
+# On the dark floor the third of the ground sensor's rows from the top shows a distance now and then.
+DARK_FLAT = FLAT + [Box(x0, y0, x1, y1, 0.0005, kind="dark floor") for x0, y0, x1, y1 in
+                    ((-4.0, 0.5, -2.0, 3.0), (0.0, 1.0, 1.0, 4.0), (2.0, -2.0, 4.0, -0.5), (-1.0, -3.4, 0.0, -1.0))]
+
 ACROSS = walls(-4, -3, 4, 3) + [Box(-4.0, 1.6, -3.4, 3.0, 2.0), Box(2.6, 2.2, 4.0, 3.0, 0.8),
                                 Box(2.9, -2.4, 3.5, -1.6, 0.9), Box(-2.5, -2.8, -1.4, -2.0, 1.2)]
 
 # An upper floor that ends 1.2 m ahead of the start, at a stair down of 18 cm.
 STAIR_AT = 1.2
 UPSTAIRS = ACROSS + [Box(-4.1, -3.1, 4.1, STAIR_AT, 0.0, -0.18, kind="floor")]
+# Where the robot starts and what for, by the angle in deg between its straight way there and the edge.
+STAIRS_MET = {90: ((0.0, 0.0), (0.0, 2.2)), 45: ((-1.0, 0.0), (1.2, 2.2)), 30: ((-1.7, 0.0), (1.4, 1.8)),
+              20: ((-1.5, 0.5), (1.5, 1.6)), 10: ((-1.8, 0.7), (1.9, 1.35))}
 
 CASES = {
     "room": Case("a furnished room of 8 x 6 m, 9 goals round it", LIVING_ROOM, ROUND_THE_ROOM),
@@ -112,12 +121,14 @@ CASES = {
     "low_seen": Case("the same with a sensor that looks at the ground", ACROSS + [Box(-0.6, 1.0, 0.6, 1.3, 0.08)],
                      [(0.0, 2.2), (0.0, 0.0)], ground_sensor=True),
     "room_seen": Case("the furnished room with that sensor", LIVING_ROOM, ROUND_THE_ROOM, ground_sensor=True),
-    "stair": Case("a stair down across the way, straight ahead", UPSTAIRS, [(0.0, 2.2), (0.0, -1.0)],
-                  ground_sensor=True, lower_floor=-0.18),
-    "stair_askew": Case("the same stair met at 45 deg", UPSTAIRS, [(1.2, 2.2), (0.0, -1.0)], start=(-1.0, 0.0),
-                        ground_sensor=True, lower_floor=-0.18),
-    "stair_along": Case("the same stair met at 20 deg, which the sensor sees late", UPSTAIRS, [(1.5, 1.7), (-1.5, -1.0)],
-                        start=(-2.0, 0.4), ground_sensor=True, lower_floor=-0.18),
+    "room_no_stairs": Case("the same, with the user's word that the home has no open stairs", LIVING_ROOM, ROUND_THE_ROOM,
+                           ground_sensor=True, no_open_stairs=True),
+    **{f"stair_{deg}": Case(f"a stair down across the way, met at {deg} deg", UPSTAIRS, [goal, (0.0, -1.0)], start=start,
+                            ground_sensor=True, lower_floor=-0.18) for deg, (start, goal) in STAIRS_MET.items()},
+    "flat_dark": Case("one lap of the flat with that sensor, the floor dark in parts", DARK_FLAT, LAP, start=(-3.2, 0.0),
+                      ground_sensor=True),
+    "flat_dark_no_stairs": Case("the same, with the user's word that the home has no open stairs", DARK_FLAT, LAP,
+                                start=(-3.2, 0.0), ground_sensor=True, no_open_stairs=True),
     "rug": Case("a rug of 12 mm across the way", ACROSS + [Box(-1.5, 0.8, 1.5, 2.0, 0.012, kind="floor")],
                 [(0.0, 2.4), (0.0, 0.0)], ground_sensor=True),
     "glass_seen": Case("the pane of glass with that sensor, which does not see it either",
@@ -171,6 +182,7 @@ class Result:
     walked: float = 0.0  # m
     seconds: float = 0.0
     tilt_deg: float = 0.0  # the greatest
+    foot_past: float = -math.inf  # m that the middle of a foot, lifted or not, came past an edge of its floor
     scans: int = 0
     poor_scans: int = 0
     lost: list[tuple[float, float]] = field(default_factory=list)  # when, and for how long
@@ -188,6 +200,10 @@ class Run:
         self.sim.start(*self.case.start, self.rng.uniform(-math.pi, math.pi))
         self.loop = FirmwareLoop(self.sim, TRI_GATE)
         self.nav = RoomWalk(Shape(lidar=tuple(room.LIDAR_AT), ground_sensor=self.case.ground_sensor))
+        self.nav.set_no_open_stairs(self.case.no_open_stairs)
+        self.patience = LOOKING_PATIENCE if self.case.ground_sensor and not self.case.no_open_stairs else GOAL_PATIENCE
+        self.upper_floor = np.array([(b.x0, b.y0, b.x1, b.y1) for b in self.case.boxes
+                                     if self.case.lower_floor and b.kind == "floor"])
         self.scan_s = scan_ms / 1000
         self.next_step = self.next_heard = 0.0
         self.result = Result(name, seed, build_of(scan_ms))
@@ -225,7 +241,7 @@ class Run:
         on_map = compose(self.map_from_world, (*goal, 0))[:2]
         given = new_ways = 0
         end = None  # none yet that a person at the app would leave it at
-        while end is None and self.now() - begun < GOAL_PATIENCE:
+        while end is None and self.now() - begun < self.patience:
             status = self.nav.status()
             if given == 0 or status.walk == Walk.ENDED:
                 if given and status.end not in (End.PLACE_LOST, End.GROUND_UNSEEN):
@@ -277,6 +293,10 @@ class Run:
             self.result.walked += math.hypot(truth[0] - self.history[-1][1], truth[1] - self.history[-1][2])
         self.history.append((now, *truth))
         self.result.tilt_deg = max(self.result.tilt_deg, self.sim.body_tilt_deg())
+        if len(self.upper_floor):
+            feet = self.sim.data.geom_xpos[self.sim.foot_geom_ids, None, :2]
+            past = np.maximum(self.upper_floor[:, :2] - feet, feet - self.upper_floor[:, 2:]).max(axis=2).min(axis=1)
+            self.result.foot_past = max(self.result.foot_past, float(past.max()))
         nav.note_motion()
         if now >= self.next_heard:
             self.next_heard = now + HEARD_S
@@ -378,7 +398,8 @@ class Run:
         half = len(self.lidar) * CELL_M / 2
         shade = np.where(self.low > 0, -60, self.lidar)
         ax.imshow(shade, origin="lower", extent=(-half, half, -half, half), cmap="Greys", vmin=-100, vmax=100)
-        colours = {"solid": "tab:orange", "glass": "tab:cyan", "black": "tab:purple", "floor": "tab:brown"}
+        colours = {"solid": "tab:orange", "glass": "tab:cyan", "black": "tab:purple", "floor": "tab:brown",
+                   "dark floor": "tab:gray"}
         for b in self.case.boxes:
             x, y, yaw = compose(self.map_from_world, (b.x0, b.y0, 0))
             ax.add_patch(Rectangle((x, y), b.x1 - b.x0, b.y1 - b.y0, angle=math.degrees(yaw), fill=False,
@@ -418,10 +439,16 @@ def run(name: str, seed: int, goals: int | None, scan_ms: float, out: Path) -> d
     return result
 
 
+def past(runs: list[dict]) -> str:
+    farthest = [r["foot_past"] for r in runs]
+    return "" if max(farthest) == -math.inf else f"{sum(f > 0 for f in farthest)}, {max(farthest):.3f}"
+
+
 def table(results: list[dict]) -> str:
     lines = ["| case | runs | goals reached | given again | new ways, most | place error, median / 95 % / worst (m) | heading, 95 % / worst (deg) | "
-             "odometry alone at the end (m) | walked (m) | touches | runs lost | map wrong |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "odometry alone at the end (m) | walked (m) | s a goal | touches | tilt, most (deg) | runs with a foot past an edge, "
+             "farthest (m) | runs lost | map wrong |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for name in CASES:
         of = [r for r in results if r["case"] == name]
         if not of:
@@ -435,7 +462,8 @@ def table(results: list[dict]) -> str:
             f"{max(p['worst'] for p in place):.3f} | {max(h['p95'] for h in heading):.1f} / "
             f"{max(h['worst'] for h in heading):.1f} | {min(r['odometry_error'] for r in of):.2f} to "
             f"{max(r['odometry_error'] for r in of):.2f} | {np.mean([r['walked'] for r in of]):.0f} "
-            f"| {sum(len(r['touches']) for r in of)} | {sum(bool(r['lost']) for r in of)} "
+            f"| {np.mean([g['seconds'] for g in goals] or [0]):.0f} | {sum(len(r['touches']) for r in of)} "
+            f"| {max(r['tilt_deg'] for r in of):.1f} | {past(of)} | {sum(bool(r['lost']) for r in of)} "
             f"| {max(r['map_wrong'] for r in of):.1%} |")
     return "\n".join(lines)
 

@@ -61,7 +61,7 @@ const BLIND_TO_GROUND =
 export const WALK_RISKS: Record<GroundSensorState, string> = {
   [GroundSensorState.GROUND_NO_SENSOR]: BLIND_TO_GROUND,
   [GroundSensorState.GROUND_SEEN]:
-    'The robot sees low things and drops ahead of it, but not glass, and an edge that runs along its way too late. Close off stairs, and stay near the switch.',
+    'The robot sees low things and drops ahead of it, but not glass. That it stops at every stair is tried in simulation only, so close off stairs, and stay near the switch.',
   [GroundSensorState.GROUND_UNSEEN]: `The sensor that looks at the ground ahead sees nothing now. ${BLIND_TO_GROUND}`,
   [GroundSensorState.UNRECOGNIZED]: BLIND_TO_GROUND
 }
