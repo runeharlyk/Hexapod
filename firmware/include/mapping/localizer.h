@@ -49,13 +49,28 @@ class Localizer {
     static constexpr float MIN_KNOWN_SHARE = 0.15f;
     static constexpr int JUDGED = 50;
     static constexpr int LOST_SCANS = 5;
+    // A place in doubt is held to more. Set down 1.2 m off in the furnished room, the robot found that 51 % agreed.
+    static constexpr float DOUBTED_FIT = 0.8f;
+    static constexpr int SURE_SCANS = 5; // in a row that end the doubt
 
     void restart() {
         _map.clear();
         _pull = {};
         _tracking = Tracking::STARTING;
         _poorScans = 0;
+        _doubted = false;
     }
+
+    /**
+     * The robot was blind for a while and may have been moved: until its place has proved right again nothing is drawn,
+     * and where it does not the place is lost.
+     */
+    void doubt() {
+        if (_tracking != Tracking::TRACKING) return;
+        _doubted = true;
+        _goodScans = _poorScans = 0;
+    }
+    bool sure() const { return _tracking == Tracking::TRACKING && !_doubted; }
 
     /** A new scan: corrects the pose and, where it fits and there is reason to, draws it into the map. */
     void add(const Scan& scan) {
@@ -78,15 +93,17 @@ class Localizer {
         _fit = ScanMatcher::fit(_map, scan, matched.pose);
         if (poor(_fit)) {
             _estimate = predicted;
+            _goodScans = 0;
             if (++_poorScans >= LOST_SCANS) _tracking = Tracking::LOST;
             return;
         }
-        _poorScans = 0;
+        if (_doubted && ++_goodScans >= SURE_SCANS) _doubted = false;
+        if (!_doubted) _poorScans = 0;
         const Point pulled = wellSeen(predicted, matched);
         _pull = {PULL_KEPT * _pull.x + pulled.x, PULL_KEPT * _pull.y + pulled.y};
         _estimate = matched;
         _mapFromOdometry = _estimate.pose * inverse(scan.odometry);
-        if (std::hypot(_pull.x, _pull.y) > PULLED_M) return;
+        if (_doubted || std::hypot(_pull.x, _pull.y) > PULLED_M) return;
         const Pose moved = inverse(_writtenAt) * _estimate.pose;
         if (std::hypot(moved.x, moved.y) >= WRITE_M || std::fabs(moved.yaw) >= WRITE_RAD ||
             scan.timeUs - _writtenUs >= WRITE_US)
@@ -94,9 +111,9 @@ class Localizer {
     }
 
     /** Looks for the robot all over the map, from a scan made standing still. Once found it tracks again. */
-    PlaceSearch::Result findPlace(const Scan& scan, DistanceField& workspace) {
+    PlaceSearch::Result findPlace(const Scan& scan, DistanceField& workspace, void (*rest)() = [] {}) {
         Pose found;
-        const PlaceSearch::Result result = _search.find(_map, scan, workspace, found);
+        const PlaceSearch::Result result = _search.find(_map, scan, workspace, found, rest);
         if (result == PlaceSearch::Result::FOUND) {
             _estimate = {found, SURE};
             _mapFromOdometry = found * inverse(scan.odometry);
@@ -104,6 +121,7 @@ class Localizer {
             _tracking = Tracking::TRACKING;
             _pull = {};
             _poorScans = 0;
+            _doubted = false;
         }
         return result;
     }
@@ -120,9 +138,10 @@ class Localizer {
 
     static float square(float value) { return value * value; }
 
-    static bool poor(const Fit& fit) {
+    bool poor(const Fit& fit) const {
         const int returns = fit.known() + fit.onUnseen;
-        return returns >= JUDGED && (fit.known() < MIN_KNOWN_SHARE * returns || fit.share() < POOR_FIT);
+        if (returns < JUDGED) return _doubted;
+        return fit.known() < MIN_KNOWN_SHARE * returns || fit.share() < (_doubted ? DOUBTED_FIT : POOR_FIT);
     }
 
     // How far the scan moved the pose, where it shows it well.
@@ -170,7 +189,9 @@ class Localizer {
     Pose _mapFromOdometry;
     Point _pull; // in the map's frame
     Fit _fit;
-    int _poorScans = 0;
+    int _poorScans = 0; // in a row, or since the doubt began
+    int _goodScans = 0; // in a row, in doubt
+    bool _doubted = false;
     Pose _writtenAt;
     int64_t _writtenUs = 0;
 };

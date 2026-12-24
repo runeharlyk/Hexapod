@@ -195,6 +195,29 @@ void test_a_robot_set_down_elsewhere_is_lost_and_then_found() {
     TEST_ASSERT_EQUAL(int(Tracking::TRACKING), int(walk.localizer->tracking()));
 }
 
+void test_a_place_in_doubt_is_proved_before_the_map_is_drawn_again() {
+    Walk walk(lidar_room::furnished(), {-1.0f, 0, 0});
+    walk.begin();
+    walk.scans(60);
+    TEST_ASSERT_TRUE(walk.localizer->sure());
+    const uint32_t writes = walk.localizer->map().writes();
+    walk.localizer->doubt();
+    walk.scans(Localizer::SURE_SCANS - 1);
+    TEST_ASSERT_FALSE(walk.localizer->sure());
+    TEST_ASSERT_EQUAL(writes, walk.localizer->map().writes());
+    walk.scan();
+    TEST_ASSERT_TRUE(walk.localizer->sure());
+    walk.scans(5);
+    TEST_ASSERT_GREATER_THAN(writes, walk.localizer->map().writes());
+
+    // Moved to where the walls still lie much as they did, half of what it sees agrees with the map.
+    walk.speed = 0;
+    walk.body.x += 1.2f;
+    walk.localizer->doubt();
+    walk.scans(2 * Localizer::LOST_SCANS);
+    TEST_ASSERT_FALSE(walk.localizer->sure() && walk.error().x > 0.1f);
+}
+
 // The feet walk on against something that holds the body: at 0.2 m/s the odometry leaves the room in 20 s.
 void test_a_robot_held_in_place_does_not_drag_the_map_along() {
     Walk walk(lidar_room::furnished(), {-1.0f, 0, 0});
@@ -288,6 +311,7 @@ int main() {
     RUN_TEST(test_the_end_of_a_corridor_corrects_the_way_along_it);
     RUN_TEST(test_a_person_who_leaves_leaves_no_wall);
     RUN_TEST(test_a_robot_set_down_elsewhere_is_lost_and_then_found);
+    RUN_TEST(test_a_place_in_doubt_is_proved_before_the_map_is_drawn_again);
     RUN_TEST(test_a_robot_held_in_place_does_not_drag_the_map_along);
     RUN_TEST(test_a_robot_carried_slowly_keeps_its_place_and_its_map);
     RUN_TEST(test_a_lost_robot_is_hardly_ever_put_where_it_is_not);

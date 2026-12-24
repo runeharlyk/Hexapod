@@ -93,7 +93,6 @@ class Packet:
     end: int
     distances: list[int]  # mm, 0 for no return
     arrival: float  # s
-    last_point: float  # s
 
 
 def rotation(roll: float, pitch: float, yaw: float) -> np.ndarray:
@@ -172,8 +171,6 @@ class RoomSim(HexapodSim):
         mujoco.mju_mat2Quat(quat, (true.reshape(3, 3) @ self._imu_tilt).ravel())
         out = np.empty(4)
         mujoco.mju_mulQuat(out, turn, quat)
-        self.measured_up = (2 * (out[1] * out[3] - out[0] * out[2]), 2 * (out[2] * out[3] + out[0] * out[1]),
-                            1 - 2 * (out[1] ** 2 + out[2] ** 2))
         return out
 
     def mean_gyro(self, start: float, end: float) -> np.ndarray:
@@ -254,7 +251,7 @@ class RoomSim(HexapodSim):
         last = self._gathered[-1][0]
         self.packets.append(Packet(hundredths(self._gathered[0][1]), hundredths(self._gathered[-1][1]),
                                    [max(round(r * 1000), 0) for _, _, r in self._gathered],
-                                   last + WIRE_S + self._rng.uniform(0, 0.003), last))
+                                   last + WIRE_S + self._rng.uniform(0, 0.003)))
         self._gathered = []
 
     def _look_at_ground(self) -> np.ndarray:

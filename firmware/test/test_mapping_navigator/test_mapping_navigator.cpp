@@ -35,10 +35,13 @@ struct Play {
     }
     MotionRequest go(Point goal) {
         navigator.goTo(goal, nowUs);
-        look();
         return look();
     }
     void assertState(NavigationState expected) const { TEST_ASSERT_EQUAL(int(expected), int(navigator.state())); }
+    void assertEnded(JourneyEnd why) const {
+        assertState(NavigationState::ENDED);
+        TEST_ASSERT_EQUAL(int(why), int(navigator.ended()));
+    }
 };
 
 } // namespace
@@ -70,7 +73,7 @@ void test_it_turns_to_the_way_and_walks_it_in_pieces() {
         play.look();
     }
     play.look();
-    play.assertState(NavigationState::REACHED);
+    play.assertEnded(JourneyEnd::REACHED);
 }
 
 void test_something_ahead_ends_the_walk_and_a_new_way_is_sought() {
@@ -140,7 +143,7 @@ void test_a_walk_that_settles_at_its_end_is_no_bump() {
     for (int scan = 0; scan < 30; scan++) TEST_ASSERT_FALSE(play.look().cancel);
 }
 
-void test_a_lost_place_stops_the_walk_until_it_is_found() {
+void test_a_lost_place_ends_the_journey() {
     Play play;
     play.way = {{0, 3}};
     play.go({0, 3});
@@ -148,12 +151,10 @@ void test_a_lost_place_stops_the_walk_until_it_is_found() {
     play.look();
     play.placeKnown = false;
     TEST_ASSERT_TRUE(play.look().cancel);
+    play.assertEnded(JourneyEnd::PLACE_LOST);
     play.motion = GoalState::CANCELLED;
-    play.nowUs += 5000000;
-    TEST_ASSERT_FALSE(play.look().start.has_value());
-    play.assertState(NavigationState::WAITING);
     play.placeKnown = true;
-    TEST_ASSERT_TRUE(play.look().start.has_value());
+    for (int scan = 0; scan < 100; scan++) TEST_ASSERT_FALSE(play.look().start.has_value());
 }
 
 void test_a_walk_off_its_line_is_planned_again() {
@@ -167,7 +168,7 @@ void test_a_walk_off_its_line_is_planned_again() {
     TEST_ASSERT_TRUE(play.look().cancel);
 }
 
-void test_a_stick_or_a_mode_change_ends_the_journey() {
+void test_a_move_ended_by_another_ends_the_journey() {
     Play play;
     play.way = {{0, 3}};
     play.go({0, 3});
@@ -175,36 +176,99 @@ void test_a_stick_or_a_mode_change_ends_the_journey() {
     play.look();
     play.motion = GoalState::CANCELLED;
     play.look();
-    play.assertState(NavigationState::TAKEN_OVER);
+    play.assertEnded(JourneyEnd::REFUSED);
     TEST_ASSERT_FALSE(play.look().start.has_value());
 }
 
-void test_without_a_way_it_keeps_looking_and_then_gives_up() {
+void test_a_goal_no_way_leads_to_is_given_up_at_once() {
     Play play;
     play.result = PlanResult::NO_WAY;
+    TEST_ASSERT_FALSE(play.go({0, 3}).start.has_value());
+    play.assertEnded(JourneyEnd::NO_WAY);
+    play.result = PlanResult::GOAL_CLOSED;
     play.go({0, 3});
+    play.assertEnded(JourneyEnd::GOAL_CLOSED);
+}
+
+// Someone stands in the door the robot was on its way to.
+void test_a_way_that_closes_is_waited_for_and_then_given_up() {
+    Play play;
+    play.way = {{0, 3}};
+    play.go({0, 3});
+    play.result = PlanResult::NO_WAY;
+    play.navigator.avoid(play.nowUs);
+    play.plans = 0;
     int looks = 0;
     for (; looks < 1000 && play.navigator.active(); looks++) TEST_ASSERT_FALSE(play.look().start.has_value());
-    play.assertState(NavigationState::FAILED);
+    play.assertEnded(JourneyEnd::NO_WAY);
     TEST_ASSERT_INT_WITHIN(25, Navigator::GIVE_UP_US / SCAN_US, looks);
     TEST_ASSERT_INT_WITHIN(3, Navigator::GIVE_UP_US / Navigator::RETRY_US, play.plans);
 }
 
-void test_a_new_goal_and_a_stop_end_the_move_under_way() {
+// Glass: each walk ends at it, and no way brings the goal nearer for good.
+void test_after_too_many_new_ways_the_goal_is_given_up() {
+    Play play;
+    play.way = {{0, 3}};
+    play.navigator.goTo({0, 3}, play.nowUs);
+    int walks = 0;
+    while (play.navigator.active() && walks < 100) {
+        play.motion = GoalState::REACHED;
+        play.nowUs += Navigator::REST_US;
+        if (!play.look().start) continue;
+        walks++;
+        play.motion = GoalState::RUNNING;
+        play.look();
+        play.navigator.avoid(play.nowUs);
+    }
+    play.assertEnded(JourneyEnd::TOO_MANY_WAYS);
+    TEST_ASSERT_EQUAL(Navigator::MOST_NEW_WAYS + 1, walks);
+}
+
+// To and fro between two ways, each as long as what is left, with no walk stopped by anything.
+void test_moves_that_bring_the_goal_no_nearer_count_as_new_ways() {
+    Play play;
+    play.navigator.goTo({0, 3}, play.nowUs);
+    int moves = 0;
+    while (play.navigator.active() && moves < 1000) {
+        play.robot.y = moves % 2 ? 0.5f : -0.5f;
+        play.way = {{play.robot.y, 3}};
+        play.motion = GoalState::REACHED;
+        play.nowUs += Navigator::START_US;
+        moves += play.look().start.has_value();
+    }
+    play.assertEnded(JourneyEnd::TOO_MANY_WAYS);
+}
+
+void test_a_long_way_without_a_stop_counts_none() {
+    Play play;
+    play.way = {{0, 30}};
+    MotionRequest request = play.go({0, 30});
+    for (int moves = 0; moves < 40 && play.navigator.active(); moves++) {
+        if (request.start) play.robot.y += request.start->distance;
+        play.motion = GoalState::REACHED;
+        play.nowUs += Navigator::START_US;
+        play.look();
+        request = play.look();
+    }
+    play.assertEnded(JourneyEnd::REACHED);
+    TEST_ASSERT_EQUAL(0, play.navigator.newWays());
+}
+
+void test_a_stopped_journey_says_why_and_a_new_goal_starts_afresh() {
     Play play;
     play.way = {{0, 3}};
     play.go({0, 3});
-    play.motion = GoalState::RUNNING;
+    play.navigator.avoid(play.nowUs);
+    play.nowUs += Navigator::REST_US;
     play.look();
-    play.navigator.goTo({1, 0}, play.nowUs);
-    TEST_ASSERT_TRUE(play.look().cancel);
-    play.motion = GoalState::CANCELLED;
-    TEST_ASSERT_TRUE(play.look().start.has_value());
-    play.motion = GoalState::RUNNING;
-    play.look();
-    play.navigator.stop();
-    TEST_ASSERT_TRUE(play.look().cancel);
-    play.assertState(NavigationState::IDLE);
+    TEST_ASSERT_EQUAL(1, play.navigator.newWays());
+    play.navigator.stop(JourneyEnd::LINK_LOST);
+    play.assertEnded(JourneyEnd::LINK_LOST);
+    play.navigator.stop(JourneyEnd::STOPPED); // over already
+    play.assertEnded(JourneyEnd::LINK_LOST);
+    TEST_ASSERT_TRUE(play.go({0, 3}).start.has_value());
+    TEST_ASSERT_EQUAL(int(JourneyEnd::NONE), int(play.navigator.ended()));
+    TEST_ASSERT_EQUAL(0, play.navigator.newWays());
 }
 
 int main() {
@@ -214,10 +278,14 @@ int main() {
     RUN_TEST(test_what_lies_past_the_walks_end_does_not_stop_it);
     RUN_TEST(test_a_walk_that_gets_nowhere_ends_as_a_bump);
     RUN_TEST(test_a_walk_that_settles_at_its_end_is_no_bump);
-    RUN_TEST(test_a_lost_place_stops_the_walk_until_it_is_found);
+    RUN_TEST(test_a_lost_place_ends_the_journey);
     RUN_TEST(test_a_walk_off_its_line_is_planned_again);
-    RUN_TEST(test_a_stick_or_a_mode_change_ends_the_journey);
-    RUN_TEST(test_without_a_way_it_keeps_looking_and_then_gives_up);
-    RUN_TEST(test_a_new_goal_and_a_stop_end_the_move_under_way);
+    RUN_TEST(test_a_move_ended_by_another_ends_the_journey);
+    RUN_TEST(test_a_goal_no_way_leads_to_is_given_up_at_once);
+    RUN_TEST(test_a_way_that_closes_is_waited_for_and_then_given_up);
+    RUN_TEST(test_after_too_many_new_ways_the_goal_is_given_up);
+    RUN_TEST(test_moves_that_bring_the_goal_no_nearer_count_as_new_ways);
+    RUN_TEST(test_a_long_way_without_a_stop_counts_none);
+    RUN_TEST(test_a_stopped_journey_says_why_and_a_new_goal_starts_afresh);
     return UNITY_END();
 }

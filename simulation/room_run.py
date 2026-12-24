@@ -1,9 +1,10 @@
-"""Walks the robot through simulated rooms with the firmware's own mapping, way-finding, goal moves and gait, and
-measures them against the truth. Everything is simulated: room, lidar, floor and robot.
+"""Walks the robot through simulated rooms with the firmware's own mapping, way-finding, goal moves, gait and rules for
+walking by itself, and measures them against the truth. Everything is simulated: room, lidar, floor and robot.
 
     python room_run.py                       # every case, 5 seeds each
     python room_run.py --case glass --seeds 2 --goals 1
     python room_run.py --table               # the results so far
+    python room_run.py --scan-ms 150         # with a processor that takes so long over a scan
 
 Each run is a process of its own and leaves runs/rooms/<case>_<seed>.json and .png. A finished run is not run again
 unless the firmware's library or the simulation has changed since, or with --fresh.
@@ -21,10 +22,10 @@ from pathlib import Path
 import numpy as np
 from tqdm import tqdm
 
-from src.sim import room, room_navigation, virtual_robot
+from src.sim import room, room_walk, virtual_robot
 from src.sim.firmware_loop import FirmwareLoop
 from src.sim.room import Box, Errors, Person, RoomSim, legs, walls
-from src.sim.room_navigation import CELL_M, ENDED, Navigation, RoomNavigation, Shape, Tracking
+from src.sim.room_walk import CELL_M, End, Map, RoomWalk, Shape, Tracking, Walk
 
 OUT = Path(__file__).parent / "runs" / "rooms"
 
@@ -32,9 +33,9 @@ TRI_GATE = 0
 FORWARD, TURN = 0, 2  # GoalKind
 SETTLING, RUNNING = 1, 2  # GoalState
 SPEED = 1.0  # share of the gait's top speed
-HEIGHT = 0.070  # m, the femur axes above the floor at the posture asked for: the robot's own belief, not the truth
-IMU_LATE = 0.005  # s that the IMU's reading is older than its time stamp
-ANSWER_LATE = 0.05  # s from the end of a scan's packets to the robot being told, for the time the S3 needs
+STEP_S = 0.01  # between two looks of the mapping's task
+SCAN_MS = 50.0  # that the task takes over a scan, an estimate for the S3
+HEARD_S = 0.5  # between two signs of life of the app
 GOAL_PATIENCE = 120.0  # s for one goal
 LIFT = 0.4  # m
 CARRY_S = 3.0
@@ -122,6 +123,8 @@ class GoalResult:
     end: str
     seconds: float
     off: float  # m from the goal, in truth
+    given: int = 1  # times: the operator gives it again after a lost place was found
+    new_ways: int = 0  # the most in one walk
 
 
 @dataclass
@@ -155,22 +158,22 @@ class Result:
 
 
 class Run:
-    def __init__(self, name: str, seed: int, goals: int | None):
+    def __init__(self, name: str, seed: int, goals: int | None = None, scan_ms: float = SCAN_MS):
         self.case = CASES[name]
         self.rng = np.random.default_rng([seed, *name.encode()])
         self.errors = Errors.draw(self.rng, self.case.friction)
         self.sim = RoomSim(self.case.boxes, self.case.person, self.errors, self.rng)
         self.sim.start(*self.case.start, self.rng.uniform(-math.pi, math.pi))
         self.loop = FirmwareLoop(self.sim, TRI_GATE)
-        self.nav = RoomNavigation(Shape(lidar=tuple(room.LIDAR_AT)), SPEED)
-        self.result = Result(name, seed, build_of())
+        self.nav = RoomWalk(Shape(lidar=tuple(room.LIDAR_AT)))
+        self.scan_s = scan_ms / 1000
+        self.next_step = self.next_heard = 0.0
+        self.result = Result(name, seed, build_of(scan_ms))
         self.goals = self.case.goals[:goals]
-        self.waiting: list[tuple[float, room_navigation.Request]] = []
         self.history: list[tuple[float, float, float, float]] = []  # the truth: s, x, y, yaw
         self.track: list[tuple[float, ...]] = []  # s, then the truth and the estimate in the map's frame
         self.map_from_world = None
         self.odometry_from_world = None
-        self.last_point = 0.0
         self.lost_since: float | None = None
         self.carried = False
 
@@ -197,28 +200,36 @@ class Run:
             self.result.goals.append(GoalResult(goal, "BY_HAND", self.now() - begun,
                                                 math.hypot(x - goal[0], y - goal[1])))
             return
-        self.nav.go_to(*compose(self.map_from_world, (*goal, 0))[:2], begun)
-        self.tick()
-        while self.nav.status().navigation not in ENDED and self.now() - begun < GOAL_PATIENCE:
+        on_map = compose(self.map_from_world, (*goal, 0))[:2]
+        given = new_ways = 0
+        end = None  # none yet that a person at the app would leave it at
+        while end is None and self.now() - begun < GOAL_PATIENCE:
+            status = self.nav.status()
+            if given == 0 or status.walk == Walk.ENDED:
+                if given and status.end != End.PLACE_LOST:
+                    end = status.end
+                elif status.map == Map.TRACKING and self.nav.go_to(*on_map) == 202:
+                    given += 1
+            new_ways = max(new_ways, status.new_ways)
             self.tick()
             if carry and carry.after and not self.carried and self.now() - begun >= carry.after:
                 self.carry(carry.to)
-        end = self.nav.status().navigation
-        if end not in ENDED:
-            self.nav.stop()
+        if end is None:
+            self.loop.goal_cancel()
             for _ in range(200):
                 self.tick()
         x, y, _ = self.sim.truth()
-        self.result.goals.append(GoalResult(goal, end.name if end in ENDED else "TIMED_OUT", self.now() - begun,
-                                            math.hypot(x - goal[0], y - goal[1])))
+        self.result.goals.append(GoalResult(goal, end.name if end else "TIMED_OUT", self.now() - begun,
+                                            math.hypot(x - goal[0], y - goal[1]), given, new_ways))
 
     def walk_by_hand(self, goal: tuple[float, float]) -> None:
         x, y, yaw = self.sim.truth()
         dx, dy = goal[0] - x, goal[1] - y
         turn = math.remainder(math.atan2(-dx, dy) - yaw, 2 * math.pi)
-        for request in (room_navigation.Request(TURN, 0, turn, SPEED),
-                        room_navigation.Request(FORWARD, math.hypot(dx, dy), 0, SPEED)):
-            self.answer(request)
+        for kind, distance, angle in ((TURN, 0, turn), (FORWARD, math.hypot(dx, dy), 0)):
+            status = self.loop.goal_move(kind, distance, angle, 0, SPEED, TRI_GATE, 0, 0, 0, 0)
+            if status != 202:
+                raise RuntimeError(f"the firmware answered a goal move with {status}")
             self.tick()
             while int(self.loop.goal_status()[1]) in (SETTLING, RUNNING):
                 self.tick()
@@ -244,33 +255,32 @@ class Run:
             self.result.walked += math.hypot(truth[0] - self.history[-1][1], truth[1] - self.history[-1][2])
         self.history.append((now, *truth))
         self.result.tilt_deg = max(self.result.tilt_deg, self.sim.body_tilt_deg())
-        nav.add_motion(self.sim.imu_read + IMU_LATE, self.loop.odometry(), self.sim.measured_up, HEIGHT)
-        while self.sim.packets and self.sim.packets[0].arrival <= now:
-            packet = self.sim.packets.pop(0)
-            if nav.add_packet(packet.start, packet.end, packet.distances, packet.arrival):
-                self.ask(nav.update(now, int(self.loop.goal_status()[1])), now)
-                self.judge(self.last_point)
-            self.last_point = packet.last_point
-        for t, points in self.sim.ground_looks:
-            if self.case.ground_sensor and len(points):
-                self.ask(nav.add_ground(points, t), now)
-        self.sim.ground_looks.clear()
-        while self.waiting and self.waiting[0][0] <= now:
-            self.answer(self.waiting.pop(0)[1])
+        nav.note_motion()
+        if now >= self.next_heard:
+            self.next_heard = now + HEARD_S
+            nav.client_heard()
+        if now >= self.next_step:
+            self.next_step = now + STEP_S
+            self.step(now)
         self.feel(now)
 
-    def ask(self, request, now: float) -> None:
-        if request is not None:
-            self.waiting.append((now + ANSWER_LATE, request))
-
-    def answer(self, request) -> None:
-        if request.kind is None:
-            self.loop.goal_cancel()
-            return
-        status = self.loop.goal_move(request.kind, request.distance, request.angle, 0, request.speed, TRI_GATE, 0, 0,
-                                     0, 0)
-        if status != 202:
-            raise RuntimeError(f"the firmware answered a goal move with {status}")
+    def step(self, now: float) -> None:
+        """The mapping's task at the end of its work, which it began `scan_s` ago with what had arrived by then."""
+        nav, begun = self.nav, now - self.scan_s
+        # The firmware's clock starts with the robot.
+        behind = nav.clock() - now
+        while self.sim.packets and self.sim.packets[0].arrival <= begun:
+            packet = self.sim.packets.pop(0)
+            nav.add_packet(packet.start, packet.end, packet.distances, packet.arrival + behind)
+        before = nav.status().scan_at
+        nav.step()
+        if (at := nav.status().scan_at) != before:
+            self.next_step = now + self.scan_s
+            self.judge(at - behind)
+        while self.sim.ground_looks and self.sim.ground_looks[0][0] <= begun:
+            t, points = self.sim.ground_looks.pop(0)
+            if self.case.ground_sensor and len(points):
+                nav.add_ground(points, t + behind)
 
     def judge(self, at: float) -> None:
         """Compares the place in the map with where the robot truly was at the scan's end."""
@@ -367,14 +377,14 @@ class Run:
         plt.close(fig)
 
 
-def build_of() -> str:
-    """Tells results apart by the code that made them."""
-    files = [virtual_robot.LIBRARY, Path(room.__file__), Path(room_navigation.__file__), Path(__file__)]
-    return hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest()[:12]
+def build_of(scan_ms: float) -> str:
+    """Tells results apart by the code that made them and the processor it ran on."""
+    files = [virtual_robot.LIBRARY, Path(room.__file__), Path(room_walk.__file__), Path(__file__)]
+    return hashlib.sha256(b"".join(f.read_bytes() for f in files) + str(scan_ms).encode()).hexdigest()[:12]
 
 
-def run(name: str, seed: int, goals: int | None, out: Path) -> dict:
-    one = Run(name, seed, goals)
+def run(name: str, seed: int, goals: int | None, scan_ms: float, out: Path) -> dict:
+    one = Run(name, seed, goals, scan_ms)
     result = asdict(one.go())
     result["errors"] = asdict(one.errors)
     one.draw(out / f"{name}_{seed}.png")
@@ -386,9 +396,9 @@ def run(name: str, seed: int, goals: int | None, out: Path) -> dict:
 
 
 def table(results: list[dict]) -> str:
-    lines = ["| case | runs | goals reached | place error, median / 95 % / worst (m) | heading, 95 % / worst (deg) | "
+    lines = ["| case | runs | goals reached | given again | new ways, most | place error, median / 95 % / worst (m) | heading, 95 % / worst (deg) | "
              "odometry alone at the end (m) | walked (m) | touches | runs lost | map wrong |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for name in CASES:
         of = [r for r in results if r["case"] == name]
         if not of:
@@ -397,6 +407,7 @@ def table(results: list[dict]) -> str:
         place, heading = [r["place_error"] for r in of], [r["heading_error"] for r in of]
         lines.append(
             f"| {name} | {len(of)} | {sum(g['end'] == 'REACHED' for g in goals)} of {len(goals)} "
+            f"| {sum(max(g['given'] - 1, 0) for g in goals)} | {max((g['new_ways'] for g in goals), default=0)} "
             f"| {np.median([p['median'] for p in place]):.3f} / {max(p['p95'] for p in place):.3f} / "
             f"{max(p['worst'] for p in place):.3f} | {max(h['p95'] for h in heading):.1f} / "
             f"{max(h['worst'] for h in heading):.1f} | {min(r['odometry_error'] for r in of):.2f} to "
@@ -412,6 +423,7 @@ def main() -> int:
     parser.add_argument("--seeds", type=int, default=5)
     parser.add_argument("--goals", type=int, help="only the first so many goals of each case")
     parser.add_argument("--limit", type=int, help="only the first so many runs")
+    parser.add_argument("--scan-ms", type=float, default=SCAN_MS, help="that the mapping's task takes over a scan")
     parser.add_argument("--jobs", type=int, default=min(12, os.cpu_count() or 1))
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--fresh", action="store_true", help="run again what is there already")
@@ -419,7 +431,7 @@ def main() -> int:
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     virtual_robot.native_library()  # built once, before the processes load it
-    build = build_of()
+    build = build_of(args.scan_ms)
     wanted = [(name, seed) for seed in range(args.seeds) for name in args.case or CASES][:args.limit]
     done = [json.loads(p.read_text()) for name, seed in wanted
             if (p := args.out / f"{name}_{seed}.json").exists() and not args.fresh]
@@ -429,7 +441,7 @@ def main() -> int:
     todo = [] if args.table else [w for w in wanted if w not in ready]
     failed = 0
     with ProcessPoolExecutor(args.jobs, max_tasks_per_child=1) as pool:
-        futures = {pool.submit(run, name, seed, args.goals, args.out): (name, seed) for name, seed in todo}
+        futures = {pool.submit(run, name, seed, args.goals, args.scan_ms, args.out): (name, seed) for name, seed in todo}
         for future in tqdm(as_completed(futures), total=len(futures), disable=not futures):
             try:
                 done.append(future.result())
