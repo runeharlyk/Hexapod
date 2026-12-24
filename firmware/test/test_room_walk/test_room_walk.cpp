@@ -9,9 +9,11 @@
 #include <unity.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <memory>
 #include <vector>
+#include <ground_scene.h>
 #include <lidar_room.h>
 #include <imu_frame.h>
 #include <mapping/room_walk.h>
@@ -23,24 +25,32 @@ namespace {
 
 constexpr float DEG = PI / 180;
 constexpr LidarMount MOUNT {.x = 0, .y = -0.05f, .z = 0.08f};
-constexpr int64_t STEP_US = 10000;
+constexpr int64_t STEP_US = 10000, LOOK_US = 66667;
 
 const int transport = 0;
 const GoalOwner APP {&transport, 1}, OTHER_CLIENT {&transport, 2};
 
 /** The robot in the room, on feet that do not slip, and its mapping task beside the control loop. */
 struct World {
+    explicit World(std::optional<GroundMount> groundSensor)
+        : walk(std::make_unique<RoomWalk>(robot.hexapod(), RobotShape {.lidar = MOUNT, .ground = groundSensor})),
+          groundRuns(groundSensor.has_value()) {}
+
     VirtualRobot robot;
-    std::unique_ptr<RoomWalk> walk = std::make_unique<RoomWalk>(robot.hexapod(), RobotShape {.lidar = MOUNT});
+    std::unique_ptr<RoomWalk> walk;
     lidar_room::Lidar lidar {lidar_room::furnished(), MOUNT};
     std::vector<socket_message_MappingStatus> pushes;
     MappingStatusBus::Handle listener =
         MappingStatusBus::subscribe([this](const socket_message_MappingStatus& s) { pushes.push_back(s); });
 
+    ground_scene::Ground ground = ground_scene::flat;
+    ground_scene::Sensor groundSensor;
+    bool groundRuns;
     bool lidarRuns = true, taskRuns = true, appSends = true;
     float tilt = 0;      // of the gravity the IMU reads, forwards
     float aside = 0;     // m along x that the robot was carried, unseen by its odometry
     float appHeight = 0; // the app's slider, in each of its heartbeats
+    float height = 0;    // m, of the body, at its last report
     unsigned goalMoves = 0;
 
     void tick() {
@@ -58,9 +68,14 @@ struct World {
         }
         robot.tick();
         walk->noteMotion(host_clock::nowUs());
+        if (const auto body = robot.hexapod().bodyMotion(now)) height = body->height;
         const OdometryEstimate at = robot.odometry();
         _been.push_back({host_clock::nowUs(), {at.x + aside, at.y, at.yaw}});
         turnLidar();
+        if (groundRuns && now / LOOK_US != (now - VirtualRobot::TICK_US) / LOOK_US) {
+            walk->addLook(
+                groundSensor.look(ground, {.x = at.x + aside, .y = at.y, .yaw = at.yaw, .height = height}, now));
+        }
         if (taskRuns && host_clock::nowUs() / STEP_US != (host_clock::nowUs() - VirtualRobot::TICK_US) / STEP_US)
             walk->step();
         const uint32_t id = robot.goalStatus().id;
@@ -147,9 +162,9 @@ struct World {
 // One at a time, as one VirtualRobot exists at a time. A failed assertion leaves its test without unwinding.
 std::unique_ptr<World> current;
 
-World& newWorld() {
+World& newWorld(std::optional<GroundMount> groundSensor = std::nullopt) {
     current.reset();
-    current = std::make_unique<World>();
+    current = std::make_unique<World>(groundSensor);
     return *current;
 }
 
@@ -409,10 +424,62 @@ void test_the_status_goes_out_on_a_change_alone() {
     for (size_t i = 1; i < w.pushes.size(); i++) {
         const auto &a = w.pushes[i - 1], &b = w.pushes[i];
         TEST_ASSERT_TRUE(a.map != b.map || a.walk != b.walk || a.end != b.end || a.walk_id != b.walk_id ||
-                         a.new_ways != b.new_ways || a.path_cm_count != b.path_cm_count ||
+                         a.new_ways != b.new_ways || a.ground != b.ground || a.path_cm_count != b.path_cm_count ||
                          !std::equal(a.path_cm, a.path_cm + a.path_cm_count, b.path_cm));
     }
     TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.pushes.back().end);
+}
+
+void test_a_stair_across_the_room_is_not_walked_down() {
+    World& w = newWorld(GroundMount {});
+    constexpr float EDGE = 1.0f;
+    w.ground = [](float, float y) { return y > EDGE ? -0.18f : 0; };
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(socket_message_GroundSensorState_GROUND_SEEN, w.walk->status().ground);
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.8f}, APP).status);
+    float farthest = 0, foremost = 0;
+    w.until(
+        [&] {
+            const OdometryEstimate at = w.robot.odometry();
+            farthest = std::max(farthest, at.y);
+            const auto& feet = w.robot.bodyState().feet;
+            float ground = feet[0][2];
+            for (const auto& foot : feet) ground = std::min(ground, foot[2]);
+            for (const auto& foot : feet) {
+                const Point p = Pose {at.x, at.y, at.yaw} * Point {foot[0] / 1000, foot[1] / 1000};
+                if (foot[2] < ground + 1) foremost = std::max(foremost, p.y);
+            }
+            return w.ended();
+        },
+        240);
+    printf("the body %.2f m before the stair, a standing foot %.3f m\n", EDGE - farthest, EDGE - foremost);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.5f, farthest);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.0f, EDGE - foremost);
+    TEST_ASSERT_NOT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+}
+
+void test_a_ground_sensor_that_falls_silent_ends_the_walk_and_the_next_goes_without_it() {
+    for (const bool blind : {false, true}) {
+        World& w = newWorld(GroundMount {});
+        w.walkUp();
+        if (blind)
+            w.groundSensor.blind = true;
+        else
+            w.groundRuns = false;
+        const float after = w.until([&] { return w.ended(); }, 2);
+        TEST_ASSERT_FLOAT_WITHIN(0.12f, 0.5f, after);
+        w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_GROUND_UNSEEN);
+        TEST_ASSERT_EQUAL(socket_message_GroundSensorState_GROUND_UNSEEN, w.walk->status().ground);
+        TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.8f}, APP).status);
+        w.until([&] { return w.ended(); }, 30);
+        TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+    }
+}
+
+void test_a_robot_without_the_ground_sensor_says_so() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(socket_message_GroundSensorState_GROUND_NO_SENSOR, w.walk->status().ground);
 }
 
 int main() {
@@ -432,5 +499,8 @@ int main() {
     RUN_TEST(test_the_apps_sliders_do_not_change_the_walks_posture);
     RUN_TEST(test_it_walks_no_faster_than_the_tripod_gait_at_the_neutral_posture);
     RUN_TEST(test_the_status_goes_out_on_a_change_alone);
+    RUN_TEST(test_a_stair_across_the_room_is_not_walked_down);
+    RUN_TEST(test_a_ground_sensor_that_falls_silent_ends_the_walk_and_the_next_goes_without_it);
+    RUN_TEST(test_a_robot_without_the_ground_sensor_says_so);
     return UNITY_END();
 }

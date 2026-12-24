@@ -21,13 +21,15 @@ std::unique_ptr<RoomWalk> walk;
 extern "C" {
 
 // Starts mapping, on the robot reset() made last. The lidar's place in the body frame and the radius of the robot's own
-// returns; the needed and the wished clearance; the half width and the front of the footprint. In m.
+// returns; the needed and the wished clearance; the half width and the front of the footprint. In m. `groundSensor`:
+// whether it looks at the ground ahead, from where GroundMount says.
 API void mappingReset(float x, float y, float z, float selfRadius, float needed, float wished, float halfWidth,
-                      float front) {
+                      float front, bool groundSensor) {
     RobotShape shape;
     shape.lidar = {.x = x, .y = y, .z = z, .selfRadius = selfRadius};
     shape.clearance = {.needed = needed, .wished = wished};
     shape.footprint = {.halfWidth = halfWidth, .front = front};
+    if (groundSensor) shape.ground.emplace();
     walk = std::make_unique<RoomWalk>(hostRobot().hexapod(), shape);
     walk->setMapping(true);
 }
@@ -46,12 +48,13 @@ API void mappingPacket(int startAngle, int endAngle, const uint16_t distanceMm[1
     walk->addPacket(packet, static_cast<int64_t>(arrivalUs));
 }
 
-// `count` points in the body frame, x, y and z each, of a sensor that looks at the ground.
-API void mappingGround(const float* points, int count, double timeUs) {
-    BodyPoint buffer[64];
-    count = std::min(count, 64);
-    for (int i = 0; i < count; i++) buffer[i] = {points[3 * i], points[3 * i + 1], points[3 * i + 2]};
-    walk->addGround(buffer, count, static_cast<int64_t>(timeUs));
+// A look of the VL53L5CX, in its own order of the zones.
+API void mappingLook(const uint16_t depthMm[64], const uint8_t status[64], double timeUs) {
+    GroundLook look;
+    look.timeUs = static_cast<int64_t>(timeUs);
+    std::copy(depthMm, depthMm + GroundLook::ZONES, look.depthMm.begin());
+    std::copy(status, status + GroundLook::ZONES, look.status.begin());
+    walk->addLook(look);
 }
 
 API void mappingStep() { walk->step(); }

@@ -10,8 +10,8 @@
   import { notifications } from '#lib/components/toasts/notifications.ts'
   import { followMap } from '#lib/mapping/map-feed.ts'
   import { CELL_M, CELLS_ACROSS, RoomMap, type Place } from '#lib/mapping/room-map.ts'
-  import { isWalking, MAP_STATES, roomWalk, walkLine } from '#lib/mapping/room-walk.ts'
-  import { MapPose, MapState } from '#lib/platform_shared/message.ts'
+  import { isWalking, MAP_STATES, roomWalk, WALK_RISKS, walkLine } from '#lib/mapping/room-walk.ts'
+  import { GroundSensorState, MapPose, MapState } from '#lib/platform_shared/message.ts'
   import { mappingState } from '#lib/robot/state.ts'
   import { dataBroker } from '#lib/transport/databroker.ts'
   import MapCanvas from './MapCanvas.svelte'
@@ -34,6 +34,7 @@
   const mapping = $derived(status !== undefined && status.map !== MapState.MAP_OFF)
   const placed = $derived(live && status?.map === MapState.MAP_TRACKING)
   const walking = $derived(status !== undefined && isWalking(status))
+  const ground = $derived(status?.ground ?? GroundSensorState.GROUND_NO_SENSOR)
   const chosen = $derived(x === null || y === null ? null : { x, y })
   const path = $derived.by((): Place[] => {
     const corners = status?.pathCm ?? []
@@ -164,13 +165,22 @@
 
 <Section
   title="Walk to a goal"
-  description="Click a place on the map, or give it in metres from where the robot stood at the first scan: x to its right, y ahead. The robot must stand or walk. It does not see glass or what is lower than its lidar, so stay near the switch."
+  description="Click a place on the map, or give it in metres from where the robot stood at the first scan: x to its right, y ahead. The robot must stand or walk."
   icon={MdiController}
 >
   {@const line = status && walkLine(status)}
   {#if line}
     <p class="text-sm" role="status" aria-label="Walk">{line}</p>
   {/if}
+  <p
+    class="text-sm {ground === GroundSensorState.GROUND_UNSEEN ?
+      'text-warning'
+    : 'text-base-content/70'}"
+    role="note"
+    aria-label="Risks"
+  >
+    {WALK_RISKS[ground]}
+  </p>
   <form class="grid gap-4" onsubmit={go}>
     <Field label="x [m]" for="goal-x">
       <input
