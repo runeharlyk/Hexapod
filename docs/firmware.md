@@ -465,6 +465,10 @@ So a bus that hangs, a task that does not run and a sensor that does not answer 
   So while the servos have power the board refuses the [task table](#task-table), whose snapshot masks them for an estimated 2 to 4 ms, and repeats its last figure for the largest free block, whose search walks the heap.
 - After a cut the motion goes to `DEACTIVATED`, as after any other loss of the servos.
 
+**Flash writes** wait on this board until no servo has been asked to move for a second, or none has power (`ServoController::still`, `include/power/flash_writes.h`), since no proof is possible while the flash is written and a side above 9.5 A at that moment would cost a walking robot its servos.
+A changed setting is in force at once and only its file waits; power lost before then leaves the old one.
+Writing, deleting and creating files, an animation's upload among them, are refused with 409 while the robot moves, erasing a core dump as on any robot unless it rests, and an update with 409 while the servos have power, which also stay off as long as one runs.
+
 Whether the interrupts and the proofs come in time beside WiFi, the camera and the flash, only a board can show.
 
 **Restarts.**

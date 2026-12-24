@@ -590,6 +590,34 @@ void test_a_fault_needs_the_whole_sequence_again() {
     TEST_ASSERT_TRUE(servo_supply::lastOff == ServoBlock::NONE);
 }
 
+void test_the_robot_is_still_when_no_pulse_has_moved_for_a_second() {
+    TEST_ASSERT_TRUE(controller->still());
+    walk();
+    TEST_ASSERT_FALSE(controller->still());
+    const auto hold = [](float femur) {
+        host_clock::advance(TICK_US);
+        controller->startTick();
+        float pose[NUM_SERVO] = {};
+        pose[1] = femur;
+        controller->setAngles(pose, CoxaTravel::SERVO);
+        controller->updateServoState();
+        controller->endTick();
+    };
+    // Levelling itself: two counts at a time.
+    for (int i = 0; i < 1000000 / TICK_US + 1; i++) hold(i % 2 ? 1.0f : 0.0f);
+    TEST_ASSERT_TRUE(controller->still());
+    hold(5.0f);
+    TEST_ASSERT_FALSE(controller->still());
+    // A slow lift, a tenth of a degree a tick.
+    for (int i = 0; i < 400; i++) hold(5.0f + 0.1f * i);
+    TEST_ASSERT_FALSE(controller->still());
+    controller->deactivate();
+    TEST_ASSERT_TRUE(controller->still());
+    host_clock::advance(2000000);
+    controller->activate();
+    TEST_ASSERT_FALSE(controller->still());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_supply_comes_up_only_onto_two_boards_running_with_every_channel_off);
@@ -623,5 +651,6 @@ int main() {
     RUN_TEST(test_a_cut_by_the_alarm_switches_the_servos_off_until_they_are_asked_for_again);
     RUN_TEST(test_a_cut_before_the_first_pose_keeps_the_outputs_off);
     RUN_TEST(test_no_write_to_a_servo_board_holds_the_bus_longer_than_300_us);
+    RUN_TEST(test_the_robot_is_still_when_no_pulse_has_moved_for_a_second);
     return UNITY_END();
 }

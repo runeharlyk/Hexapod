@@ -17,6 +17,7 @@
 #include <controller_input.h>
 #include <after_reply.h>
 #include <ota_service.h>
+#include <power/flash_writes.h>
 #include <system_command.h>
 #include <filesystem.h>
 #include <file_transfer.h>
@@ -33,7 +34,15 @@ static const char *TAG = "main";
 static uint32_t eraseCoreDump(socket_message_CoreDumpReport &report) {
     char running[65];
     runningElfSha256(running);
-    return coreDump.erase(robot.resting(), running, report);
+    return coreDump.erase(robot.resting() && flash_writes::mayWrite(), running, report);
+}
+
+// Answers a request that writes a file; false when it must not run now.
+static bool mayWriteFiles(socket_message_CorrelationResponse &res) {
+    if (flash_writes::mayWrite()) return true;
+    res.status_code = 409;
+    strncpy(res.error_message, "Files are written only while the robot stands still", sizeof(res.error_message) - 1);
+    return false;
 }
 
 static void replyOta(socket_message_CorrelationResponse &res, const OtaReply &reply) {
@@ -114,6 +123,7 @@ static ImuCalibrationRun calibrateImuOnCore1(ImuCalibration &result, imu_calibra
 // .json names), so erasing NVS alone leaves WiFi credentials and servo calibration in place after a
 // factory reset. True when no file is left; a missing directory holds none.
 static bool eraseConfigDirectory() {
+    flash_writes::drop();
     DIR *dir = opendir(FS_CONFIG_DIRECTORY);
     if (!dir) return true;
     bool erased = true;
@@ -430,6 +440,7 @@ void registerHandlers(CommAdapterBase &c) {
                 const api_FileWriteChunk &w = req.request.file_write_chunk;
                 std::string full;
                 res.which_response = socket_message_CorrelationResponse_empty_tag;
+                if (!mayWriteFiles(res)) break;
                 res.status_code =
                     file_transfer::resolve(w.path, full)
                         ? file_transfer::write(full.c_str(), w.offset, w.total_size, w.content.bytes, w.content.size)
@@ -452,6 +463,7 @@ void registerHandlers(CommAdapterBase &c) {
             case socket_message_CorrelationRequest_file_delete_tag: {
                 std::string full;
                 res.which_response = socket_message_CorrelationResponse_empty_tag;
+                if (!mayWriteFiles(res)) break;
                 res.status_code =
                     file_transfer::resolve(req.request.file_delete.path, full) && unlink(full.c_str()) == 0 ? 200 : 400;
                 break;
@@ -467,6 +479,7 @@ void registerHandlers(CommAdapterBase &c) {
             }
             case socket_message_CorrelationRequest_file_mkdir_tag: {
                 res.which_response = socket_message_CorrelationResponse_empty_tag;
+                if (!mayWriteFiles(res)) break;
                 res.status_code = file_transfer::mkdir(req.request.file_mkdir.path);
                 break;
             }

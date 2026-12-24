@@ -96,6 +96,7 @@ class ServoController {
         const int64_t now = esp_timer_get_time();
         if constexpr (SWITCHED) {
             _outputsOn = false;
+            noteMovement();
             const bool left = _left.startLimp(now);
             const bool right = _right.startLimp(now);
             if (!left || !right) return switchOff(ServoBlock::SERVO_BOARD);
@@ -116,6 +117,12 @@ class ServoController {
 
     // Any task: whether the servos may have power.
     bool powered() const { return is_active.load(); }
+
+    // Any task: whether no servo has power, or none was asked to move for STILL_MS. A stand that levels itself moves
+    // its servos by a count or two.
+    bool still() const {
+        return !is_active || static_cast<uint32_t>(esp_timer_get_time() / 1000) - _movedAtMs.load() >= STILL_MS;
+    }
 
     // A bit per servo written since the boards were activated, in servo order; the others are limp, and all are while
     // the boards sleep.
@@ -295,6 +302,7 @@ class ServoController {
         const uint32_t pulses = _pagePulses.exchange(0);
         if (!pulses || (SWITCHED && !is_active)) return;
         control_state = SERVO_CONTROL_STATE::PWM;
+        noteMovement();
         for (int servo = 0; servo < NUM_SERVO; servo++)
             if (pulses & (1u << servo)) writeServo(servo, heldPulse(servo, _pagePulse[servo]));
     }
@@ -306,6 +314,7 @@ class ServoController {
     void endTick() {
         if constexpr (SWITCHED) {
             if (!is_active) return;
+            noteMovedPulses();
             const ServoBlock cut = overload_alarm::cause();
             const bool answering = _left.answering() && _right.answering();
             if (cut != ServoBlock::NONE) {
@@ -335,6 +344,23 @@ class ServoController {
 
   private:
     static constexpr bool SWITCHED = board::BOARD.power.fitted();
+
+    static constexpr uint32_t STILL_MS = 1000;
+    static constexpr int STILL_COUNTS = 4; // some 2 deg of a servo
+
+    void noteMovement() { _movedAtMs = static_cast<uint32_t>(esp_timer_get_time() / 1000); }
+
+    void noteMovedPulses() {
+        for (int i = 0; i < 16; i++) {
+            if (std::abs(left_pwm[i] - _stillLeft[i]) <= STILL_COUNTS &&
+                std::abs(right_pwm[i] - _stillRight[i]) <= STILL_COUNTS)
+                continue;
+            std::copy(std::begin(left_pwm), std::end(left_pwm), _stillLeft);
+            std::copy(std::begin(right_pwm), std::end(right_pwm), _stillRight);
+            noteMovement();
+            return;
+        }
+    }
 
     static bool failed(socket_message_ServoWrite write) {
         return write != socket_message_ServoWrite_SERVO_WRITE_NONE && write != socket_message_ServoWrite_SERVO_WRITE_OK;
@@ -495,6 +521,9 @@ class ServoController {
     // On a board that switches the servos' supply.
     bool _outputsOn = false;
     bool _lost = false;
+    std::atomic<uint32_t> _movedAtMs {0};
+    uint16_t _stillLeft[16] = {}; // the pulses the servos have held since then
+    uint16_t _stillRight[16] = {};
     int64_t _lastClampLog {0};
     // Per joint type: coxa, femur, tibia. Reset each log window.
     uint32_t _clampedSinceLog[3] = {0, 0, 0};

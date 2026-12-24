@@ -19,6 +19,7 @@
 #include <power/pack_check.h>
 #include <power/power_policy.h>
 #include <power/servo_supply.h>
+#include <ota_service.h>
 #include <robot_services.h>
 
 namespace {

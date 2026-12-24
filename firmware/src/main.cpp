@@ -19,6 +19,7 @@
 #include <wifi/wifi_idf.h>
 #include <communication/webserver.h>
 #include <peripherals/status_led.h>
+#include <power/flash_writes.h>
 #include <power/power_service.h>
 #include <camera_service.h>
 #include <after_reply.h>
@@ -273,9 +274,11 @@ static void serviceLoop(void *) {
 
     bool imageConfirmed = false;
     for (;;) {
+        flash_writes::flush();
         // Rollback protection: only an image that brought up networking and kept the control loop
         // running is marked valid; one that crashes before this point reverts on the next reset.
-        if (!imageConfirmed && controlTicks.load(std::memory_order_relaxed) >= TICKS_BEFORE_IMAGE_CONFIRM) {
+        if (!imageConfirmed && flash_writes::mayWrite() &&
+            controlTicks.load(std::memory_order_relaxed) >= TICKS_BEFORE_IMAGE_CONFIRM) {
             ota_service::confirmRunningImage();
             imageConfirmed = true;
         }
@@ -303,7 +306,10 @@ static void serviceLoop(void *) {
 }
 
 extern "C" void app_main() {
-    if constexpr (board::BOARD.power.fitted()) power_service::begin();
+    if constexpr (board::BOARD.power.fitted()) {
+        power_service::begin();
+        flash_writes::allowed = [] { return robot.servos().still() && !supplyClaim.heldBy(SupplyUser::BENCH); };
+    }
     ESP_LOGI(TAG, "Booting %s (ESP-IDF)", APP_NAME);
     esp_log_level_set("NimBLE", ESP_LOG_WARN); // NimBLE logs every notify at INFO, a flood
     initNvs();

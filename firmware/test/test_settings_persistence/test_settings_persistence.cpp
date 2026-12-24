@@ -102,6 +102,8 @@ void setUp() {
     std::filesystem::remove_all(DIRECTORY);
     nextMove = Move::MOVES;
     movesCut = 0;
+    flash_writes::allowed = nullptr;
+    flash_writes::drop();
 }
 void tearDown() {}
 
@@ -184,6 +186,44 @@ void test_an_unloadable_file_is_kept_over_an_older_backup() {
     TEST_ASSERT_TRUE(contents(BACKUP_PATH) == unloadable);
 }
 
+// A board whose servos would be cut by an overload during a flash write saves only while it stands still.
+bool still = true;
+
+void test_a_change_while_the_robot_walks_is_in_force_at_once_and_saved_once_it_stands() {
+    flash_writes::allowed = [] { return still; };
+    still = true;
+    Robot robot;
+    robot.setPins(5, 6);
+    const std::vector<uint8_t> before = contents(FILE_PATH);
+
+    still = false;
+    robot.setPins(7, 8);
+    robot.setPins(9, 10);
+    flash_writes::flush();
+    TEST_ASSERT_EQUAL(9, robot.settings().sda);
+    TEST_ASSERT_TRUE(contents(FILE_PATH) == before);
+    TEST_ASSERT_FALSE(std::filesystem::exists(TEMPORARY_PATH));
+
+    still = true;
+    flash_writes::flush();
+    TEST_ASSERT_TRUE(flash_writes::waiting.empty());
+    Robot restarted;
+    TEST_ASSERT_EQUAL(9, restarted.settings().sda);
+}
+
+void test_a_factory_reset_drops_the_saves_that_wait() {
+    flash_writes::allowed = [] { return still; };
+    still = true;
+    Robot robot;
+    const std::vector<uint8_t> before = contents(FILE_PATH);
+    still = false;
+    robot.setPins(7, 8);
+    flash_writes::drop();
+    still = true;
+    flash_writes::flush();
+    TEST_ASSERT_TRUE(contents(FILE_PATH) == before);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_saved_settings_survive_a_restart);
@@ -191,5 +231,7 @@ int main(int, char **) {
     RUN_TEST(test_a_partial_save_left_by_a_reset_is_ignored_and_replaced);
     RUN_TEST(test_a_refused_move_keeps_the_stored_settings);
     RUN_TEST(test_an_unloadable_file_is_kept_over_an_older_backup);
+    RUN_TEST(test_a_change_while_the_robot_walks_is_in_force_at_once_and_saved_once_it_stands);
+    RUN_TEST(test_a_factory_reset_drops_the_saves_that_wait);
     return UNITY_END();
 }
