@@ -74,12 +74,20 @@ Checks that wait for the robot, with the procedure that settles each.
 - The status page reads the core dump that hang leaves (roadmap 2.5): after the restart, the Last Crash card names the task `control`, the watchdog's message and a hash that matches the running build.
   The Download button over Bluetooth and `curl.exe -o coredump-wifi.bin http://<ip>/api/coredump` over WiFi give the same bytes, which `esp-coredump info_corefile -t raw` decodes against `.pio/build/esp32-wroom-camera-hang/firmware.elf` (section 4 of the Session checklist has the commands); Erase is refused while the robot stands and, once it is deactivated, leaves "No crash stored".
 
+- The lidar costs the control loop and the internal RAM no more than the robot can spare (roadmap 4.1).
+  With the robot switched off, wire the LD500: 5 V to the board's 5V pin, ground to GND, data to GPIO14, and its PWM input to ground too.
+  Flash the app image alone, never `uploadfs`, then stand the robot with the app, close the app and switch the handheld off.
+  `uv run python lidar_load_test.py --robot <ip>` takes about two minutes and prints PASS, FAIL or INVALID with the reasons and every figure beside its limit; it moves nothing.
+  Then `uv run python lidar_slam.py --robot <ip> --raw` shows the points, the robot's front at the top, for a lidar mounted with its arrow forward (`LIDAR_MOUNTING_DEG`).
+  Put a box at the robot's left: it must show at the left; at the right the scan is mirrored, at the top or bottom the mounting angle is wrong.
+  Record: its table here, with every figure that lies near its limit named beside the verdict, not the verdict alone.
+
 ## Session checklist
 
 One session at the robot that closes the open checks above and those the roadmap leaves for the robot (1.1, 1.2, 1.3, 1.4, 1.6, 1.7, 2.4, 2.5, 3.2, 5.3, 5.4, 9.5, 10.12, 10.14 with 9.11, 11.1, the goal moves, and 6.11's record), and takes the measurements the policy retrain needs.
 The order is cheapest and safest first: nothing walks on the floor before the safety checks have passed.
 Every command runs in PowerShell, the firmware's and the core dump's from the repository root, the Python tools from `simulation/` with `uv run python`.
-PlatformIO is the hexapod-pio-env's 6.1.19, `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio`, written out in full in each command: the `pio` on PowerShell's PATH is 6.1.13, which the pioarduino platform rejects, and `~\.platformio\penv`'s is 6.2.0, which fails the ESP32 build with `No module named 'SCons.Tool.FortranCommon'` (checked on 2026-10-20).
+PlatformIO is the penv's 6.2.0, `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe`, written out in full in each command: the platform pinned in `platformio.ini` since the move to ESP-IDF 6.1 accepts no older one, neither the 6.1.13 on PowerShell's PATH nor the hexapod-pio-env's 6.1.19 (checked on 2026-12-24).
 The core dump is decoded with the penv's `esp-coredump` 1.17.2 and PlatformIO's Xtensa gdb, which is not on the PATH, so the command names both.
 Windows opens a COM port for one program at a time: close the serial monitor with Ctrl-C before any upload or core-dump read on its port, or they fail with "Access is denied".
 `<uart>` is the board's CH343 UART port (flashing and the console; COM3 on 2026-10-15), `<usb>` its native USB port (the protobuf link), and `<ip>` its address on the network.
@@ -91,13 +99,13 @@ Write every outcome, failures included, into a new section of this file headed w
 
 The commands in order; the numbered sections below say what each must show.
 
-1. `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio run -e esp32-wroom-camera -t upload --upload-port <uart>`, then `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio device monitor -e esp32-wroom-camera -p <uart>`, left open until step 5.
+1. `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe run -e esp32-wroom-camera -t upload --upload-port <uart>`, then `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe device monitor -e esp32-wroom-camera -p <uart>`, left open until step 5.
 2. App, System, Metrics: Refresh the task table twice, 10 s apart, while `uv run python record.py --robot <ip> --seconds 30 --out snapshot.hexrec` runs; then `uv run python report_recording.py snapshot.hexrec`.
 3. App, robot on its stand: IDLE, the eased exit, the handheld, the dead-man, the stop; then the stick directions on the floor.
 4. App: reconnects over WiFi, USB and BLE; the BLE release; the mDNS scan while driving, with `uv run python record.py --robot <ip> --seconds 20 --out mdns.hexrec`; 20 I2C scans; the SDA short; OTA over BLE and USB.
-5. Close the monitor (Ctrl-C), then `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio run -e esp32-wroom-camera-hang -t upload --upload-port <uart>`, then `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio device monitor -e esp32-wroom-camera-hang -p <uart>`: the hang, the status page, `curl.exe -o coredump-wifi.bin http://<ip>/api/coredump`, `Get-FileHash -Algorithm SHA256 coredump-ble.bin, coredump-wifi.bin`.
+5. Close the monitor (Ctrl-C), then `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe run -e esp32-wroom-camera-hang -t upload --upload-port <uart>`, then `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe device monitor -e esp32-wroom-camera-hang -p <uart>`: the hang, the status page, `curl.exe -o coredump-wifi.bin http://<ip>/api/coredump`, `Get-FileHash -Algorithm SHA256 coredump-ble.bin, coredump-wifi.bin`.
 6. Close the monitor (Ctrl-C), then `& C:\Users\Rune\.platformio\penv\Scripts\esp-coredump.exe --chip esp32s3 --port <uart> info_corefile --gdb C:\Users\Rune\.platformio\packages\tool-xtensa-esp-elf-gdb\bin\xtensa-esp32s3-elf-gdb.exe .pio\build\esp32-wroom-camera-hang\firmware.elf`.
-7. `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio run -e esp32-wroom-camera -t upload --upload-port <uart>`: `main` back; never `uploadfs`.
+7. `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe run -e esp32-wroom-camera -t upload --upload-port <uart>`: `main` back; never `uploadfs`.
 8. Scope on the 6 V and 5 V rails: rest, stand-up, stalled femur, full-stick walk; fit the 8 capacitors; the same four again.
 9. Robot stood on the floor with the app, then every app tab closed and the handheld off, as for steps 10 and 12: `uv run python measure_pwm_per_degree.py <ip>`.
 10. Robot on its stand: `uv run python servo_envelope.py --host <ip> --out envelope-<date> --scale <counts per degree> move travel`.
@@ -107,7 +115,7 @@ The commands in order; the numbered sections below say what each must show.
 
 ### 1. Flash and boot
 
-- **Flash:** `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio run -e esp32-wroom-camera -t upload --upload-port <uart>` with the robot on its stand and the servos powered, then `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio device monitor -e esp32-wroom-camera -p <uart>`.
+- **Flash:** `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe run -e esp32-wroom-camera -t upload --upload-port <uart>` with the robot on its stand and the servos powered, then `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe device monitor -e esp32-wroom-camera -p <uart>`.
   Expected: the boot ends without a panic, watchdog or stack-canary line, and the robot comes up DEACTIVATED with every servo limp.
   Record the ELF hash the status page shows as the session's firmware.
 - **Core-dump line:** The boot log's `Core dump: <n> bytes, readable|unreadable, checked in <t> us`.
@@ -160,7 +168,7 @@ The robot on its stand, legs free, and the app connected over WiFi.
 
 The `esp32-wroom-camera-hang` env in `platformio.ini` builds the robot's firmware with `DEBUG_HANG_CONTROL_S=20` (`docs/firmware.md`, Task watchdog), so no file is edited; it is not a default env, and CI builds `esp32-wroom-camera` alone.
 
-1. Close the monitor of section 1 (Ctrl-C), then `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio run -e esp32-wroom-camera-hang -t upload --upload-port <uart>`, then `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio device monitor -e esp32-wroom-camera-hang -p <uart>`.
+1. Close the monitor of section 1 (Ctrl-C), then `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe run -e esp32-wroom-camera-hang -t upload --upload-port <uart>`, then `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe device monitor -e esp32-wroom-camera-hang -p <uart>`.
    Expected: the boot logs `debug build: the control task hangs 20 s after boot`.
 2. Within those 20 s press STAND, the robot on its stand, so the servos hold a pose when the task hangs; film the legs and the console together.
    Expected: the legs freeze at 20 s; about 5 s later the console shows `Task watchdog got triggered.` with `control (CPU 1)`, the core dump is written, and the board restarts.
@@ -169,7 +177,7 @@ The `esp32-wroom-camera-hang` env in `platformio.ini` builds the robot's firmwar
    Download the dump with the card's button over BLE, saved as `coredump-ble.bin` in the repository root, and over WiFi with `curl.exe -o coredump-wifi.bin http://<ip>/api/coredump`; `Get-FileHash -Algorithm SHA256 coredump-ble.bin, coredump-wifi.bin` gives both files the same hash.
 4. Close the monitor (Ctrl-C), then `& C:\Users\Rune\.platformio\penv\Scripts\esp-coredump.exe --chip esp32s3 --port <uart> info_corefile --gdb C:\Users\Rune\.platformio\packages\tool-xtensa-esp-elf-gdb\bin\xtensa-esp32s3-elf-gdb.exe .pio\build\esp32-wroom-camera-hang\firmware.elf`, or from the downloaded file `& C:\Users\Rune\.platformio\penv\Scripts\esp-coredump.exe --chip esp32s3 info_corefile --gdb C:\Users\Rune\.platformio\packages\tool-xtensa-esp-elf-gdb\bin\xtensa-esp32s3-elf-gdb.exe -t raw -c coredump-wifi.bin .pio\build\esp32-wroom-camera-hang\firmware.elf`.
    Expected: `Panic reason:` repeats the watchdog's message, and the task list shows `control` suspended in `controlLoop`.
-5. Flash `main` back: `& C:\Users\Rune\.cache\hexapod-pio-env\Scripts\python.exe -m platformio run -e esp32-wroom-camera -t upload --upload-port <uart>`.
+5. Flash `main` back: `& C:\Users\Rune\.platformio\penv\Scripts\pio.exe run -e esp32-wroom-camera -t upload --upload-port <uart>`.
    Never `uploadfs` here: its image would replace the LittleFS partition, and with it the stored settings and calibration.
    Expected: the boot's core-dump line shows the dump and its check time (section 1), the card says the dump is not the running build's, Erase is refused while the robot stands (409), and once it is deactivated Erase leaves "No crash stored".
    Record: here, and both Open checks above as done.

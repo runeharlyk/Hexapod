@@ -91,6 +91,11 @@ void fillAnalytics(socket_message_AnalyticsData &a) {
     for (size_t i = 0; i < count; i++) a.i2c_errors[i] = {devices[i].address, devices[i].nacks, devices[i].timeouts};
     a.i2c_errors_count = count;
     a.i2c_bus_recoveries = I2CBus::instance().recoveries();
+    a.free_dma = heap_caps_get_free_size(MALLOC_CAP_DMA);
+    a.max_alloc_dma = heap_caps_get_largest_free_block(MALLOC_CAP_DMA);
+    a.control_ticks = controlTiming.ticks;
+    a.control_overruns = controlTiming.overruns;
+    a.control_busy_us = controlTiming.busyUs;
 }
 
 void fillStaticInfo(socket_message_StaticSystemInformation &s) {

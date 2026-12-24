@@ -251,7 +251,10 @@ The command is a body-frame velocity vector `[vx, vy]` (m/s) + yaw rate (rad/s).
 - `sim_gui.py` - one window driving walk and jump policies live, optionally from the handheld controller.
 - `sim_sandbox.py` - manual kinematics/gait sandbox and speed/stability tester, no RL.
 - `controller_bridge.py` - reads the ESP-NOW handheld controller over USB for the sim.
-- `lidar_slam.py` - standalone 2D LiDAR SLAM for the LD500 scanner, unrelated to the gait stack.
+- `lidar_slam.py` - standalone 2D LiDAR SLAM for the LD500 scanner, unrelated to the gait stack; it reads the scanner on a serial port, or the robot's with `--robot <address>`.
+- `lidar_load_test.py` - `lidar_load_test.py --robot <address>` measures what the lidar costs the robot, two minutes with the camera streaming and the scans off and on in turn: free internal RAM, the largest DMA block and control-loop overruns.
+  It says PASS, FAIL or INVALID with the reasons, prints every figure beside its limit, writes the figures to a JSON file, and sends no motion.
+- `gen_lidar_vectors.py` - writes `platform_shared/lidar_vectors.json`, the lidar streams and scans both sides are tested on.
 - `src/hexapod/backends/serial_link.py` - the robot's native USB serial link (COBS frames, request correlation, a wait for the board to answer), shared by `Robot("COM5")` (or `Robot("/dev/ttyACM0")`) and `robot_animate.py`; a USB-tethered run needs no WiFi.
 - `calibrate_compass.py` - `calibrate_compass.py recording.hexrec [--write <address>]` fits the compass's hard-iron offset to a `record.py` recording of the robot turned through every orientation (`src/sim/compass_fit.py`).
   The recording holds the readings before the stored offset (`TickSample.mag`), so refitting a calibrated robot gives the same offset, not zero.

@@ -63,8 +63,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      # PlatformIO 6.2 switches to SCons 4.11, which drops SCons.Tool.FortranCommon that the pinned
-      # pioarduino platform still imports; 6.1.19 ships SCons 4.8.1 and is what builds locally.
+      # The pinned pioarduino platform requires PlatformIO 6.2.0 or later.
       - name: Install PlatformIO
         run: pip install platformio==6.2.0 protobuf grpcio-tools
 

@@ -14,16 +14,22 @@ They all stream the same frame format over a USB-serial bridge:
         [44:46]  uint16  timestamp   ms
         [46]     uint8   crc8        over bytes [0:46]
 
-This script needs nothing beyond numpy + matplotlib + pyserial. Run with no
-hardware via --simulate to see the SLAM pipeline working immediately.
+This script needs nothing beyond numpy + matplotlib + pyserial, and for --robot
+the simulation's environment (websockets, protobuf). Run with no hardware via
+--simulate to see the SLAM pipeline working immediately.
 
 Usage:
     python lidar_slam.py                 # auto-detect port, run SLAM
     python lidar_slam.py --port COM5     # force a port
+    python lidar_slam.py --robot 192.168.1.39   # the scans of the robot's lidar
     python lidar_slam.py --list          # list serial ports and exit
     python lidar_slam.py --raw           # just plot the live 360 deg point cloud
     python lidar_slam.py --simulate      # synthetic room, no hardware needed
     python lidar_slam.py --lock-pose     # disable scan-matching (pure mapping)
+    python lidar_slam.py --mounting 0    # the lidar's arrow points right instead of forward
+
+Scans are in the body frame of docs/conventions.md: angles counter-clockwise seen
+from above from +X, the robot's right, with +Y forward.
 """
 
 from __future__ import annotations
@@ -40,6 +46,7 @@ VERLEN = 0x2C
 POINTS_PER_PACKET = 12
 PACKET_LEN = 47
 DEFAULT_BAUD = 230400
+FORWARD_DEG = 90.0   # the body angle of the robot's front
 
 # CRC8 lookup table from the official LDROBOT LiDAR SDK (poly 0x4D).
 CRC_TABLE = [
@@ -69,6 +76,11 @@ def crc8(data: bytes) -> int:
     return crc
 
 
+def body_angle(lidar_deg, mounting_deg):
+    """The lidar's clockwise angle in the body frame, in degrees; mounting_deg is the body angle its zero points to."""
+    return (mounting_deg - lidar_deg) % 360.0
+
+
 def list_ports():
     import serial.tools.list_ports as lp
 
@@ -78,12 +90,13 @@ def list_ports():
 class LD500Driver:
     """Reads LD500 packets and assembles full 360 deg scans."""
 
-    def __init__(self, port: str, baud: int = DEFAULT_BAUD, check_crc: bool = True):
+    def __init__(self, port: str, baud: int = DEFAULT_BAUD, check_crc: bool = True, mounting: float = FORWARD_DEG):
         self.port = port
         self.baud = baud
+        self.mounting = mounting
         self.check_crc = check_crc
         self._buf = bytearray()
-        self._scan = []          # accumulating (angle_deg, dist_m, quality)
+        self._scan = []          # accumulating (lidar's angle_deg, dist_m, quality)
         self._last_angle = None
         self._bad_crc = 0
         self._packets = 0
@@ -202,7 +215,7 @@ class LD500Driver:
             return None
         arr = np.array(self._scan, dtype=np.float64)
         self._scan = []
-        ang = np.deg2rad(arr[:, 0])
+        ang = np.deg2rad(body_angle(arr[:, 0], self.mounting))
         dist = arr[:, 1]
         q = arr[:, 2]
         valid = (dist > 0.02) & (dist < 30.0)
@@ -393,7 +406,7 @@ def run_slam(source, lock_pose=False, title="LD500 SLAM"):
             ly = pose[1] + s * dist * np.cos(ang) + c * dist * np.sin(ang)
             scan_dots.set_data(lx, ly)
             pose_dot.set_data([pose[0]], [pose[1]])
-            heading.set_data([pose[0], pose[0] + 0.4 * c], [pose[1], pose[1] + 0.4 * s])
+            heading.set_data([pose[0], pose[0] - 0.4 * s], [pose[1], pose[1] + 0.4 * c])
 
             if n % 5 == 0:
                 hz = n / (time.time() - t0)
@@ -417,7 +430,7 @@ def run_raw(source, title="LD500 raw scan"):
     fig = plt.figure(figsize=(7, 7))
     fig.canvas.manager.set_window_title(title)
     ax = fig.add_subplot(111, projection="polar")
-    ax.set_theta_zero_location("N")
+    ax.set_theta_zero_location("E")
     dots, = ax.plot([], [], ".", ms=2, color="#ff5252")
     ax.set_rmax(6)
     ax.set_title(title)
@@ -454,13 +467,19 @@ def autodetect_port(baud=DEFAULT_BAUD):
 def main():
     ap = argparse.ArgumentParser(description="LD500 LiDAR SLAM")
     ap.add_argument("--port", help="serial port, e.g. COM5 (default: auto-detect)")
+    ap.add_argument("--robot", metavar="HOST", help="read the robot's lidar over WebSocket instead of a serial port")
     ap.add_argument("--baud", type=int, default=DEFAULT_BAUD)
     ap.add_argument("--list", action="store_true", help="list serial ports and exit")
     ap.add_argument("--raw", action="store_true", help="show live point cloud only")
     ap.add_argument("--simulate", action="store_true", help="synthetic room, no hardware")
     ap.add_argument("--lock-pose", action="store_true", help="disable scan-matching")
     ap.add_argument("--no-crc", action="store_true", help="skip CRC validation")
+    ap.add_argument("--mounting", type=float, metavar="DEG",
+                    help="body angle the arrow of a lidar on a serial port points to, counter-clockwise from the "
+                         "robot's right (default: 90, forward)")
     args = ap.parse_args()
+    if args.robot and args.mounting is not None:
+        ap.error("--mounting is for a serial port: the robot's firmware converts its own scans (LIDAR_MOUNTING_DEG)")
 
     if args.list:
         ports = list_ports()
@@ -476,6 +495,20 @@ def main():
         run_raw(src, "LD500 raw (sim)") if args.raw else run_slam(src, args.lock_pose, "LD500 SLAM (sim)")
         return
 
+    if args.robot:
+        from websockets.exceptions import WebSocketException
+
+        from src.robot.lidar import robot_scans
+
+        print(f"Reading the lidar of {args.robot} ...  (Ctrl-C or close window to stop)")
+        src = robot_scans(args.robot)
+        try:
+            run_raw(src, f"LD500 raw ({args.robot})") if args.raw else run_slam(
+                src, args.lock_pose, f"LD500 SLAM ({args.robot})")
+        except (OSError, WebSocketException) as error:
+            sys.exit(f"ERROR: {error}")
+        return
+
     port = args.port or autodetect_port(args.baud)
     if not port:
         print("ERROR: no LD500 found on any serial port.", file=sys.stderr)
@@ -485,7 +518,8 @@ def main():
         sys.exit(2)
 
     print(f"Opening {port} @ {args.baud} baud ...  (Ctrl-C or close window to stop)")
-    drv = LD500Driver(port, args.baud, check_crc=not args.no_crc)
+    drv = LD500Driver(port, args.baud, check_crc=not args.no_crc,
+                      mounting=FORWARD_DEG if args.mounting is None else args.mounting)
     try:
         if args.raw:
             run_raw(drv.scans(), f"LD500 raw ({port})")

@@ -6,7 +6,6 @@
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <nvs_flash.h>
-#include <atomic>
 #include <cstdio>
 
 #include <robot_services.h>
@@ -59,14 +58,15 @@ I2CScan i2cScan;
 #if FT_ENABLED(USE_ESPNOW)
 EspNowAdapter espNow;
 #endif
+LidarService lidar;
 CpuMonitor cpuMonitor;
 TaskStats taskStats;
 EspCoreDumpStore coreDumpStore;
 core_dump::Readout coreDump(coreDumpStore);
 
-// Control-loop iterations since boot. The OTA image is only confirmed once this shows the loop has
-// been running for a while, not merely that app_main was reached.
-static std::atomic<uint32_t> controlTicks {0};
+// The OTA image is only confirmed once its ticks show the loop has been running for a while, not merely that app_main
+// was reached.
+ControlTiming controlTiming;
 static constexpr uint32_t TICKS_BEFORE_IMAGE_CONFIRM = 200; // 1 s of the 5 ms loop
 
 // Before the transports and the control task start: the check reads the whole dump from flash, parking the other
@@ -225,10 +225,12 @@ static void controlLoop(void *) {
         seq++;
         previousStartUs = startUs;
         robot.emitTelemetry();
-        controlTicks.fetch_add(1, std::memory_order_relaxed);
+        const uint32_t workUs = static_cast<uint32_t>(esp_timer_get_time() - startUs);
         // After an overrun (each I2C transfer that times out stalls a tick by 20 ms) the schedule restarts from now
         // instead of replaying every missed tick back to back.
-        if (xTaskDelayUntil(&last, pdMS_TO_TICKS(5)) == pdFALSE) last = xTaskGetTickCount();
+        const bool overran = xTaskDelayUntil(&last, pdMS_TO_TICKS(5)) == pdFALSE;
+        if (overran) last = xTaskGetTickCount();
+        controlTiming.record(workUs, overran);
     }
 }
 
@@ -271,7 +273,7 @@ static void serviceLoop(void *) {
     for (;;) {
         // Rollback protection: only an image that brought up networking and kept the control loop
         // running is marked valid; one that crashes before this point reverts on the next reset.
-        if (!imageConfirmed && controlTicks.load(std::memory_order_relaxed) >= TICKS_BEFORE_IMAGE_CONFIRM) {
+        if (!imageConfirmed && controlTiming.ticks.load(std::memory_order_relaxed) >= TICKS_BEFORE_IMAGE_CONFIRM) {
             ota_service::confirmRunningImage();
             imageConfirmed = true;
         }

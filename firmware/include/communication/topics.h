@@ -31,6 +31,7 @@ inline constexpr TopicKindEntry TOPIC_KINDS[] = {
     {socket_message_Message_ota_status_tag, TopicKind::STATE},
     {socket_message_Message_animation_status_tag, TopicKind::STATE},
     {socket_message_Message_telemetry_batch_tag, TopicKind::STREAM},
+    {socket_message_Message_lidar_scan_tag, TopicKind::STREAM},
     {socket_message_Message_goal_status_tag, TopicKind::STATE},
     {socket_message_Message_servo_settings_tag, TopicKind::STATE},
     {socket_message_Message_peripheral_settings_tag, TopicKind::STATE},

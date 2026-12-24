@@ -43,6 +43,8 @@ Paths are relative to `firmware/` unless they start at the repository root.
 | HTTP server and origin check | `include/communication/webserver.h`, `src/communication/webserver.cpp`, `include/communication/origin_policy.h` |
 | Embedded web app | `include/www_mount.hpp`, `src/www_mount.cpp` |
 | Per-tick telemetry | `include/telemetry/telemetry.h`, `include/telemetry/spsc_ring.h` |
+| Lidar (packets, scans, UART and task) | `include/lidar/ld500.h`, `include/lidar/scan_assembler.h`, `include/lidar/scan_stream.h`, `include/lidar/lidar_service.h` |
+| Control-loop counters | `include/control_timing.h` |
 | Firmware update (OTA) | `include/ota_service.h`, `include/ota_session.h`, `include/ota_flash.h`, `include/ota_image.h` |
 | Filesystem and file transfer | `include/filesystem.h`, `src/filesystem.cpp`, `include/file_transfer.h` |
 | Camera | `include/camera_service.h` |
@@ -58,6 +60,7 @@ Paths are relative to `firmware/` unless they start at the repository root.
 
 - The **control task** (`control`, core 1, priority 5) runs a fixed 5 ms loop: `readSensors()`, `planMotion()`, `updateActuators()` on the `Hexapod` object, then probes up to eight addresses of a requested I2C scan, records a telemetry sample if anyone listens and publishes the servo angles every 20 ms.
   The period is held with `xTaskDelayUntil`; after an overrun the schedule restarts from the current tick instead of replaying the missed ones.
+  The loop counts its ticks, its overruns (a tick still at work when the next was due) and the time it spent at work, and `AnalyticsData` carries the totals since boot, so the difference between two frames is exact however many frames the link lost.
 - The **service task** (`service`, priority 2) brings up WiFi, mDNS and the soft AP, then the HTTP server, the transports, ESP-NOW and the camera, in that order.
   It then loops every 100 ms: services WiFi and the AP, restarts mDNS once an update of its settings has changed them and no scan holds it, expires an abandoned OTA session, ships telemetry batches, begins and polls a requested mDNS scan and sends its reply, resends the state pushes a client could not take, samples CPU usage and emits analytics while subscribed, and confirms the running OTA image once the control loop has run 200 ticks.
 
@@ -67,6 +70,7 @@ Other tasks are created by the components that need them:
 - `camstream` (core 0, priority 5, 4 KB stack in PSRAM), which takes each camera frame once and sends it to every MJPEG viewer, so a stream never holds the HTTP server's task and its WebSocket; a fourth viewer is refused with 503;
 - `BLE_Process` (core 0, priority 6), which reassembles and decodes BLE frames;
 - `serial_rx` (priority 4), which reads and decodes the USB serial link;
+- `lidar` (core 0, priority 3, 4 KB stack in PSRAM), which reads the lidar and sends its scans, and sleeps while nobody listens ([Lidar](#lidar));
 - `dns_server` for the soft AP's captive-portal resolver;
 - `imu_cal` (core 1, priority 4, 4 KB stack), started for an IMU calibration request and ended with the calibration, so its I2C transfers run on the core the bus's interrupt is bound to ([I2C scan](#i2c-scan)); the transport task waits for it at most 10 s, within the app's 15 s request timeout, and answers 504 past that, and a calibration that ends later is dropped;
 - `ota_download` while an HTTPS firmware download runs (the camera is released first to free its internal RAM); the restart after an update, and the restart or deep sleep a system command asks for, run 1.5 s after the reply from a one-shot `esp_timer` created at boot (`include/after_reply.h`), so they need no memory when they fire;
@@ -395,6 +399,25 @@ After three failed writes in a row a board is tried every 500 ms, and on every t
 A board that answers again without auto-increment in MODE1 lost power, so it is started again: asleep, prescale set, the current pose written into its channels, and woken only if the servos were active.
 A board that did not answer at boot is started the same way when it first answers.
 
+## Lidar
+
+An LD500 (the LDROBOT family: LD06, LD19, STL-19P) sends its points on one wire at 230400 baud, in packets of 12 with a CRC-8.
+Its data wire goes to GPIO14, a build flag (`LIDAR_RX_PIN`), its supply to the board's 5 V and ground; its PWM input, unused, is tied to ground, which makes it hold its own speed.
+GPIO14 is free on the Freenove board as the robot is wired: the camera holds 4 to 13 and 15 to 18, the I2C bus 21 and 47, the LED 48, USB 19 and 20 and the console 43 and 44.
+
+While a client subscribes to `lidar_scan`, and only then, the `lidar` task opens UART1 and sends one `LidarScan` a revolution; with the last subscriber gone it closes the port, which frees its 2 KB of internal RAM.
+A scan holds whole packets, each with its first and last angle, and begins with the packet whose last point is the first past the lidar's own zero.
+It holds at most 46 packets, the most that fit `PROTO_BUFFER_SIZE`; a slower revolution goes out in parts marked `continued`.
+The angles are in the body frame of `docs/conventions.md`: counter-clockwise seen from above, 0 along +x, the robot's right.
+The lidar counts clockwise from the direction of its arrow (LD19 manual), so the firmware sends `LIDAR_MOUNTING_DEG` less the lidar's angle; the build value is the body angle the arrow points to, 90 for forward, and a packet's angles fall from its first point to its last.
+`lidar_slam.py` converts a lidar on a serial port by the same formula and its `--mounting`.
+A packet with a wrong checksum is left out and counted, and a revolution with a gap of more than 50 ms is dropped.
+
+The scans do not pass through the EventBus, whose workers run on the control task's core and above its priority: the `lidar` task encodes and sends them itself, on core 0.
+A client that cannot take a scan loses it, and `seq` shows the gap.
+A scan is about 1.6 KB, so ten a second suit WiFi or USB; over BLE, where a chunk that cannot be sent ends the connection, do not subscribe to them.
+`test/test_lidar/` and `simulation/tests/test_lidar.py` read the same streams and the same expected frames, `platform_shared/lidar_vectors.json`.
+
 ## Status LED
 
 The board's WS2812 on `WS2812_PIN` (GPIO 48) shows the motion mode and whether a client is connected.
@@ -443,7 +466,7 @@ One scan runs at a time, a second request is refused with 503, and a client that
 
 Outgoing data takes one of four shapes, chosen by the kind of data:
 
-- **Streams** (servo angles, IMU, analytics, per-tick telemetry) are emitted at their own rate while a client subscribes.
+- **Streams** (servo angles, IMU, analytics, per-tick telemetry, lidar scans) are emitted at their own rate while a client subscribes.
 - **Observable state** (mode, gait, WiFi status, AP status, OTA progress, animation status, goal status) is published on the EventBus by its producer when it changes and pushed to every subscribed client; a subscribe is answered with the current value, so a client that joins late needs no request.
   State is never sent on a timer.
 - **Settings** (servo, peripheral, camera, WiFi, AP and mDNS) are state topics written by an update request, which is answered with the stored group; there is no get request.
@@ -627,6 +650,8 @@ The project's 2026-08-29 measurement put internal RAM at about 260 KB, of which 
 The same measurement attributed roughly 64 KB to WiFi initialisation, 64 KB to the BLE controller before its trimming in `sdkconfig.defaults`, 25 KB to the HTTP server, 26 KB to the transports and WebSocket, 26 KB to the camera and 9 KB to ESP-NOW.
 These are one measurement, not datasheet figures; `docs/ram-budget.md` (roadmap 1.5) will replace this section with a per-stage table.
 On 2026-10-15 `logHeap("camera")` read 32.4 KB of internal RAM free, largest block 23.5 KB, on `v0.1.1`; before the bus workers moved to PSRAM it read 5.1 KB, and some workers or the camera failed to start (`docs/hardware-acceptance.md`).
+
+`AnalyticsData` carries the free DMA-capable RAM and its largest block, and `simulation/lidar_load_test.py` compares them, and the control loop's overruns, with and without the lidar's scans.
 
 `logHeap()` in `src/main.cpp` logs free internal RAM, free DMA RAM and the largest free block of each at the tight points of the service task's bring-up.
 The bring-up order follows from the budget: the soft AP claims its buffers first, because its driver does not null-check its allocations and panics when starved, while BLE, the camera and ESP-NOW degrade cleanly and come later.

@@ -172,6 +172,7 @@ static constexpr Topic TOPICS[] = {
          sink.put(latestOr<socket_message_AnimationStatus>(socket_message_AnimationStatus_init_zero));
      }},
     {MessageTraits<socket_message_TelemetryBatch>::tag, TopicKind::STREAM, nullptr},
+    {MessageTraits<socket_message_LidarScan>::tag, TopicKind::STREAM, nullptr},
     {MessageTraits<socket_message_GoalStatus>::tag, TopicKind::STATE,
      [](SnapshotSink &sink) { sink.put(robot.motion().goalStatus()); }},
     {MessageTraits<api_ServoSettings>::tag, TopicKind::STATE,
@@ -244,6 +245,13 @@ void setupComm() {
     observeStatus<api_APStatus>();
     observeStatus<socket_message_AnimationStatus>();
     observeStatus<socket_message_GoalStatus, GoalStatusBus>();
+
+    // No EventBus: its workers run above the control task on the control task's core, so the lidar's task sends itself.
+    lidar.begin([](const socket_message_LidarScan &scan) { emitAll(scan); });
+    {
+        std::lock_guard<std::mutex> lock(bridgeMutex);
+        bridges()[MessageTraits<socket_message_LidarScan>::tag] = [](bool wanted) { lidar.setListening(wanted); };
+    }
 
     // Every stored change to a settings group is pushed, whichever client or task made it.
     settings_topics::pushOnChange(servoSettingsService, [](const api_ServoSettings &s) { emitAll(s); });
