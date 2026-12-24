@@ -1,5 +1,5 @@
 import { StanceEnum } from '#lib/platform_shared/message.ts'
-import { GaitType } from '#lib/gait.ts'
+import { GaitType, isMainBoardGait } from '#lib/gait.ts'
 import { MotionModes } from '#lib/motion.ts'
 
 /**
@@ -28,21 +28,30 @@ export const stanceFromWire = (value: number): Stance | undefined =>
 const DEFAULT_STANCE_GAITS = [GaitType.AUTO, GaitType.TUNED]
 const DEFAULT_STANCE_MODES = [MotionModes.WALK_NN]
 
-/** The gaits the gait selector offers in a stance: those the robot walks it with. */
-export const gaitsOffered = (stance: Stance): GaitType[] =>
+/**
+ * The gaits the gait selector offers a robot that reports `current` in a stance: those that robot walks it with. The
+ * sprint is among them, though only the build that measures its currents takes it (firmware robot_gaits.h).
+ */
+export const gaitsOffered = (stance: Stance, current: GaitType): GaitType[] =>
   Object.values(GaitType).filter(
-    gait => stance === Stance.DEFAULT || !DEFAULT_STANCE_GAITS.includes(gait)
+    gait =>
+      isMainBoardGait(gait) === isMainBoardGait(current) &&
+      (stance === Stance.DEFAULT || !DEFAULT_STANCE_GAITS.includes(gait))
   )
 
 /**
  * Whether a walk climbs when asked: the classic gaits do in the default stance, in the climb's own posture (firmware
- * gait_climb.h); TUNED and the crab walk their own posture instead.
+ * gait_climb.h); TUNED, the main board's gaits and the crab walk their own posture instead.
  */
 export const climbApplies = (gait: GaitType, stance: Stance | null) =>
-  gait !== GaitType.TUNED && stance === Stance.DEFAULT
+  gait !== GaitType.TUNED && !isMainBoardGait(gait) && stance === Stance.DEFAULT
 
-/** The modes the mode selector offers in a stance: those the robot takes in it. */
-export const modesOffered = (stance: Stance): MotionModes[] =>
+/**
+ * The modes the mode selector offers a robot that reports `gait` in a stance: those it takes there. WALK_NN's policy was
+ * trained on the first robot's legs.
+ */
+export const modesOffered = (stance: Stance, gait: GaitType): MotionModes[] =>
   Object.values(MotionModes).filter(
-    mode => stance === Stance.DEFAULT || !DEFAULT_STANCE_MODES.includes(mode)
+    mode =>
+      (stance === Stance.DEFAULT && !isMainBoardGait(gait)) || !DEFAULT_STANCE_MODES.includes(mode)
   )

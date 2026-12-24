@@ -353,9 +353,15 @@ export class StockRobot extends FakeRobot {
     return this.value(StanceData).stance === StanceEnum.STANCE_CRAB || this.crabFeet
   }
 
+  // A robot walks the gaits made for its legs alone (firmware robot_gaits.h), so its gait tells which it is.
+  private mainBoard() {
+    return this.value(GaitData).gait >= GaitEnum.GAIT_WALK
+  }
+
   private takeMode(asked: ModesEnum) {
     const current = this.value(ModeData)
-    const mode = asked === ModesEnum.WALK_NN && this.crab() ? current.mode : asked
+    const refused = asked === ModesEnum.WALK_NN && (this.crab() || this.mainBoard())
+    const mode = refused ? current.mode : asked
     if (
       STEPPING_MODES.includes(mode) &&
       this.value(StanceData).stance === StanceEnum.STANCE_DEFAULT
@@ -365,14 +371,17 @@ export class StockRobot extends FakeRobot {
   }
 
   private takeGait(asked: GaitEnum) {
-    const refused = this.crab() && DEFAULT_STANCE_GAITS.includes(asked)
+    const refused =
+      (this.crab() && DEFAULT_STANCE_GAITS.includes(asked)) ||
+      asked >= GaitEnum.GAIT_WALK !== this.mainBoard() ||
+      asked === GaitEnum.GAIT_SPRINT
     this.set(GaitData, { gait: refused ? this.value(GaitData).gait : asked })
   }
 
   private takeStance(asked: StanceEnum) {
     const current = this.value(StanceData).stance
     const mode = this.value(ModeData).mode
-    if (asked === StanceEnum.STANCE_CRAB && mode === ModesEnum.WALK_NN)
+    if (asked === StanceEnum.STANCE_CRAB && (mode === ModesEnum.WALK_NN || this.mainBoard()))
       return this.set(StanceData, { stance: current })
     if (asked === current) return
     if (
