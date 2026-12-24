@@ -1,0 +1,72 @@
+#pragma once
+
+#include <cstdint>
+
+// What the wiring of a board fixes: pins, I2C addresses, the servos' channels and the parts that are fitted. The build
+// environment picks the board by name (`-D HEXAPOD_BOARD=FREENOVE_S3_CAM`); the host builds take the default.
+namespace board {
+
+struct I2cPins {
+    int sda;
+    int scl;
+};
+
+struct CameraPins {
+    int xclk;
+    int vsync;
+    int href;
+    int pclk;
+    int data[8]; // D0 to D7, which the sensor calls Y2 to Y9
+};
+
+struct Board {
+    I2cPins servoBus;         // the servo boards and the motion sensors; the defaults of the peripheral settings
+    uint8_t rightServoBoard;  // PCA9685 address, servos 0-8: legs 0-2
+    uint8_t leftServoBoard;   // PCA9685 address, servos 9-17: legs 3-5
+    uint8_t servoChannel[18]; // each servo's channel on its side's PCA9685, in servo order
+    bool mpu6050;
+    bool hmc5883;
+    int statusLed; // WS2812
+    I2cPins cameraBus;
+    CameraPins camera;
+};
+
+// The Freenove ESP32-S3 WROOM CAM (the camera is wired as on the ESP32-S3-EYE) with two PCA9685 modules, an MPU6050 and
+// an HMC5883L.
+// clang-format off
+inline constexpr Board FREENOVE_S3_CAM = {
+    .servoBus = {.sda = 47, .scl = 21},
+    .rightServoBoard = 0x41,
+    .leftServoBoard = 0x40,
+    .servoChannel = {8, 9, 10,  2, 3, 4,  5, 6, 7,
+                     8, 9, 10,  2, 3, 4,  5, 6, 7},
+    .mpu6050 = true,
+    .hmc5883 = true,
+    .statusLed = 48,
+    .cameraBus = {.sda = 4, .scl = 5},
+    .camera = {.xclk = 15, .vsync = 6, .href = 7, .pclk = 13, .data = {11, 9, 8, 10, 12, 18, 17, 16}},
+};
+
+// PROPOSAL, no board exists and no environment builds for it: the values of the main board's circuit as drawn on
+// 2026-12-24. Its IMU and compass are other chips, whose drivers are not written.
+inline constexpr Board MAIN_BOARD_PROPOSAL = {
+    .servoBus = {.sda = 47, .scl = 21},
+    .rightServoBoard = 0x41,
+    .leftServoBoard = 0x40,
+    .servoChannel = {0, 1, 2,  3, 4, 5,  6, 7, 8,
+                     0, 1, 2,  3, 4, 5,  6, 7, 8},
+    .mpu6050 = false,
+    .hmc5883 = false,
+    .statusLed = 48,
+    .cameraBus = {.sda = 4, .scl = 5},
+    .camera = {.xclk = 15, .vsync = 6, .href = 7, .pclk = 13, .data = {11, 9, 8, 10, 12, 18, 17, 16}},
+};
+// clang-format on
+
+#ifndef HEXAPOD_BOARD
+#define HEXAPOD_BOARD FREENOVE_S3_CAM
+#endif
+
+inline constexpr const Board& BOARD = HEXAPOD_BOARD;
+
+} // namespace board

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <board.h>
 #include <event_bus.h>
 #include <message_types.h>
 #include <platform_shared/api.pb.h>
@@ -25,15 +26,7 @@
 #define FACTORY_SERVO_OSCILLATOR_FREQUENCY 25000000
 #endif
 
-#ifndef SDA_PIN
-#define SDA_PIN 47
-#endif
-#ifndef SCL_PIN
-#define SCL_PIN 21
-#endif
-
 struct ServoCfg {
-    uint8_t pin;
     float centerPwm;
     float conversion;
     float direction;
@@ -44,19 +37,16 @@ enum class SERVO_CONTROL_STATE { DEACTIVATED, PWM, ANGLE };
 
 class ServoController {
   public:
-    // The PCA9685 channel span is a property of the wiring, not of whether calculatePWM() has run yet.
     ServoController()
-        : _left(0x40, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY),
-          _right(0x41, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY) {
-        for (const ServoCfg &servo : cfg) {
-            if (servo.pin + 1 > channel_count) channel_count = servo.pin + 1;
-        }
+        : _left(board::BOARD.leftServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY),
+          _right(board::BOARD.rightServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY) {
         noteCoxaTravel();
     }
 
     void begin() {
         if (!I2CBus::instance().isInitialized()) {
-            I2CBus::instance().begin(static_cast<gpio_num_t>(SDA_PIN), static_cast<gpio_num_t>(SCL_PIN), 400000);
+            constexpr board::I2cPins pins = board::BOARD.servoBus;
+            I2CBus::instance().begin(static_cast<gpio_num_t>(pins.sda), static_cast<gpio_num_t>(pins.scl), 400000);
         }
         const int64_t now = esp_timer_get_time();
         if (!_left.begin(now)) ESP_LOGW(TAG, "servo board 0x%02X does not answer", _left.address());
@@ -186,13 +176,12 @@ class ServoController {
             const ServoCfg &sr = cfg[i];
             const ServoCfg &sl = cfg[i + 9];
 
-            right_pwm[sr.pin] = toPwm(target_angles[i], sr, i % 3);
-            left_pwm[sl.pin] = toPwm(target_angles[i + 9], sl, i % 3);
+            right_pwm[CHANNEL[i]] = toPwm(target_angles[i], sr, i % 3);
+            left_pwm[CHANNEL[i + 9]] = toPwm(target_angles[i + 9], sl, i % 3);
         }
         writeInTurn();
     }
 
-    // Pins are hardware; only the angle->PWM fields come from the proto.
     void applyCalibration(const api_ServoSettings &s) {
         size_t n = s.servos_count < NUM_SERVO ? s.servos_count : NUM_SERVO;
         for (size_t i = 0; i < n; i++) {
@@ -215,13 +204,13 @@ class ServoController {
         const ServoCfg &c = cfg[servo];
         const bool right = servo < 9;
         uint16_t *pwm = right ? right_pwm : left_pwm;
-        pwm[c.pin] = toPwm(target_angles[servo], c, joint);
+        pwm[CHANNEL[servo]] = toPwm(target_angles[servo], c, joint);
         if (is_active) _driven |= 1u << servo;
         _writtenThisTick |= 1u << servo;
         ServoBoard &board = right ? _right : _left;
         const int64_t start = esp_timer_get_time();
         const bool wasAnswering = board.answering();
-        const ServoBoard::Write write = board.writeChannel(pwm, channel_count, c.pin, start);
+        const ServoBoard::Write write = board.writeChannel(pwm, CHANNEL_COUNT, CHANNEL[servo], start);
         _writeUs += static_cast<uint32_t>(esp_timer_get_time() - start);
         (right ? _rightWrite : _leftWrite) = report(board, wasAnswering, write);
     }
@@ -237,8 +226,8 @@ class ServoController {
     // The settings refuse a coxa centre outside the servo's safe pulses; one stored before they did is held to them.
     void setCenterPwm() {
         for (int i = 0; i < 9; i++) {
-            right_pwm[cfg[i].pin] = centrePulse(i);
-            left_pwm[cfg[i + 9].pin] = centrePulse(i + 9);
+            right_pwm[CHANNEL[i]] = centrePulse(i);
+            left_pwm[CHANNEL[i + 9]] = centrePulse(i + 9);
         }
         writeBoards();
     }
@@ -269,7 +258,7 @@ class ServoController {
         tick.servo_write_us = _writeUs;
         for (int i = 0; i < NUM_SERVO; i++) {
             if (!(_writtenThisTick & (1u << i))) continue;
-            tick.pwm[i] = (i < 9 ? right_pwm : left_pwm)[cfg[i].pin];
+            tick.pwm[i] = (i < 9 ? right_pwm : left_pwm)[CHANNEL[i]];
         }
     }
 
@@ -322,7 +311,7 @@ class ServoController {
         _writtenThisTick |= right ? RIGHT_SERVOS : ALL_SERVOS & ~RIGHT_SERVOS;
         const int64_t start = esp_timer_get_time();
         const bool wasAnswering = board.answering();
-        const ServoBoard::Write write = board.write(right ? right_pwm : left_pwm, channel_count, start);
+        const ServoBoard::Write write = board.write(right ? right_pwm : left_pwm, CHANNEL_COUNT, start);
         // The log line of a transition comes after the timestamp: console time is not bus time.
         _writeUs += static_cast<uint32_t>(esp_timer_get_time() - start);
         (right ? _rightWrite : _leftWrite) = report(board, wasAnswering, write);
@@ -357,24 +346,26 @@ class ServoController {
         }
         // The servo page's slider drives a coxa within the servo's safe pulses, holding one beyond at the span's end.
         if (index % 3 == 0) value = CLIP(value, (int)SERVO_SAFE_PULSE_MIN, (int)SERVO_SAFE_PULSE_MAX);
-        int pin = cfg[index].pin;
-        index < 9 ? _right.setPWM(pin, value) : _left.setPWM(pin, value);
+        (index < 9 ? _right : _left).setPWM(CHANNEL[index], value);
     }
 
     static constexpr const char *TAG = "ServoController";
 
-    // Servos 0-8 are legs 0-2, the right side, on board 0x41; servos 9-17 are the left legs on 0x40
-    // (docs/conventions.md). The femur and tibia servos are mounted mirrored across the body, so their
-    // directions differ by side; the coxa servos are not, and a positive coxa angle turns every leg
-    // counter-clockwise seen from above.
-    // One leg per row: coxa, femur, tibia.
+    static_assert(std::size(board::Board {}.servoChannel) == NUM_SERVO);
+    static constexpr const uint8_t (&CHANNEL)[NUM_SERVO] = board::BOARD.servoChannel;
+    // A write covers the channels from 0 to the last one a servo is on.
+    static constexpr uint8_t CHANNEL_COUNT = *std::max_element(std::begin(CHANNEL), std::end(CHANNEL)) + 1;
+
+    // Servos 0-8 are legs 0-2, the right side, and servos 9-17 the left legs (docs/conventions.md). The femur and tibia
+    // servos are mounted mirrored across the body, so their directions differ by side; the coxa servos are not, and a
+    // positive coxa angle turns every leg counter-clockwise seen from above. One leg per row: coxa, femur, tibia.
     // clang-format off
-    ServoCfg cfg[NUM_SERVO] = {{8, 306, 2, 1, 0}, {9, 306, 2, 1, 0},  {10, 306, 2, -1, 0},
-                               {2, 306, 2, 1, 0}, {3, 306, 2, 1, 0},  {4, 306, 2, -1, 0},
-                               {5, 306, 2, 1, 0}, {6, 306, 2, 1, 0},  {7, 306, 2, -1, 0},
-                               {8, 306, 2, 1, 0}, {9, 306, 2, -1, 0}, {10, 306, 2, 1, 0},
-                               {2, 306, 2, 1, 0}, {3, 306, 2, -1, 0}, {4, 306, 2, 1, 0},
-                               {5, 306, 2, 1, 0}, {6, 306, 2, -1, 0}, {7, 306, 2, 1, 0}};
+    ServoCfg cfg[NUM_SERVO] = {{306, 2, 1, 0}, {306, 2, 1, 0},  {306, 2, -1, 0},
+                               {306, 2, 1, 0}, {306, 2, 1, 0},  {306, 2, -1, 0},
+                               {306, 2, 1, 0}, {306, 2, 1, 0},  {306, 2, -1, 0},
+                               {306, 2, 1, 0}, {306, 2, -1, 0}, {306, 2, 1, 0},
+                               {306, 2, 1, 0}, {306, 2, -1, 0}, {306, 2, 1, 0},
+                               {306, 2, 1, 0}, {306, 2, -1, 0}, {306, 2, 1, 0}};
     // clang-format on
 
     ServoBoard _left;
@@ -382,7 +373,6 @@ class ServoController {
 
     uint16_t left_pwm[16] = {0};
     uint16_t right_pwm[16] = {0};
-    uint8_t channel_count = 0;
     static constexpr uint32_t ALL_SERVOS = (1u << NUM_SERVO) - 1;
     static constexpr uint32_t RIGHT_SERVOS = (1u << 9) - 1;
     ServoBoard *_owed = nullptr; // the board the newest pose has not been written to

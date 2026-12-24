@@ -13,11 +13,12 @@
 #include <atomic>
 #include <cstdio>
 
+#include <board.h>
 #include <communication/webserver.h>
 #include <settings/camera_settings.h>
 #include <template/stateful_service.h>
 
-// ESP32-S3-EYE pin map, JPEG in PSRAM, streamed as MJPEG over HTTP. Init is non-fatal.
+// JPEG in PSRAM, streamed as MJPEG over HTTP. Init is non-fatal.
 namespace camera_service {
 
 inline const char *TAG = "Camera";
@@ -76,20 +77,21 @@ inline bool init(StatefulService<CameraSettings> &stored) {
     camera_config_t config = {};
     config.pin_pwdn = -1;
     config.pin_reset = -1;
-    config.pin_xclk = 15;
-    config.pin_sccb_sda = 4;
-    config.pin_sccb_scl = 5;
-    config.pin_d7 = 16;
-    config.pin_d6 = 17;
-    config.pin_d5 = 18;
-    config.pin_d4 = 12;
-    config.pin_d3 = 10;
-    config.pin_d2 = 8;
-    config.pin_d1 = 9;
-    config.pin_d0 = 11;
-    config.pin_vsync = 6;
-    config.pin_href = 7;
-    config.pin_pclk = 13;
+    config.pin_sccb_sda = board::BOARD.cameraBus.sda;
+    config.pin_sccb_scl = board::BOARD.cameraBus.scl;
+    constexpr const board::CameraPins &pins = board::BOARD.camera;
+    config.pin_xclk = pins.xclk;
+    config.pin_d7 = pins.data[7];
+    config.pin_d6 = pins.data[6];
+    config.pin_d5 = pins.data[5];
+    config.pin_d4 = pins.data[4];
+    config.pin_d3 = pins.data[3];
+    config.pin_d2 = pins.data[2];
+    config.pin_d1 = pins.data[1];
+    config.pin_d0 = pins.data[0];
+    config.pin_vsync = pins.vsync;
+    config.pin_href = pins.href;
+    config.pin_pclk = pins.pclk;
     config.xclk_freq_hz = 20000000;
     config.ledc_timer = LEDC_TIMER_0;
     config.ledc_channel = LEDC_CHANNEL_0;

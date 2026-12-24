@@ -33,6 +33,7 @@ Paths are relative to `firmware/` unless they start at the repository root.
 | Shared I2C bus | `include/peripherals/i2c_bus.h` |
 | I2C scan | `include/peripherals/i2c_scan.h` |
 | I2C error counts and bus recovery | `include/peripherals/i2c_health.h` |
+| Board description: pins, addresses, servo channels, fitted parts | `include/board.h` |
 | Servo board write backoff and restart | `include/peripherals/servo_board.h` |
 | Status LED | `include/peripherals/status_led.h`, `include/peripherals/status_led_pattern.h` |
 | Transport base and protobuf dispatch | `include/communication/comm_base.hpp`, `include/communication/proto_helpers.h` |
@@ -397,7 +398,7 @@ A board that did not answer at boot is started the same way when it first answer
 
 ## Status LED
 
-The board's WS2812 on `WS2812_PIN` (GPIO 48) shows the motion mode and whether a client is connected.
+The board's WS2812 (GPIO 48) shows the motion mode and whether a client is connected.
 
 | Mode | Colour |
 | --- | --- |
@@ -644,7 +645,7 @@ Delete the generated file before rebuilding, and check that the option arrived w
 
 ## Build configuration
 
-- `platformio.ini` (repository root): the board environment, pins and hardware flags such as `USE_CAMERA`, the partition table, and the build scripts.
+- `platformio.ini` (repository root): the board environment, the board it builds for (`HEXAPOD_BOARD`, a name in `include/board.h`) and hardware flags such as `USE_CAMERA`, the partition table, and the build scripts.
 - `features.ini`: feature flags (`USE_SERIAL_LINK`, `USE_POLICY`, `USE_MPU6050`, `USE_MAG`, `USE_ESPNOW`, `ESPNOW_WIFI_CHANNEL`, `EMBED_WEBAPP`) and the debug-only `DEBUG_HANG_CONTROL_S` (Task watchdog); `include/feature_flags.h` supplies the defaults and `FT_ENABLED`.
 - `factory_settings.ini`: factory defaults for settings.
 - `sdkconfig.defaults` (repository root): ESP-IDF options (1 kHz FreeRTOS tick for the 5 ms loop, PSRAM, BLE and WiFi memory placement, rollback, core dumps, the task watchdog's panic).
