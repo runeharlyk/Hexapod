@@ -42,6 +42,7 @@ DEFINE_MESSAGE_TRAITS(AnimationStop, animation_stop)
 DEFINE_MESSAGE_TRAITS(PoseData, pose)
 DEFINE_MESSAGE_TRAITS(AnimationStatus, animation_status)
 DEFINE_MESSAGE_TRAITS(GoalStatus, goal_status)
+DEFINE_MESSAGE_TRAITS(PowerStatus, power_status)
 
 #undef DEFINE_MESSAGE_TRAITS
 

@@ -14,6 +14,7 @@ import {
   ModeData,
   ModesEnum,
   OtaStatusData,
+  PowerStatus,
   StanceData,
   StanceEnum,
   StaticSystemInformation,
@@ -474,7 +475,8 @@ export const stockRobot = () => {
     apStatus: STOCK.apStatus,
     otaStatus: OtaStatusData.create(),
     animationStatus: AnimationStatus.create(),
-    goalStatus: GoalStatus.create()
+    goalStatus: GoalStatus.create(),
+    powerStatus: PowerStatus.create()
   })
   robot.respond('featuresDataRequest', () => ({ featuresDataResponse: STOCK.features }))
   robot.respond('i2cScanDataRequest', () => ({

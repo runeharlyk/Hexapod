@@ -20,6 +20,7 @@
 #include <power/overload_alarm.h>
 #include <power/pack_check.h>
 #include <power/power_policy.h>
+#include <power/power_status.h>
 #include <power/servo_supply.h>
 #include <ota_service.h>
 #include <robot_services.h>
@@ -32,6 +33,7 @@ constexpr const board::PowerPins &PINS = board::BOARD.power;
 constexpr int STEP_MS = 100;
 constexpr int CHARGER_POLL_MS = 1000;
 constexpr int PACK_RECHECK_MS = 10000;
+constexpr int NEWS_LEAVES_MS = 500;
 constexpr float BATTERY_DIVIDER = 3.0f; // 200k over 100k
 
 void IRAM_ATTR cutServos() { servo_supply::cut(); }
@@ -90,6 +92,23 @@ std::atomic<float> lastVolts {0.0f};
     esp_deep_sleep_start();
 }
 
+void tellApp(ServoBlock block, int64_t nowMs) {
+    static PowerStatusPushes pushes;
+    const uint32_t offs = servo_supply::offs;
+    const socket_message_PowerStatus status =
+        powerStatus(block, servo_supply::lastOff, offs, lastVolts, overload_alarm::milliamps());
+    if (pushes.due(status, nowMs)) PowerStatusBus::publish(status);
+}
+
+// The servos stay off until the next start, and each refusal is still told.
+void unwatchedLoop(void *) {
+    servo_supply::block = ServoBlock::UNWATCHED;
+    for (;;) {
+        tellApp(ServoBlock::UNWATCHED, esp_timer_get_time() / 1000);
+        vTaskDelay(pdMS_TO_TICKS(STEP_MS));
+    }
+}
+
 void powerLoop(void *) {
     Bq25887 charger(I2CBus::camera(), PINS.charger);
     PackCheck check(charger);
@@ -132,10 +151,15 @@ void powerLoop(void *) {
             satDown = false;
         } else if (!satDown) {
             robot.sitDown();
+            servo_supply::noteOff(block);
             satDown = true;
         }
-        if (policy.sleeps() && !powered) {
+        const bool sleeps = policy.sleeps() && !powered;
+        if (sleeps && servo_supply::lastOff != block) servo_supply::noteOff(block);
+        tellApp(block, now);
+        if (sleeps) {
             ESP_LOGW(TAG, "battery at %.2f V: sleeping until the switch or the reset button", volts);
+            vTaskDelay(pdMS_TO_TICKS(NEWS_LEAVES_MS));
             sleepUntilReset();
         }
         vTaskDelayUntil(&last, pdMS_TO_TICKS(STEP_MS));
@@ -160,15 +184,11 @@ void begin() {
 }
 
 void start() {
-    if (!battery.begin()) {
-        ESP_LOGE(TAG, "the battery's voltage cannot be read: servos stay off");
-        return;
-    }
-    if (!overload_alarm::begin()) {
-        ESP_LOGE(TAG, "the overload alarm did not start: servos stay off");
-        return;
-    }
-    if (xTaskCreatePinnedToCoreWithCaps(powerLoop, "power", 4096, nullptr, 3, nullptr, 0, MALLOC_CAP_SPIRAM) != pdPASS)
+    const bool measures = battery.begin(), watches = overload_alarm::begin();
+    if (!measures) ESP_LOGE(TAG, "the battery's voltage cannot be read: servos stay off");
+    if (!watches) ESP_LOGE(TAG, "the overload alarm did not start: servos stay off");
+    const TaskFunction_t loop = measures && watches ? powerLoop : unwatchedLoop;
+    if (xTaskCreatePinnedToCoreWithCaps(loop, "power", 4096, nullptr, 3, nullptr, 0, MALLOC_CAP_SPIRAM) != pdPASS)
         ESP_LOGE(TAG, "no memory for the power task: servos stay off");
 }
 

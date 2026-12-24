@@ -36,7 +36,7 @@ Paths are relative to `firmware/` unless they start at the repository root.
 | Board description: pins, addresses, servo channels, fitted parts | `include/board.h` |
 | Legs: geometry, joint travel, stand, link radii; signs and centre angles | `include/kinematics.h`, `include/gait_speed.h`, `include/leg_clearance.h`, `include/settings/servo_factory.h`; the main board's robot: `include/leg_design.h` |
 | Servo board write backoff and restart | `include/peripherals/servo_board.h` |
-| Servo supply, overload alarm, battery and pack check of the main board | `include/power/`, `src/power/`, `include/peripherals/drivers/bq25887.h`, `include/peripherals/drivers/ina3221.h` |
+| Servo supply, overload alarm, battery and pack check of the main board, and what the app is told of them | `include/power/`, `src/power/`, `include/peripherals/drivers/bq25887.h`, `include/peripherals/drivers/ina3221.h` |
 | Status LED | `include/peripherals/status_led.h`, `include/peripherals/status_led_pattern.h` |
 | Transport base and protobuf dispatch | `include/communication/comm_base.hpp`, `include/communication/proto_helpers.h` |
 | WebSocket transport | `include/communication/websocket.h`, `src/communication/websocket.cpp`, `include/communication/ws_frame.h`, `include/communication/stall_tracker.h` |
@@ -440,7 +440,10 @@ While the servos run the sensors measure currents alone, so a leg whose voltage 
 - a low battery: under 6.9 V at the start, or under 6.5 V for 3 s, latched until the next start.
 
 When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
-A low battery on battery power then ends in deep sleep without a wake-up source; the switch or the reset button starts the robot again.
+Whoever holds the controller is told why: `PowerStatus` (`Message` 320, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice.
+A reason is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
+On the robot in use the message stays zero and the app shows nothing.
+A low battery on battery power then ends in deep sleep, half a second after its reason went out, without a wake-up source; the switch or the reset button starts the robot again.
 
 **The overload alarm** cuts the servos before the battery's protector cuts everything, the processor too, 2.4 ms after the pack passes 21.3 A.
 Each side's INA3221 (`LegSupplies`) pulls GPIO3 low while its three legs together draw more than 9.5 A or one leg more than 7.5 A.
