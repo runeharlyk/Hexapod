@@ -43,12 +43,15 @@ void put16(uint8_t *at, int value) {
     at[1] = value >> 8 & 0xFF;
 }
 
-uint16_t half(float value) {
-    if (value == 0.0f) return 0;
+enum class Rounding { NEAREST, DOWN };
+
+uint16_t half(double value, Rounding rounding = Rounding::NEAREST) {
+    if (value == 0.0) return 0;
+    const auto whole = [&](double v) { return rounding == Rounding::NEAREST ? (int)lround(v) : (int)v; };
     int exponent;
-    const float fraction = frexpf(fabsf(value), &exponent); // in [0.5, 1)
-    const int bits = exponent < -13 ? (int)lroundf(ldexpf(fabsf(value), 24))
-                                    : ((exponent + 14) << 10) + (int)lroundf(ldexpf(fraction, 11)) - 1024;
+    const double fraction = frexp(fabs(value), &exponent); // in [0.5, 1)
+    const int bits =
+        exponent < -13 ? whole(ldexp(fabs(value), 24)) : ((exponent + 14) << 10) + whole(ldexp(fraction, 11)) - 1024;
     return (value < 0 ? 0x8000 : 0) | bits;
 }
 
@@ -344,6 +347,106 @@ void test_a_tilted_robot_is_not_calibrated() {
     TEST_ASSERT_TRUE(calibrate(imu) == imu_calibration::Check::OK);
 }
 
+// A robot that turns on a slope of `tilt` degrees to one side, in double precision, and the chip on it: three rotations
+// and a rate between two reads. How a real chip rounds is not documented.
+struct Turning {
+    double tilt, yaw = 0.37, rate = 0; // degrees, off the grid of the turns so that none ends at exactly half a turn
+    Rounding rounding = Rounding::NEAREST;
+    float gyroBias = 0;
+
+    std::array<double, 4> attitude() const {
+        const double t = tilt * M_PI / 360, y = yaw * M_PI / 360;
+        std::array<double, 4> q {cos(y) * cos(t), cos(y) * sin(t), sin(y) * sin(t), sin(y) * cos(t)};
+        if (q[0] < 0)
+            for (double &c : q) c = -c;
+        return q;
+    }
+    double heading() const {
+        const auto a = attitude();
+        const float q[4] = {(float)a[0], (float)a[1], (float)a[2], (float)a[3]};
+        float up[3], rpy[3];
+        imu_angles::gravity(up, q);
+        imu_angles::rollPitchYaw(rpy, q, up);
+        return rpy[2] / DEG;
+    }
+    void read(LSM6DSV16XDriver &imu, double wanted) {
+        for (int i = 0; i < 3; ++i) {
+            rate += std::clamp(wanted - rate, -300.0 / 120, 300.0 / 120);
+            yaw += rate / 120;
+            const auto q = attitude();
+            chip.fifo.push_back(word(GAME_ROTATION, half(q[1], rounding), half(q[2], rounding), half(q[3], rounding)));
+        }
+        const double measured = rate * 1.01; // three times the data sheet's typical error of scale
+        setGyro(gyroBias, measured * sin(tilt * M_PI / 180) + gyroBias, measured * cos(tilt * M_PI / 180) + gyroBias);
+        TEST_ASSERT_TRUE(imu.update());
+    }
+};
+
+float apart(double a, double b) { return fabs(remainder(a - b, 360.0)); }
+
+// Near half a turn w is almost 0 and x, y and z, rounded, no longer tell it: alone they put the heading up to 2.5
+// degrees off, and let it stand still and jump. The gyro's error of scale is what remains of a jump in a fast turn.
+void test_the_heading_passes_half_a_turn_without_a_jump() {
+    for (const Rounding rounding : {Rounding::NEAREST, Rounding::DOWN}) {
+        for (const float tilt : {0.0f, 3.0f, -15.0f}) {
+            for (const float rate : {3.0f, -3.0f, 5.0f, -5.0f, 60.0f, -60.0f}) {
+                LSM6DSV16XDriver imu;
+                start(imu);
+                settle(imu);
+                Turning robot {tilt};
+                robot.rounding = rounding;
+                robot.gyroBias = 1.0f;
+                for (int i = 0; i < 800; ++i) robot.read(imu, 0);
+                float worst = 0, jump = 0;
+                double before = imu.getYaw() / DEG, trueBefore = robot.heading();
+                while (fabs(robot.yaw) < 400) {
+                    robot.read(imu, rate);
+                    const double now = imu.getYaw() / DEG, trueNow = robot.heading();
+                    worst = std::max(worst, apart(now, trueNow));
+                    jump = std::max(jump, apart(now - before, trueNow - trueBefore));
+                    before = now;
+                    trueBefore = trueNow;
+                }
+                char what[96];
+                snprintf(what, sizeof(what), "%s, tilt %.0f, %.0f deg/s: off by %.2f, jump %.2f",
+                         rounding == Rounding::NEAREST ? "nearest" : "down", tilt, rate, worst, jump);
+                TEST_ASSERT_LESS_THAN_FLOAT_MESSAGE(0.6f, worst, what);
+                TEST_ASSERT_LESS_THAN_FLOAT_MESSAGE(fabsf(rate) < 10 ? 0.2f : 0.4f, jump, what);
+            }
+        }
+    }
+}
+
+void test_a_robot_resting_near_half_a_turn_keeps_its_heading() {
+    LSM6DSV16XDriver imu;
+    start(imu);
+    settle(imu);
+    Turning robot {2};
+    robot.gyroBias = 1.0f;
+    for (int i = 0; i < 800; ++i) robot.read(imu, 0);
+    while (robot.yaw < 178) robot.read(imu, 30);
+    float worst = 0;
+    for (int i = 0; i < 60 * 40; ++i) {
+        robot.read(imu, 0);
+        worst = std::max(worst, apart(imu.getYaw() / DEG, robot.heading()));
+    }
+    TEST_ASSERT_LESS_THAN_FLOAT(0.6f, worst);
+}
+
+void test_a_dropped_backlog_ends_the_carried_heading() {
+    LSM6DSV16XDriver imu;
+    start(imu);
+    settle(imu);
+    Turning robot {0};
+    while (robot.yaw < 172) robot.read(imu, 30);
+    for (int i = 0; i < 9; ++i) chip.fifo.push_back(turned(2, 174));
+    TEST_ASSERT_FALSE(imu.update());
+    chip.fifo = {turned(2, 177)};
+    TEST_ASSERT_TRUE(imu.update());
+    const double z = 2047.0 / 2048; // the half-precision number nearest to sin 88.5
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 2 * asin(z) / DEG, fabsf(imu.getYaw()) / DEG);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_start_leaves_the_fusion_running_into_the_fifo);
@@ -358,5 +461,8 @@ int main() {
     RUN_TEST(test_the_rate_and_the_temperature_are_scaled);
     RUN_TEST(test_a_calibration_levels_a_crooked_chip_and_survives_a_restart);
     RUN_TEST(test_a_tilted_robot_is_not_calibrated);
+    RUN_TEST(test_the_heading_passes_half_a_turn_without_a_jump);
+    RUN_TEST(test_a_robot_resting_near_half_a_turn_keeps_its_heading);
+    RUN_TEST(test_a_dropped_backlog_ends_the_carried_heading);
     return UNITY_END();
 }

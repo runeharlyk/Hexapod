@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -11,7 +12,7 @@
 
 /**
  * ST's LSM6DSV16X, whose own fusion (SFLP) turns the accelerometer and the gyro into a rotation vector and hands it out
- * through the FIFO alone. It learns the gyro's bias whenever the chip lies still. Registers and formats: DS13510 rev 4
+ * through the FIFO alone. It learns the gyro's bias whenever the chip lies still. Registers and formats: DS13510 rev 3
  * and AN5763 rev 4.
  *
  * No transfer takes more than 8 data bytes, 0.25 ms at 400 kHz: on the main board a longer one would hold up the
@@ -43,6 +44,8 @@ class LSM6DSV16XDriver {
         if (!startFusion() || !write(FIFO_CTRL4, FIFO_CONTINUOUS)) return false;
 
         _unsettled = SETTLING_PACKETS;
+        _last.reset();
+        _packets = 0;
         _initialized = true;
         return true;
     }
@@ -51,9 +54,9 @@ class LSM6DSV16XDriver {
     bool update() {
         if (!_initialized) return false;
         readTemperatureAndGyro();
-        const std::optional<Quaternion> newest = drain();
+        const std::optional<Rotation> newest = drain();
         if (!newest || _unsettled > 0) return false;
-        const Quaternion q = levelled(*newest);
+        const Quaternion q = levelled(carried(*newest));
         const float wxyz[4] = {q.w, q.x, q.y, q.z};
         imu_angles::gravity(_gravity, wxyz);
         imu_angles::rollPitchYaw(_rpy, wxyz, _gravity);
@@ -117,6 +120,13 @@ class LSM6DSV16XDriver {
         float w, x, y, z;
     };
 
+    // The FIFO carries x, y and z as half-precision numbers, and w is what completes them to a unit quaternion. How the
+    // chip rounds is not documented, so each may be a step off, which leaves w between two bounds.
+    struct Rotation {
+        Quaternion q;
+        float least, most;
+    };
+
     static constexpr uint8_t FUNC_CFG_ACCESS = 0x01;
     static constexpr uint8_t FIFO_CTRL4 = 0x0A;
     static constexpr uint8_t WHO_AM_I = 0x0F;
@@ -151,6 +161,13 @@ class LSM6DSV16XDriver {
     static constexpr int GYRO_ON_MS = 80; // 70 in AN5763, table 23
     // 1 s: the fusion takes 0.7 s to find the attitude and 0.8 s the gyro's bias (DS13510, table 1).
     static constexpr int SETTLING_PACKETS = 120;
+    static constexpr float PACKET_S = 1.0f / 120;
+    static constexpr int BIAS_READS = 400; // 10 s
+    // Between the bounds of w, up to some 150 degrees from the heading at the start: nearer half a turn the chip's
+    // rotation moves in steps that would pass for bias.
+    static constexpr float WELL_KNOWN = 0.004f;
+    // rad/s, 5 deg/s: in a faster turn the gyro's error of scale would pass for bias.
+    static constexpr float HARDLY_TURNING = 0.087f;
     static constexpr size_t WORD_SIZE = 7;
     // Three collect between two reads 25 ms apart.
     static constexpr uint16_t MAX_WORDS = 8;
@@ -176,18 +193,21 @@ class LSM6DSV16XDriver {
         return write(FUNC_CFG_ACCESS, MAIN_BANK) && started;
     }
 
+    static float radPerS(int counts) { return counts / SCALE.gyroLsbPerDegS * (float)M_PI / 180.0f; }
+
     void readTemperatureAndGyro() {
         uint8_t b[8];
         if (!read(OUT_TEMP_L, b, sizeof(b))) return;
         _temp = littleEndian(b) / 256.0f + 25.0f;
         for (int i = 0; i < 3; ++i) {
-            const float dps = (littleEndian(b + 2 + 2 * i) - _gyroOffset[i]) / SCALE.gyroLsbPerDegS;
-            _gyro[i] = dps * (float)M_PI / 180.0f;
+            const int16_t raw = littleEndian(b + 2 + 2 * i);
+            _rate[i] = radPerS(raw);
+            _gyro[i] = radPerS(raw - _gyroOffset[i]);
         }
     }
 
     // The newest rotation vector in the FIFO, which it empties a word a transfer; nothing when a transfer fails.
-    std::optional<Quaternion> drain() {
+    std::optional<Rotation> drain() {
         uint8_t status[2];
         if (!read(FIFO_STATUS1, status, sizeof(status))) return std::nullopt;
         const uint16_t words = status[0] | (status[1] & 0x01) << 8;
@@ -195,12 +215,13 @@ class LSM6DSV16XDriver {
             resetFifo();
             return std::nullopt;
         }
-        std::optional<Quaternion> newest;
+        std::optional<Rotation> newest;
         for (uint16_t i = 0; i < words; ++i) {
             uint8_t word[WORD_SIZE];
             if (!read(FIFO_DATA_OUT_TAG, word, sizeof(word))) return std::nullopt;
             if (word[0] >> 3 != TAG_GAME_ROTATION) continue;
-            newest = quaternion(word + 1);
+            newest = rotation(word + 1);
+            ++_packets;
             if (_unsettled > 0) --_unsettled;
         }
         return newest;
@@ -209,6 +230,7 @@ class LSM6DSV16XDriver {
     void resetFifo() {
         write(FIFO_CTRL4, FIFO_BYPASS);
         write(FIFO_CTRL4, FIFO_CONTINUOUS);
+        _last.reset();
         ++_fifoResets;
     }
 
@@ -219,17 +241,54 @@ class LSM6DSV16XDriver {
         return half & 0x8000 ? -magnitude : magnitude;
     }
 
-    // The FIFO carries x, y and z; w is what completes them to a unit quaternion.
-    static Quaternion quaternion(const uint8_t* b) {
-        Quaternion q {0.0f, halfToFloat(littleEndian(b)), halfToFloat(littleEndian(b + 2)),
-                      halfToFloat(littleEndian(b + 4))};
-        const float squares = q.x * q.x + q.y * q.y + q.z * q.z;
-        if (squares > 1.0f) {
-            const float norm = sqrtf(squares);
-            return {0.0f, q.x / norm, q.y / norm, q.z / norm};
+    static Rotation rotation(const uint8_t* b) {
+        float v[3], squares = 0, least = 0, most = 0;
+        for (int i = 0; i < 3; ++i) {
+            const uint16_t half = littleEndian(b + 2 * i), magnitude = half & 0x7FFF;
+            v[i] = halfToFloat(half);
+            const float above = halfToFloat(magnitude + 1), below = magnitude ? halfToFloat(magnitude - 1) : 0.0f;
+            squares += v[i] * v[i];
+            least += below * below;
+            most += above * above;
         }
-        q.w = sqrtf(1.0f - squares);
-        return q;
+        const auto completes = [](float sum) { return sqrtf(std::max(0.0f, 1.0f - sum)); };
+        return {unit({completes(squares), v[0], v[1], v[2]}), completes(most), completes(least)};
+    }
+
+    static Quaternion unit(const Quaternion& q) {
+        const float norm = sqrtf(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
+        return {q.w / norm, q.x / norm, q.y / norm, q.z / norm};
+    }
+
+    // Near half a turn from the heading at the start w is almost 0 and its bounds lie up to 4 degrees apart. The gyro
+    // carries the last w on between them, less its bias, which is learned away from there while the robot hardly turns.
+    Quaternion carried(const Rotation& chip) {
+        const float dt = _packets * PACKET_S;
+        _packets = 0;
+        const Quaternion& now = chip.q;
+        float w = now.w;
+        if (_last) {
+            const Quaternion& was = _last->q;
+            // The chip keeps w positive, so past half a turn all signs change.
+            const float sign = was.w * now.w + was.x * now.x + was.y * now.y + was.z * now.z < 0 ? -1.0f : 1.0f;
+            const float fastest = std::max({fabsf(_rate[0]), fabsf(_rate[1]), fabsf(_rate[2])});
+            if (fastest < HARDLY_TURNING && chip.most - chip.least < WELL_KNOWN) learnBias(was, now, sign, dt);
+            const float along =
+                now.x * (_rate[0] - _bias[0]) + now.y * (_rate[1] - _bias[1]) + now.z * (_rate[2] - _bias[2]);
+            w = std::clamp(sign * _w - along * dt / 2, chip.least, chip.most);
+        }
+        _last = chip;
+        _w = w;
+        return unit({w, now.x, now.y, now.z});
+    }
+
+    // From the turn between two rotations in the body's axes, against what the gyro measured of it.
+    void learnBias(const Quaternion& was, const Quaternion& now, float sign, float dt) {
+        const float turn[3] = {was.w * now.x - was.x * now.w - was.y * now.z + was.z * now.y,
+                               was.w * now.y + was.x * now.z - was.y * now.w - was.z * now.x,
+                               was.w * now.z - was.x * now.y + was.y * now.x - was.z * now.w};
+        _biasReads = std::min(_biasReads + 1, BIAS_READS);
+        for (int i = 0; i < 3; ++i) _bias[i] += (_rate[i] - 2 * sign * turn[i] / dt - _bias[i]) / _biasReads;
     }
 
     // Takes out the shortest turn that brings what the accelerometer read on the level to straight up, which holds its
@@ -252,6 +311,12 @@ class LSM6DSV16XDriver {
     int16_t _sampledGyro[3] = {};
     float _gravity[3] = {0.0f, 0.0f, 1.0f};
     float _gyro[3] = {};
+    std::optional<Rotation> _last;
+    float _w = 1.0f;
+    int _packets = 0;    // since the last rotation reported
+    float _rate[3] = {}; // the gyro's, no offset taken out
+    float _bias[3] = {};
+    int _biasReads = 0;
     float _rpy[3] = {};
     float _temp = 0;
     std::atomic<uint32_t> _fifoResets {0}; // the calibration counts from an adapter task

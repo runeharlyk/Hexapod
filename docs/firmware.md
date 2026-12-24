@@ -382,6 +382,10 @@ Each read takes the FIFO's words one transfer each, usually three, and keeps the
 No transfer has more than 8 data bytes, 0.25 ms at 400 kHz, since a longer one would delay the overload alarm's readings.
 More than eight waiting words are dropped unread, which counts as a FIFO reset for the odometry.
 The driver computes roll, pitch, yaw and gravity with the MPU6050's formulas (`include/peripherals/imu_angles.h`), so `imu_frame.h` holds for both chips.
+The chip gives x, y and z of the rotation as half-precision numbers and never w, which near half a turn from the heading at the start is almost 0 and lost in their rounding: completed from them alone, the heading is up to 2.5 degrees off there and stands still and jumps.
+So the driver carries w on with the gyro, less a bias it learns against the chip's rotation while the robot hardly turns, and holds it between the bounds that one step of x, y and z leaves.
+On the host, with a gyro bias of 1 deg/s and an error of scale of 1 % (the datasheet's typical is 0.3 %), the heading is then at most 0.6 degrees off and steps by at most 0.2 in turns of 3 and 5 deg/s and 0.4 at 60, level and tilted.
+A robot that rests there for long can drift to those bounds, up to some 4 degrees, without a jump.
 The first second's vectors are not used: the datasheet gives the fusion 0.7 s to find the attitude and 0.8 s for the gyro's bias.
 The chip learns that bias again whenever it lies still, so it is not stored for the fusion; the calibration stores the raw gyro's bias and the level, which the driver takes out of what it reports.
 The gyro measures up to 1000 deg/s and the accelerometer up to 8 g; in MuJoCo the sprint reaches 300 deg/s and 4 g beside gravity.
@@ -390,7 +394,8 @@ Nothing has run on a chip.
 From the datasheet, before any calibration: gyro bias 1 deg/s and accelerometer offset 12 mg (0.7 degrees of tilt), both typical; noise 2.8 mdps/sqrt(Hz), some 0.02 deg/s in the 49 Hz that 120 readings a second leave; heading drift 0.7 to 5.9 degrees in 5 minutes, by how roughly it is moved.
 Only the chip can show:
 
-- **The rotation vector's direction.** The driver takes it to turn the body into the world, the usual meaning, which neither ST document states. Tilt the robot by hand with the servos off: nose down gives a negative roll and right side down a negative pitch in the telemetry, and a turn to the left a falling yaw. All three reversed means the vector turns the other way.
+- **The rotation vector's direction.** The driver takes it to turn the body into the world, the usual meaning, which neither ST document states. Tilt the robot by hand with the servos off: nose down gives a negative roll and right side down a negative pitch in the telemetry, and a turn to the left a falling yaw. All three reversed means the vector turns the other way; negating x, y and z where the driver decodes them (`rotation()`) corrects the angles and the carried w together.
+- **The heading past half a turn from the start.** It should pass smoothly in a slow turn by hand; steps of a degree or more mean the gyro carries w the wrong way.
 - **The heading over a full turn.** The chip's clock is off by a share it does not say whether the fusion corrects; four turns by hand should read 1440 degrees.
 - **Bias, drift and noise on the walking robot,** and whether the servos' vibration keeps the fusion from settling.
 
