@@ -1,0 +1,753 @@
+<robot name="main-board">
+  <material name="MG92B">
+    <color rgba="0.12 0.12 0.14 1" />
+  </material>
+  <material name="body_deck">
+    <color rgba="0.86 0.87 0.88 1" />
+  </material>
+  <material name="body_hatch">
+    <color rgba="0.24 0.26 0.29 1" />
+  </material>
+  <material name="body_tray">
+    <color rgba="0.24 0.26 0.29 1" />
+  </material>
+  <material name="camera">
+    <color rgba="0.12 0.12 0.14 1" />
+  </material>
+  <material name="camera_mount">
+    <color rgba="0.86 0.87 0.88 1" />
+  </material>
+  <material name="cells">
+    <color rgba="0.2 0.35 0.65 1" />
+  </material>
+  <material name="compass">
+    <color rgba="0.35 0.15 0.55 1" />
+  </material>
+  <material name="compass_post">
+    <color rgba="0.24 0.26 0.29 1" />
+  </material>
+  <material name="coxa_fork">
+    <color rgba="0.95 0.45 0.1 1" />
+  </material>
+  <material name="femur">
+    <color rgba="0.86 0.87 0.88 1" />
+  </material>
+  <material name="femur_lid">
+    <color rgba="0.95 0.45 0.1 1" />
+  </material>
+  <material name="foot_tpu">
+    <color rgba="0.12 0.12 0.14 1" />
+  </material>
+  <material name="gesture">
+    <color rgba="0.35 0.15 0.55 1" />
+  </material>
+  <material name="hip_block">
+    <color rgba="0.24 0.26 0.29 1" />
+  </material>
+  <material name="lidar">
+    <color rgba="0.15 0.15 0.17 1" />
+  </material>
+  <material name="lidar_mast">
+    <color rgba="0.24 0.26 0.29 1" />
+  </material>
+  <material name="main_board">
+    <color rgba="0.05 0.35 0.18 1" />
+  </material>
+  <material name="tibia_long">
+    <color rgba="0.86 0.87 0.88 1" />
+  </material>
+  <material name="tof_module">
+    <color rgba="0.35 0.15 0.55 1" />
+  </material>
+  <material name="tof_mount">
+    <color rgba="0.86 0.87 0.88 1" />
+  </material>
+  <link name="model" />
+  <link name="base">
+    <visual name="body_tray">
+      <origin xyz="0 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/body_tray.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="body_tray" />
+    </visual>
+    <visual name="body_deck">
+      <origin xyz="0 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/body_deck.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="body_deck" />
+    </visual>
+    <visual name="body_hatch">
+      <origin xyz="0 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/body_hatch.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="body_hatch" />
+    </visual>
+    <visual name="lidar_mast">
+      <origin xyz="0 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/lidar_mast.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="lidar_mast" />
+    </visual>
+    <visual name="compass_post">
+      <origin xyz="0 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/compass_post.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="compass_post" />
+    </visual>
+    <visual name="compass">
+      <origin xyz="0 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/compass.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="compass" />
+    </visual>
+    <visual name="gesture">
+      <origin xyz="0 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/gesture.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="gesture" />
+    </visual>
+    <visual name="main_board">
+      <origin xyz="0 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/main_board.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="main_board" />
+    </visual>
+    <visual name="cells">
+      <origin xyz="0 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/cells.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="cells" />
+    </visual>
+    <visual name="lidar">
+      <origin xyz="0 -0.05 0.0528" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/lidar.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="lidar" />
+    </visual>
+    <visual name="camera_mount">
+      <origin xyz="0 0.071 0.0096" rpy="0.174532925 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/camera_mount.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="camera_mount" />
+    </visual>
+    <visual name="camera">
+      <origin xyz="0 0.06965423 0.01723226" rpy="0.174532925 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/camera.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="camera" />
+    </visual>
+    <visual name="tof_mount">
+      <origin xyz="0 0.1135 0.0036" rpy="-0.436332313 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/tof_mount.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="tof_mount" />
+    </visual>
+    <visual name="tof">
+      <origin xyz="0 0.1135 0.0036" rpy="-0.436332313 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/tof_module.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="tof_module" />
+    </visual>
+    <visual name="hip_block_0">
+      <origin xyz="0.06 0.115 0.0076" rpy="0 -0 0.610865238" />
+      <geometry>
+        <mesh filename="package://main-board/hip_block.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="hip_block" />
+    </visual>
+    <visual name="hip_servo_0">
+      <origin xyz="0.06 0.115 0.0076" rpy="0 -0 0.610865238" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="hip_block_1">
+      <origin xyz="0.08 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/hip_block.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="hip_block" />
+    </visual>
+    <visual name="hip_servo_1">
+      <origin xyz="0.08 0 0.0076" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="hip_block_2">
+      <origin xyz="0.06 -0.115 0.0076" rpy="0 -0 -0.610865238" />
+      <geometry>
+        <mesh filename="package://main-board/hip_block.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="hip_block" />
+    </visual>
+    <visual name="hip_servo_2">
+      <origin xyz="0.06 -0.115 0.0076" rpy="0 -0 -0.610865238" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="hip_block_3">
+      <origin xyz="-0.06 0.115 0.0076" rpy="0 -0 2.53072742" />
+      <geometry>
+        <mesh filename="package://main-board/hip_block.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="hip_block" />
+    </visual>
+    <visual name="hip_servo_3">
+      <origin xyz="-0.06 0.115 0.0076" rpy="0 -0 2.53072742" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="hip_block_4">
+      <origin xyz="-0.08 0 0.0076" rpy="0 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/hip_block.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="hip_block" />
+    </visual>
+    <visual name="hip_servo_4">
+      <origin xyz="-0.08 0 0.0076" rpy="0 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="hip_block_5">
+      <origin xyz="-0.06 -0.115 0.0076" rpy="0 -0 -2.53072742" />
+      <geometry>
+        <mesh filename="package://main-board/hip_block.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="hip_block" />
+    </visual>
+    <visual name="hip_servo_5">
+      <origin xyz="-0.06 -0.115 0.0076" rpy="0 -0 -2.53072742" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+  </link>
+  <link name="coxa_3">
+    <visual name="coxa_inner_3">
+      <origin xyz="0 0 0" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+    <visual name="coxa_outer_3">
+      <origin xyz="0.036 0 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+  </link>
+  <link name="femur_3">
+    <visual name="femur_3">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur" />
+    </visual>
+    <visual name="femur_lid_3">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur_lid.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur_lid" />
+    </visual>
+    <visual name="femur_servo_3">
+      <origin xyz="0 -0.0076 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="knee_servo_3">
+      <origin xyz="0.085 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+  </link>
+  <link name="tibia_3">
+    <visual name="tibia_3">
+      <origin xyz="0 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/tibia_long.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="tibia_long" />
+    </visual>
+    <visual name="foot_3">
+      <origin xyz="0.095 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/foot_tpu.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="foot_tpu" />
+    </visual>
+  </link>
+  <link name="coxa_0">
+    <visual name="coxa_inner_0">
+      <origin xyz="0 0 0" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+    <visual name="coxa_outer_0">
+      <origin xyz="0.036 0 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+  </link>
+  <link name="femur_0">
+    <visual name="femur_0">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur" />
+    </visual>
+    <visual name="femur_lid_0">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur_lid.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur_lid" />
+    </visual>
+    <visual name="femur_servo_0">
+      <origin xyz="0 -0.0076 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="knee_servo_0">
+      <origin xyz="0.085 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+  </link>
+  <link name="tibia_0">
+    <visual name="tibia_0">
+      <origin xyz="0 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/tibia_long.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="tibia_long" />
+    </visual>
+    <visual name="foot_0">
+      <origin xyz="0.095 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/foot_tpu.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="foot_tpu" />
+    </visual>
+  </link>
+  <link name="coxa_4">
+    <visual name="coxa_inner_4">
+      <origin xyz="0 0 0" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+    <visual name="coxa_outer_4">
+      <origin xyz="0.036 0 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+  </link>
+  <link name="femur_4">
+    <visual name="femur_4">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur" />
+    </visual>
+    <visual name="femur_lid_4">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur_lid.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur_lid" />
+    </visual>
+    <visual name="femur_servo_4">
+      <origin xyz="0 -0.0076 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="knee_servo_4">
+      <origin xyz="0.085 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+  </link>
+  <link name="tibia_4">
+    <visual name="tibia_4">
+      <origin xyz="0 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/tibia_long.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="tibia_long" />
+    </visual>
+    <visual name="foot_4">
+      <origin xyz="0.095 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/foot_tpu.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="foot_tpu" />
+    </visual>
+  </link>
+  <link name="coxa_1">
+    <visual name="coxa_inner_1">
+      <origin xyz="0 0 0" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+    <visual name="coxa_outer_1">
+      <origin xyz="0.036 0 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+  </link>
+  <link name="femur_1">
+    <visual name="femur_1">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur" />
+    </visual>
+    <visual name="femur_lid_1">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur_lid.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur_lid" />
+    </visual>
+    <visual name="femur_servo_1">
+      <origin xyz="0 -0.0076 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="knee_servo_1">
+      <origin xyz="0.085 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+  </link>
+  <link name="tibia_1">
+    <visual name="tibia_1">
+      <origin xyz="0 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/tibia_long.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="tibia_long" />
+    </visual>
+    <visual name="foot_1">
+      <origin xyz="0.095 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/foot_tpu.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="foot_tpu" />
+    </visual>
+  </link>
+  <link name="coxa_5">
+    <visual name="coxa_inner_5">
+      <origin xyz="0 0 0" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+    <visual name="coxa_outer_5">
+      <origin xyz="0.036 0 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+  </link>
+  <link name="femur_5">
+    <visual name="femur_5">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur" />
+    </visual>
+    <visual name="femur_lid_5">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur_lid.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur_lid" />
+    </visual>
+    <visual name="femur_servo_5">
+      <origin xyz="0 -0.0076 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="knee_servo_5">
+      <origin xyz="0.085 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+  </link>
+  <link name="tibia_5">
+    <visual name="tibia_5">
+      <origin xyz="0 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/tibia_long.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="tibia_long" />
+    </visual>
+    <visual name="foot_5">
+      <origin xyz="0.095 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/foot_tpu.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="foot_tpu" />
+    </visual>
+  </link>
+  <link name="coxa_2">
+    <visual name="coxa_inner_2">
+      <origin xyz="0 0 0" rpy="0 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+    <visual name="coxa_outer_2">
+      <origin xyz="0.036 0 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/coxa_fork.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="coxa_fork" />
+    </visual>
+  </link>
+  <link name="femur_2">
+    <visual name="femur_2">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur" />
+    </visual>
+    <visual name="femur_lid_2">
+      <origin xyz="0 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/femur_lid.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="femur_lid" />
+    </visual>
+    <visual name="femur_servo_2">
+      <origin xyz="0 -0.0076 0" rpy="-1.57079633 -0 3.14159265" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+    <visual name="knee_servo_2">
+      <origin xyz="0.085 -0.0076 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/MG92B.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="MG92B" />
+    </visual>
+  </link>
+  <link name="tibia_2">
+    <visual name="tibia_2">
+      <origin xyz="0 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/tibia_long.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="tibia_long" />
+    </visual>
+    <visual name="foot_2">
+      <origin xyz="0.095 0 0" rpy="1.57079633 -0 0" />
+      <geometry>
+        <mesh filename="package://main-board/foot_tpu.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="foot_tpu" />
+    </visual>
+  </link>
+  <joint name="body" type="fixed">
+    <origin xyz="0 0 0.066" rpy="0 0 3.14159265" />
+    <parent link="model" />
+    <child link="base" />
+  </joint>
+  <joint name="coxa_3" type="revolute">
+    <origin xyz="-0.06 0.115 0" rpy="0 -0 2.53072742" />
+    <parent link="base" />
+    <child link="coxa_3" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.785398" upper="0.785398" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="femur_3" type="revolute">
+    <origin xyz="0.036 0 0" rpy="0 -0 0" />
+    <parent link="coxa_3" />
+    <child link="femur_3" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.5708" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="tibia_3" type="revolute">
+    <origin xyz="0.085 0 0" rpy="0 -0 0" />
+    <parent link="femur_3" />
+    <child link="tibia_3" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-2.70526" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="coxa_0" type="revolute">
+    <origin xyz="0.06 0.115 0" rpy="0 -0 0.610865238" />
+    <parent link="base" />
+    <child link="coxa_0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.785398" upper="0.785398" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="femur_0" type="revolute">
+    <origin xyz="0.036 0 0" rpy="0 -0 0" />
+    <parent link="coxa_0" />
+    <child link="femur_0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.5708" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="tibia_0" type="revolute">
+    <origin xyz="0.085 0 0" rpy="0 -0 0" />
+    <parent link="femur_0" />
+    <child link="tibia_0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-2.70526" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="coxa_4" type="revolute">
+    <origin xyz="-0.08 0 0" rpy="0 -0 3.14159265" />
+    <parent link="base" />
+    <child link="coxa_4" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.785398" upper="0.785398" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="femur_4" type="revolute">
+    <origin xyz="0.036 0 0" rpy="0 -0 0" />
+    <parent link="coxa_4" />
+    <child link="femur_4" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.5708" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="tibia_4" type="revolute">
+    <origin xyz="0.085 0 0" rpy="0 -0 0" />
+    <parent link="femur_4" />
+    <child link="tibia_4" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-2.70526" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="coxa_1" type="revolute">
+    <origin xyz="0.08 0 0" rpy="0 -0 0" />
+    <parent link="base" />
+    <child link="coxa_1" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.785398" upper="0.785398" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="femur_1" type="revolute">
+    <origin xyz="0.036 0 0" rpy="0 -0 0" />
+    <parent link="coxa_1" />
+    <child link="femur_1" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.5708" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="tibia_1" type="revolute">
+    <origin xyz="0.085 0 0" rpy="0 -0 0" />
+    <parent link="femur_1" />
+    <child link="tibia_1" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-2.70526" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="coxa_5" type="revolute">
+    <origin xyz="-0.06 -0.115 0" rpy="0 -0 -2.53072742" />
+    <parent link="base" />
+    <child link="coxa_5" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.785398" upper="0.785398" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="femur_5" type="revolute">
+    <origin xyz="0.036 0 0" rpy="0 -0 0" />
+    <parent link="coxa_5" />
+    <child link="femur_5" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.5708" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="tibia_5" type="revolute">
+    <origin xyz="0.085 0 0" rpy="0 -0 0" />
+    <parent link="femur_5" />
+    <child link="tibia_5" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-2.70526" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="coxa_2" type="revolute">
+    <origin xyz="0.06 -0.115 0" rpy="0 -0 -0.610865238" />
+    <parent link="base" />
+    <child link="coxa_2" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.785398" upper="0.785398" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="femur_2" type="revolute">
+    <origin xyz="0.036 0 0" rpy="0 -0 0" />
+    <parent link="coxa_2" />
+    <child link="femur_2" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.5708" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+  <joint name="tibia_2" type="revolute">
+    <origin xyz="0.085 0 0" rpy="0 -0 0" />
+    <parent link="femur_2" />
+    <child link="tibia_2" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-2.70526" upper="1.5708" effort="0.42" velocity="14.5" />
+  </joint>
+</robot>

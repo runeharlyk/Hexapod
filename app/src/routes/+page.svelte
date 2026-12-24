@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths'
   import { onDestroy, onMount } from 'svelte'
-  import Visualization from '#lib/components/Visualization.svelte'
+  import LinkedRobotView from '#lib/components/LinkedRobotView.svelte'
   import { location } from '#lib/stores/index.ts'
   import { MotionModes } from '#lib/motion.ts'
   import { connectBluetooth, connectWebsocket, link } from '#lib/stores/link.ts'
@@ -160,7 +160,7 @@
 >
   <div class="w-full max-w-md">
     <div class="h-56 w-full sm:h-72">
-      <Visualization
+      <LinkedRobotView
         sky={false}
         orbit={anythingOnline}
         ground={false}

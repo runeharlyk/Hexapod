@@ -22,6 +22,17 @@ pnpm test:integration   # playwright against a production preview
 `pnpm dev` and both builds first run `pnpm proto`, which regenerates `src/lib/platform_shared/` from the proto files.
 It needs a python with `grpcio-tools` on PATH.
 
+## The robots' models
+
+`static/model.xacro` with `static/hex/` is the first robot's model, and `static/main-board/` the new robot's.
+The latter is taken over from its CAD's URDF and never edited by hand:
+
+```sh
+uv run --no-project python scripts/take_robot_model.py <directory of hexapod.urdf>
+```
+
+`src/lib/robot-design.ts` holds each robot's leg figures, a copy of the firmware's, and `tests/unit/robot-design.spec.ts` checks the copy, where the feet are drawn, and that the new robot's files stay within 1.25 MB, 250 KB compressed.
+
 ## Build variables
 
 - `BASE_PATH` sets the path the app is served under, for example `/Hexapod` for GitHub Pages.

@@ -1,9 +1,9 @@
 import { Quaternion, Vector3 } from 'three'
-import type Kinematics from '#lib/kinematic.ts'
-import { levelBody, type Ground } from '#lib/kinematic.ts'
+import Kinematics, { levelBody, type Ground } from '#lib/kinematic.ts'
 import { DEFAULT_FEET } from '#lib/animation/model.ts'
-import { stanceToScene } from '#lib/animation/handles.ts'
+import { MM_PER_UNIT, stanceToScene } from '#lib/animation/handles.ts'
 import { LEVEL } from '#lib/model-frame.ts'
+import type { RobotDesign } from '#lib/robot-design.ts'
 import { DMP_ANGLE_SIGNS } from '#lib/simulation/virtual-robot.ts'
 
 const UP = new Vector3(0, 1, 0)
@@ -96,14 +96,20 @@ export interface PreviewPose {
  * What the 3D view knows of the robot it draws, and where it places it. A linked robot is tilted by its IMU, over the
  * angles shown whoever produced them: it sends none in DEACTIVATED, where the virtual robot's stand the
  * view keeps drawing sets only its height. An unlinked robot and the animation preview have no IMU, so they stand on
- * the ground under their feet.
+ * the ground under their feet. A leg ends at its foot's centre, so the robot stands the foot's radius higher.
  */
 export class ShownRobot {
   private legs: LegRad[] | null = null
   private imu: DmpAngles | null = null
   private linked = false
 
-  constructor(private readonly kinematics: Kinematics) {}
+  private readonly kinematics: Kinematics
+  private readonly footRadius: number
+
+  constructor({ legs, footRadius }: Pick<RobotDesign, 'legs' | 'footRadius'>) {
+    this.kinematics = new Kinematics(legs)
+    this.footRadius = footRadius / MM_PER_UNIT
+  }
 
   /** The joint angles drawn, in radians, per leg, in IK order. */
   show(legs: LegRad[]) {
@@ -120,6 +126,12 @@ export class ShownRobot {
   }
 
   placement(preview: PreviewPose | null): Placement {
+    const placement = this.legEndsOnFloor(preview)
+    placement.position.y += this.footRadius
+    return placement
+  }
+
+  private legEndsOnFloor(preview: PreviewPose | null): Placement {
     if (preview) return groundPlacement(this.kinematics.groundUnderFeet(preview.legs), preview.yaw)
     if (!this.linked)
       return groundPlacement(this.legs && this.kinematics.groundUnderFeet(this.legs), 0)

@@ -2,41 +2,31 @@ import { Box3, Vector3 } from 'three'
 import URDFLoader, { type URDFRobot } from 'urdf-loader'
 import { XacroLoader } from 'xacro-parser'
 import { Result } from '#lib/utilities/index.ts'
-import { jointNames, model } from '#lib/stores/index.ts'
 import { resolve } from '$app/paths'
 import { LEVEL } from '#lib/model-frame.ts'
+import { FIRST_ROBOT, type RobotDesign } from '#lib/robot-design.ts'
 
 const base = resolve('/')
 
 /**
- * A fresh copy of the robot's URDF model, oriented and scaled for the 3D view, and its moving joints' names,
+ * A fresh copy of a robot's URDF model, oriented and scaled for the 3D view, and its moving joints' names,
  * once its meshes have loaded.
  */
-export const loadModel = () => loadModelAsync(`${base}model.xacro`)
-
-export const populateModelCache = async () => {
-  const modelRes = await loadModel()
-  if (modelRes.isOk()) {
-    const [urdf, JOINT_NAME] = modelRes.inner
-    jointNames.set(JOINT_NAME)
-    model.set(urdf)
-  } else {
-    console.error(modelRes.inner, { exception: modelRes.exception })
-  }
-}
-
-const loadModelAsync = async (url: string): Promise<Result<[URDFRobot, string[]], string>> => {
+export const loadModel = async (
+  design: RobotDesign = FIRST_ROBOT
+): Promise<Result<[URDFRobot, string[]], string>> => {
   return new Promise(res => {
     const xacroLoader = new XacroLoader()
     const urdfLoader = new URDFLoader()
     ;(xacroLoader as XacroLoader & { workingPath: string }).workingPath = base
     urdfLoader.packages = {
-      hex: `${base}hex`
+      hex: `${base}hex`,
+      'main-board': `${base}main-board`
     }
     urdfLoader.workingPath = base
 
     xacroLoader.load(
-      url,
+      `${base}${design.model}`,
       async xml => {
         try {
           // The meshes arrive after the parse, and centring the model measures them. Their loads are counted
@@ -48,7 +38,7 @@ const loadModelAsync = async (url: string): Promise<Result<[URDFRobot, string[]]
             if (!model) return
             model.quaternion.copy(LEVEL)
             model.traverse(c => (c.castShadow = true))
-            model.scale.setScalar(10)
+            model.scale.setScalar(design.modelScale)
             centerRobotPivot(model)
             model.updateMatrixWorld(true)
             const joints = Object.entries(model.joints)

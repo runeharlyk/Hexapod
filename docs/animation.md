@@ -284,6 +284,7 @@ Draft reads go to `localStorage`, and the list follows other tabs through the `s
 The editor autosaves the document, its unsaved flag and the draft it belongs to (name and content fingerprint) to `localStorage` on every edit and restores them on load, so unsaved edits survive a reload or a closed tab.
 When the browser refuses the autosave, the toolbar says so and closing or reloading the tab with unsaved edits asks first.
 The 3D view is `Visualization` with a handle on each foot, drawn red when that leg clamps at the scrub head.
+It shows the first robot, whose firmware the preview runs, whichever robot is linked.
 The Pose panel edits the selected keyframe: six body sliders, and per leg a foot/joints toggle with three numeric fields.
 Flipping a leg converts its stored value (IK from foot to joints, FK from joints to foot) on the keyframe's body at the current stance and ride-height base.
 The Timeline has keyframe markers (click selects, drag retimes; the first stays at 0), a scrub head, Play and Stop of a local preview, Loop (set before Play), a preview speed, the selected keyframe's time and ease with Add after, Duplicate and Delete, and the overlay list.

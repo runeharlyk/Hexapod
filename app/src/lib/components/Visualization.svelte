@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
-  import { jointNames, model, outControllerData } from '#lib/stores/index.ts'
+  import { outControllerData } from '#lib/stores/index.ts'
   import { gait, mode } from '#lib/robot/state.ts'
-  import { populateModelCache } from '#lib/utilities/index.ts'
+  import { loadModel } from '#lib/utilities/model-utilities.ts'
   import SceneBuilder from '#lib/sceneBuilder.ts'
   import type { URDFRobot } from 'urdf-loader'
   import { degToRad, radToDeg } from 'three/src/math/MathUtils'
@@ -13,9 +13,8 @@
   import { Quaternion, Vector3 } from 'three'
   import { isLinked } from '#lib/stores/link.ts'
   import { animationPreview, type AnimationPreview } from '#lib/stores/animation.ts'
-  import Kinematics from '#lib/kinematic.ts'
   import { ShownRobot } from '#lib/ground-placement.ts'
-  import { config } from '#lib/components/config.ts'
+  import { FIRST_ROBOT, type RobotDesign } from '#lib/robot-design.ts'
   import {
     loadVirtualRobot,
     TICK_SECONDS,
@@ -40,6 +39,8 @@
   // controller does. The controller page's view, given driveJoints, is the one that sends anything: while the robot
   // idles, a joint dragged with the pointer drives that servo (joint-drive.ts).
   interface Props {
+    // The robot drawn, for as long as the view lives; LinkedRobotView draws the one linked.
+    design?: RobotDesign
     sky?: boolean
     orbit?: boolean
     ground?: boolean
@@ -52,6 +53,7 @@
   }
 
   let {
+    design = FIRST_ROBOT,
     sky = true,
     orbit = false,
     ground = true,
@@ -66,7 +68,9 @@
   const targetAngles = new Array(18).fill(0)
 
   type LegRad = [number, number, number]
-  const shown = new ShownRobot(new Kinematics(config))
+  // svelte-ignore state_referenced_locally
+  const shown = new ShownRobot(design)
+  let jointNames: string[] = []
 
   // While no robot sends its angles, the firmware's own motion code animates the model. The robot-hosted build is
   // always linked, and the build-time constant leaves the virtual robot out of it.
@@ -93,10 +97,17 @@
   let jointDrag: JointDrag | undefined
 
   onMount(async () => {
-    await populateModelCache()
+    const loaded = await loadModel(design)
     if (destroyed) return
-
-    createScene()
+    if (loaded.isErr()) {
+      console.error(loaded.inner, { exception: loaded.exception })
+      return
+    }
+    const [model, names] = loaded.inner
+    jointNames = names
+    createScene(model)
+    // Until the robot sends its angles; the virtual robot below brings the first robot's stand.
+    if (design.stand) show(design.stand)
     if (driveJoints) {
       jointDrive = new JointDrive(drivingJoints)
       unsubscribers.push(drivingJoints.subscribe(followDriving))
@@ -128,7 +139,8 @@
       // A mode this app does not know is none the local model can animate; it keeps the last one.
       ...(previewMode ? [] : [mode.subscribe(m => m && virtualRobot?.setMode(modeToWire(m)))])
     )
-    if (import.meta.env.VITE_USE_HOST_NAME !== 'true') {
+    // The virtual robot is the first robot, whose motion and clearances are not another's.
+    if (import.meta.env.VITE_USE_HOST_NAME !== 'true' && !design.stand) {
       loadVirtualRobot()
         .then(robot => {
           if (destroyed) return
@@ -173,13 +185,18 @@
 
   // The model shows the dragged joint within the servo's travel and the model's limits, and sends the robot that angle. A
   // drag that would bring two legs together, judged by the firmware's own check in the virtual robot, leaves the joint
-  // where it is and sends nothing, as the robot would refuse it; before the virtual robot loads, and in the build
-  // the robot hosts, which leaves it out, the robot alone refuses it and reports the pose it holds.
+  // where it is and sends nothing, as the robot would refuse it; without the virtual robot (not loaded yet, left out of
+  // the build the robot hosts, or another robot than the one drawn) the robot alone refuses it and reports the pose it
+  // holds.
   const turnJoint = (joint: URDFJoint, angle: number) => {
-    const index = $jointNames.indexOf(joint.urdfName)
+    const index = jointNames.indexOf(joint.urdfName)
     if (index < 0) return
-    if (virtualRobot && !draggedPose(drawnPose(), index, angle, virtualRobot.keepsLegsApart)) return
-    joint.setJointValue(withinTravel(index, angle))
+    if (
+      virtualRobot &&
+      !draggedPose(design.travel, drawnPose(), index, angle, virtualRobot.keepsLegsApart)
+    )
+      return
+    joint.setJointValue(withinTravel(design.travel, index, angle))
     useInternalKinematics = false
     targetAngles[index] = joint.angle
     sceneManager.invalidate()
@@ -189,7 +206,7 @@
   // The servo the pointer is turning, at the angle the drag gave it.
   const dragged = () => {
     const joint = jointDrag?.turning
-    const index = joint ? $jointNames.indexOf(joint.urdfName) : -1
+    const index = joint ? jointNames.indexOf(joint.urdfName) : -1
     return joint && index >= 0 ?
         { servo: servoOfUrdfJoint(index), degrees: radToDeg(joint.angle as number) }
       : undefined
@@ -234,16 +251,16 @@
     if (sceneManager.orbit) sceneManager.orbit.autoRotate = orbit
   })
 
-  const createScene = () => {
+  const createScene = (model: URDFRobot) => {
     if (!canvas) return
     sceneManager
       .addRenderer({ antialias: true, canvas, alpha: true })
       .addPerspectiveCamera({ x: -0.5, y: 0.5, z: 1 })
-      .addOrbitControls(20, 50, orbit)
+      .addOrbitControls(design.nearestView, 50, orbit)
       .addDirectionalLight({ x: 10, y: 20, z: 10, color: 0xffffff, intensity: 3 })
       .addAmbientLight({ color: 0xffffff, intensity: 0.5 })
       .addFogExp2(0xcccccc, 0.015)
-      .addModel($model)
+      .addModel(model)
       .fillParent()
       .addRenderCb(render)
       .startRenderLoop()
@@ -310,8 +327,8 @@
     placeRobot(robot)
     if (handles) updateHandles()
 
-    for (let i = 0; i < $jointNames.length; i++) {
-      if (robot.joints[$jointNames[i]].setJointValue(targetAngles[i])) sceneManager.invalidate()
+    for (let i = 0; i < jointNames.length; i++) {
+      if (robot.joints[jointNames[i]].setJointValue(targetAngles[i])) sceneManager.invalidate()
     }
   }
 </script>
@@ -320,6 +337,7 @@
 
 <canvas
   bind:this={canvas}
+  data-robot={design.name}
   data-virtual-robot={virtualRobotReady ? 'ready' : undefined}
   data-pose={reportedPoseShown ? 'reported' : undefined}
 ></canvas>

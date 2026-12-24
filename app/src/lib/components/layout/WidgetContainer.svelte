@@ -2,7 +2,7 @@
   import WidgetContainer from './WidgetContainer.svelte'
   import { type WidgetContainerConfig, isWidgetConfig } from '#lib/stores/application.ts'
   import Widget from './Widget.svelte'
-  import Visualization from '#lib/components/Visualization.svelte'
+  import LinkedRobotView from '#lib/components/LinkedRobotView.svelte'
   import Stream from '#lib/components/Stream.svelte'
   import StreamWithRobot from '#lib/components/StreamWithRobot.svelte'
   import LazySimulationView from '#lib/components/LazySimulationView.svelte'
@@ -27,7 +27,7 @@
       <Widget>
         {#if isWidgetConfig(widget)}
           {#if widget.component === 'Visualization'}
-            <Visualization {driveJoints} />
+            <LinkedRobotView {driveJoints} />
           {:else if widget.component === 'Simulation'}
             <LazySimulationView />
           {:else if widget.component === 'StreamWithRobot'}
