@@ -118,10 +118,13 @@ class SimBackend:
         self._loop.set_mode(int(mode))
         self._command()
 
-    # The firmware refuses AUTO and TUNED in the crab and keeps the gait it has.
+    # The firmware refuses AUTO and TUNED in the crab, and always the gaits made for the main board's legs, and keeps the
+    # gait it has.
     def set_gait(self, gait: Gait) -> None:
         if not self._loop.select_gait(int(gait)):
-            raise RobotError(f"the robot refused {gait.name}: the crab walks the classic gaits alone")
+            why = ("it was made for another robot's legs" if gait >= Gait.GAIT_WALK
+                   else "the crab walks the classic gaits alone")
+            raise RobotError(f"the robot refused {gait.name}: {why}")
         self._gait = gait
 
     # The firmware takes the stance at its next tick; the crab switches AUTO and TUNED to TRI_GATE, as the robot

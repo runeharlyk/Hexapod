@@ -10,7 +10,7 @@ import numpy as np
 
 from src.sim.firmware_policy import dmp_angles
 from src.sim.mj_runtime import HexapodSim
-from src.sim.virtual_robot import DEACTIVATED, STAND, WALK, VirtualRobot
+from src.sim.virtual_robot import DEACTIVATED, FIRST_ROBOT, STAND, WALK, VirtualRobot
 
 FIRMWARE_DT = 0.005  # control-task period (firmware/src/main.cpp)
 HEARTBEAT_TICKS = 4  # the app's 20 ms stick period
@@ -28,9 +28,9 @@ def imu_reading(quat: np.ndarray, gyro: np.ndarray):
 
 
 class FirmwareLoop:
-    def __init__(self, sim: HexapodSim, gait: int):
+    def __init__(self, sim: HexapodSim, gait: int, board: str = FIRST_ROBOT):
         self.sim = sim
-        self.robot = VirtualRobot()
+        self.robot = VirtualRobot(board)
         self.robot.set_gait(gait)
         self.ticks = 0
         self.physics_steps = 0

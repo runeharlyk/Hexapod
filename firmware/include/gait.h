@@ -1,10 +1,12 @@
 #pragma once
 
 #include <utils/math_utils.h>
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <kinematics.h>
 #include <message_types.h>
+#include <gait_new_legs.h>
 #include <gait_tuned.h>
 
 static constexpr float default_offset[6] = {0, 0.5, 0, 0.5, 0, 0.5};
@@ -140,6 +142,13 @@ class GaitCommandRamp {
     gait_state_t stage {}; // the first of the stroke's two stages
 };
 
+// Of WALK, RUN and SPRINT.
+constexpr const new_leg_gaits::Gait& newLegGait(GaitType gait) {
+    return gait == GaitType::SPRINT ? new_leg_gaits::SPRINT
+           : gait == GaitType::RUN  ? new_leg_gaits::RUN
+                                    : new_leg_gaits::WALK;
+}
+
 class GaitController {
   private:
     float phase = 0.0f;
@@ -159,6 +168,7 @@ class GaitController {
     // the swing progress the cycle started at, 0 for a swing begun inside the cycle.
     float swingEntry[6] = {0, 0, 0, 0, 0, 0};
     bool cycleRunning = false;
+    float steppedStandFrac = default_stand_frac; // of the last step
     // The ease home runs from easeFrom to easeTo. It starts over whenever the feet are not where it
     // last put them or the stance changed: the walk, the policy or an animation moved them meanwhile.
     float easeFrom[6][4] = {};
@@ -228,6 +238,18 @@ class GaitController {
         }
     }
 
+    // The new robot's swing. It leaves and lands at the speed the feet on the ground move back at, so no foot scuffs,
+    // and for that it reaches a little past either end of the stroke.
+    void tunedSwing(const float length, const float angle, const float height, const float duty, const float phase,
+                    float* point) {
+        const float slope = (1.0f - duty) / duty;
+        const float along = (1.0f + slope) * phase * phase * (3.0f - 2.0f * phase) - slope * phase - 0.5f;
+        point[0] += 2.0f * length * along * std::cos(angle);
+        point[1] += 2.0f * length * along * std::sin(angle);
+        const float bend = std::sin(static_cast<float>(M_PI) * phase);
+        point[2] += height * bend * bend;
+    }
+
     void advancePhase(float dt, float velocity) { phase = std::fmod(phase + dt * velocity, 1.0f); }
 
     float legPhase(const gait_state_t& gait, int leg) const { return std::fmod(phase + gait.offset[leg], 1.0f); }
@@ -256,8 +278,11 @@ class GaitController {
                     -depth};
         }
         return {swingProgress(phase, standFrac),
-                [this](const float l, const float a, const float* h, const float p, float* pt) {
-                    this->bezierCurve(l, a, h, p, pt);
+                [this, standFrac](const float l, const float a, const float* h, const float p, float* pt) {
+                    if constexpr (NEW_LEGS)
+                        this->tunedSwing(l, a, *h, standFrac, p, pt);
+                    else
+                        this->bezierCurve(l, a, h, p, pt);
                 },
                 height};
     }
@@ -391,6 +416,12 @@ class GaitController {
                 for (uint8_t i = 0; i < 6; ++i) gait.offset[i] = tuned_gait::OFFSET[i];
                 gait.stand_frac = tuned_gait::STAND_FRAC;
                 break;
+            case GaitType::WALK:
+            case GaitType::RUN:
+            case GaitType::SPRINT:
+                std::copy_n(new_leg_gaits::OFFSET, 6, gait.offset);
+                gait.stand_frac = newLegGait(gait.gait_type).duty;
+                break;
             default: break;
         }
     }
@@ -455,7 +486,7 @@ class GaitController {
     // Whether the leg's foot is in the stance part of the cycle the last step walked. A step that ran no cycle eased
     // the feet home and swung none; a foot it lowers is still in the air for a while (KinematicOdometry::LIFTED_MM).
     bool inStance(const gait_state_t& gait, int leg) const {
-        return !cycleRunning || legPhase(gait, leg) < gait.stand_frac;
+        return !cycleRunning || legPhase(gait, leg) < steppedStandFrac;
     }
 
     void step(gait_state_t& gait, BodyStateMsg& body, float dt) {
@@ -469,6 +500,11 @@ class GaitController {
             return;
         }
 
+        gait_state_t stepped = gait;
+        // A run has every foot in the air at once, which a robot stepping on the spot would only fall through.
+        if (NEW_LEGS && isRepositioning) stepped.stand_frac = std::max(gait.stand_frac, new_leg_gaits::WALK.duty);
+        steppedStandFrac = stepped.stand_frac;
+
         const float length = std::hypot(gait.step_x, gait.step_y) * (gait.step_x < 0 ? -1 : 1);
         const float speed_factor = std::max(std::abs(length) / 25.f, std::abs(gait.step_angle) * 1.5f);
         const float speed = isRepositioning         ? gait.step_speed
@@ -477,13 +513,13 @@ class GaitController {
 
         advancePhase(dt, speed);
         if (cycleRunning) {
-            generateFeet(gait, body, isRepositioning);
+            generateFeet(stepped, body, isRepositioning);
         } else {
             const float carryTime = easeTimeLeft(body);
             float feetLeft[6][4];
             COPY_2D_ARRAY_6x4(feetLeft, body.feet);
-            startCycle(gait);
-            generateFeet(gait, body, isRepositioning);
+            startCycle(stepped);
+            generateFeet(stepped, body, isRepositioning);
             startCarry(feetLeft, body, carryTime);
         }
         applyCarry(body, dt);

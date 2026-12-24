@@ -1052,6 +1052,19 @@ void test_the_status_is_pushed_on_state_changes_and_every_5_percent() {
                                      [&](const socket_message_GoalStatus &s) { return step(s.progress) == k; }));
 }
 
+// They are the main board's, made for other legs than this build's.
+void test_a_goal_in_another_robots_gait_is_refused_and_changes_nothing() {
+    Rig &rig = newRig();
+    TEST_ASSERT_TRUE(rig.robot.setGait(GaitType::WAVE));
+    standUp(rig);
+    for (const GaitType gait : {GaitType::WALK, GaitType::RUN, GaitType::SPRINT}) {
+        TEST_ASSERT_EQUAL_INT(422, rig.robot.goalMove(forward(0.3f), style(), gait));
+        rig.run(0.5f);
+        TEST_ASSERT_EQUAL_INT((int)GaitType::WAVE, (int)rig.robot.gait());
+        TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)rig.robot.mode());
+    }
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_a_forward_goal_walks_one_metre_and_ends_at_rest);
@@ -1090,5 +1103,6 @@ int main(int, char **) {
     RUN_TEST(test_every_gait_ends_an_arc_on_it);
     RUN_TEST(test_the_status_is_pushed_on_state_changes_and_every_5_percent);
     RUN_TEST(test_an_odometry_reset_is_refused_while_a_goal_runs);
+    RUN_TEST(test_a_goal_in_another_robots_gait_is_refused_and_changes_nothing);
     return UNITY_END();
 }

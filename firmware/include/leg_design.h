@@ -23,11 +23,6 @@ struct JointTravel {
 
 constexpr bool NEW_LEGS = board::BOARD.newLegs;
 
-// The walk's tables (gait_envelope.h, gait_climb.h, gait_tuned.h) and WALK_NN's policy were made for the legs in use,
-// and their strides mean nothing to others: a robot without tables of its own stands, poses and animates, and refuses
-// to walk.
-constexpr bool GAITS_FIT_LEGS = !NEW_LEGS;
-
 // PROPOSAL: the CAD's figures of 2026-12-24, with the long tibia. Six legs alike, so one row serves them all: coxa,
 // femur, tibia.
 namespace new_legs {
@@ -35,10 +30,10 @@ namespace new_legs {
 constexpr HexapodConfig CONFIG = {
     {60, 80, 60, -60, -80, -60}, {115, 0, -115, 115, 0, -115}, {35, 0, -35, -215, -180, -145}, 0, 36, 85, 95};
 
-// Free of contact between the solids with the other joints as they stand, but two neighbouring coxas turned towards
-// each other meet between 35 and 40 deg. A servo reaches less than some of it: ServoController holds every pulse within
-// the safe span.
-constexpr JointTravel TRAVEL[3] = {{-45, 45}, {-90, 90}, {-155, 90}};
+// Free of contact between the solids with the other joints as they stand. A coxa has room for 45 deg by itself, but two
+// neighbours turned towards each other meet between 35 and 40. A servo reaches less than some of it: ServoController
+// holds every pulse within the safe span.
+constexpr JointTravel TRAVEL[3] = {{-35, 35}, {-90, 90}, {-155, 90}};
 
 // Follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise seen from its spline,
 // which no document states: UNPROVEN until each joint has been moved.

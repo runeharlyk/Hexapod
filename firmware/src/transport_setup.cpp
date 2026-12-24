@@ -13,6 +13,7 @@
 #include <www_mount.hpp>
 #include <event_bus.h>
 #include <message_types.h>
+#include <robot_gaits.h>
 
 static const char *TAG = "main";
 
@@ -131,7 +132,7 @@ static constexpr Topic TOPICS[] = {
      [](SnapshotSink &sink) {
          // The gait last asked for, which the bridge pushes too; MotionService::begin() publishes the one it starts in.
          socket_message_GaitData gait = socket_message_GaitData_init_zero;
-         gait.gait = static_cast<socket_message_GaitEnum>(latestOr<GaitMsg>({GaitType::TRI_GATE}).gait);
+         gait.gait = static_cast<socket_message_GaitEnum>(latestOr<GaitMsg>({STARTING_GAIT}).gait);
          sink.put(gait);
      }},
     {MessageTraits<socket_message_StanceData>::tag, TopicKind::STATE,

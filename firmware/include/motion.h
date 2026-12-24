@@ -26,6 +26,7 @@
 #include <animation/animation_runner.h>
 #include <animation/mode_arbiter.h>
 #include <motion_inbox.h>
+#include <robot_gaits.h>
 
 /** The goal status the motion pushes: a few pushes a tick at most, to the app's bridge. */
 using GoalStatusBus = EventBus<socket_message_GoalStatus, 4, 2, 1>;
@@ -39,6 +40,8 @@ class MotionService {
         stanceFeet(Stance::DEFAULT, feetScale(_feetDistance), default_feet_pos);
         _inbox.noteFeet(default_feet_pos);
         crabRestCoxas(kinematics, _crabRestCoxas);
+        gait.setGait(gait_state);
+        target_gait_state = gait_state;
     }
 
     void begin() {
@@ -58,10 +61,11 @@ class MotionService {
 
   private:
     // Control task, at the start of the tick after the gait arrived; the goal it ends was ended on arrival. A gait that
-    // walks only the default stance is refused in the crab, and the gait in force is published again as the reply.
-    // requestGait already refuses such a gait from a client, so one reaches here only if the crab was taken after it.
+    // walks only the default stance is refused in the crab, and one made for other legs always, and the gait in force
+    // is published again as the reply. requestGait already refuses such a gait from a client, so one reaches here only
+    // from the handheld or if the crab was taken after it.
     void handleInputGait(GaitType gait) {
-        if (defaultStanceOnly(gait) && crab()) {
+        if (!robotWalks(gait) || (defaultStanceOnly(gait) && crab())) {
             _gaitRefused = gait;
             selectGait(_requestedGait);
             return;
@@ -142,11 +146,8 @@ class MotionService {
         _handbackSent = false;
         const ModeArbiterDecision d =
             decideMode({motionState, _borrowedMode, _previousMode, m.mode, m.kind, _animation.busy() || _enterFromHeld,
-                        _idleHeld, crab(), GAITS_FIT_LEGS});
-        if (d.action == ModeArbiterDecision::RESTATE) {
-            _walkRefused |= !GAITS_FIT_LEGS && isWalkingMode(m.mode);
-            _walkNnRefused |= GAITS_FIT_LEGS && m.mode == MOTION_STATE::WALK_NN;
-        }
+                        _idleHeld, crab(), POLICY_FITS_LEGS});
+        if (d.action == ModeArbiterDecision::RESTATE) _walkNnRefused |= m.mode == MOTION_STATE::WALK_NN;
         _borrowedMode = d.borrowed;
         _previousMode = d.previous;
         if (d.cancelPending) _animation.cancelPendingPlay();
@@ -265,7 +266,7 @@ class MotionService {
     // control task answers it with the gait in force at its next tick. False when refused.
     bool requestGait(GaitType gait) {
         if (!_inbox.gaitOffered(gait)) {
-            ESP_LOGW("MotionService", "Gait %d refused: the crab walks the classic gaits alone", (int)gait);
+            ESP_LOGW("MotionService", "Gait %d refused: %s", (int)gait, gaitRefusal(gait));
             _inbox.postGaitRefused();
             return false;
         }
@@ -575,7 +576,7 @@ class MotionService {
         }
         if (_gaitTaken) ESP_LOGI("MotionService", "Gait %d", (int)*_gaitTaken);
         if (const std::optional<GaitType> refused = std::exchange(_gaitRefused, std::nullopt))
-            ESP_LOGW("MotionService", "Gait %d refused: the crab walks the classic gaits alone", (int)*refused);
+            ESP_LOGW("MotionService", "Gait %d refused: %s", (int)*refused, gaitRefusal(*refused));
         switch (std::exchange(_crabRefused, CrabRefusal::NONE)) {
             case CrabRefusal::NONE: break;
             case CrabRefusal::WALK_NN:
@@ -590,9 +591,7 @@ class MotionService {
             ESP_LOGW("MotionService", "Crab left: a corner coxa's new calibration cannot turn it %.1f deg",
                      CRAB_COXA_MAX_DEG);
         if (std::exchange(_walkNnRefused, false))
-            ESP_LOGW("MotionService", "WALK_NN refused: the policy walks the default stance alone");
-        if (std::exchange(_walkRefused, false))
-            ESP_LOGW("MotionService", "Walk refused: no gait was made for these legs");
+            ESP_LOGW("MotionService", "WALK_NN refused: the policy walks the first robot's default stance alone");
         if (std::exchange(_predictionLogDue, false))
             ESP_LOGI("MotionService", "goal %u: rest prediction worst %lld us of %d", (unsigned)_predictionLog.id,
                      (long long)_predictionLog.worstUs, _predictionLog.count);
@@ -629,15 +628,15 @@ class MotionService {
 
     // Adapter task: the reply to a goal, 202 when the control task is to walk it from its next tick. A malformed goal
     // or style is 400, a robot that is neither standing nor walking 409, and so is a style judged in a stance another
-    // client changed meanwhile; a style whose speed envelope is empty 422: TUNED, which has none, AUTO in the crab, or
+    // client changed meanwhile; a style whose speed envelope is empty 422: TUNED and the new robot's gaits, which have
+    // none, a gait of other legs, AUTO in the crab, or
     // a posture none of whose cells walks the goal's axes, and a goal while the handheld drives 423. The style's
     // posture is clamped as the sliders' is, in the stance selected, and its sticks are the goal's. A goal accepted
     // while another runs replaces it.
     int startGoal(const Goal &goal, const CommandMsg &style, GaitType gait, GoalOwner owner) {
         CommandMsg s = style;
-        if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || (int)gait > (int)GaitType::AUTO)
-            return 400;
-        if (!GAITS_FIT_LEGS) return 422;
+        if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || gait > GaitType::SPRINT) return 400;
+        if (!robotWalks(gait)) return 422;
         // The mode the robot reports: a script waits for the stand it asked for to be reported before it sends a goal.
         const MOTION_STATE mode = _inbox.appliedMode();
         if (mode != MOTION_STATE::STAND && mode != MOTION_STATE::WALK) return 409;
@@ -733,7 +732,7 @@ class MotionService {
     static constexpr float DEFAULT_STEP_HEIGHT_MM = 15.f;
     static constexpr float DEFAULT_STEP_DEPTH = 0.002f;
     gait_state_t gait_state = {
-        DEFAULT_STEP_HEIGHT_MM,  0, 0, 0, 1, DEFAULT_STEP_DEPTH, default_stand_frac, GaitType::TRI_GATE,
+        DEFAULT_STEP_HEIGHT_MM,  0, 0, 0, 1, DEFAULT_STEP_DEPTH, default_stand_frac, STARTING_GAIT,
         {0, 0.5, 0, 0.5, 0, 0.5}};
     // The command gait_state eases toward every tick (_commandRamp).
     gait_state_t target_gait_state = gait_state;
@@ -803,7 +802,7 @@ class MotionService {
 
     float default_feet_pos[6][4];
 
-    GaitType _requestedGait = GaitType::TRI_GATE;
+    GaitType _requestedGait = STARTING_GAIT;
     // The last WALK stick, posture clamped, its share of BI's top speed and the gait AUTO picks for it; all are
     // cleared when the locomotion command stops.
     CommandMsg lastWalkCommand_ {};
@@ -858,7 +857,6 @@ class MotionService {
     bool _crabLeftLogDue = false;
     float _crabRestCoxas[6] = {}; // crabRestCoxas'
     bool _walkNnRefused = false;
-    bool _walkRefused = false;
     float _tunedVelocity[3] = {0.f, 0.f, 0.f};
     bool _tunedLogDue = false;
     // The dead-man stop is in force: it fired, and no command or goal has come since.
@@ -934,7 +932,9 @@ class MotionService {
         // A dead-man or a stop clears the command and with it the hold, before holdHeading lets its turn go.
         const float rx = c.holdHeading ? c.rx + _headingTurn : c.rx;
         WalkTarget w {};
-        if (p.climb) {
+        if (NEW_LEGS) {
+            w = newLegWalkTarget(newLegGait(gait_state.gait_type), c.lx, c.ly, rx, c.s);
+        } else if (p.climb) {
             // AUTO climbs on WAVE, the gait that stands on the most feet; no goal climbs (takeGoalStyle).
             _walkSpeed01 = 0.f;
             _autoGait = GaitType::WAVE;
@@ -1085,8 +1085,13 @@ class MotionService {
     }
 
     // The posture a classic walk on the command stands in: the climb's in the default stance, the sliders' otherwise.
-    // The climb's s1 is the classic envelope's top lift, which no lookup reads (applyWalkTarget, walkLiftMm).
+    // The climb's s1 is the classic envelope's top lift, which no lookup reads (applyWalkTarget, walkLiftMm). A gait of
+    // the new robot stands in its own, whatever the sliders say.
     Posture walkPostureOf(const CommandMsg &c) const {
+        if constexpr (NEW_LEGS) {
+            const new_leg_gaits::Gait &own = newLegGait(gait_state.gait_type);
+            return {own.lift / 20.f - 1.f, newLegBodyHeight(own), newLegFeetDistance(own)};
+        }
         if (c.climb && _stance == Stance::DEFAULT)
             return {1.f, gait_climb::BODY_HEIGHT, gait_climb::FEET_DISTANCE, true};
         return {c.s1, c.h, c.fd};
@@ -1337,7 +1342,8 @@ class MotionService {
     void walkClassic(const CommandMsg &c) {
         target_body_state.xm = target_body_state.ym = 0;
         target_body_state.phi = target_body_state.omega = 0;
-        target_gait_state.step_depth = 0.002f;
+        // The curve pushes the foot down where the tuned dip draws it up.
+        target_gait_state.step_depth = NEW_LEGS ? -newLegGait(gait_state.gait_type).dip : 0.002f;
         target_gait_state.step_speed = 1.f;
         takeRestPosture(c);
         applyWalkTarget();
@@ -1410,13 +1416,13 @@ class MotionService {
     // the stand's lift over the posture's stroke can leave travel, so that walk, like any other, settles first.
     void takeRestPosture(const CommandMsg &c) {
         if (_walkPostureValid || _postureSettling || !std::exchange(_atRest, false)) return;
-        const Posture rest = _restPosture;
+        const Posture rest = _restPosture, asked = walkPostureOf(c);
         // A stand never rests in the climb's posture, whose lift is the walk's alone.
-        if (walkPostureOf(c).climb || std::fabs(c.h - rest.h) > POSTURE_DEADBAND ||
-            std::fabs(c.fd - rest.fd) > POSTURE_DEADBAND || c.s1 < rest.s1 - POSTURE_DEADBAND ||
-            _restStance != _stance || !postureWalkable(c.s1, rest.h, rest.fd, _stance))
+        if (asked.climb || std::fabs(asked.h - rest.h) > POSTURE_DEADBAND ||
+            std::fabs(asked.fd - rest.fd) > POSTURE_DEADBAND || asked.s1 < rest.s1 - POSTURE_DEADBAND ||
+            _restStance != _stance || !(NEW_LEGS || postureWalkable(asked.s1, rest.h, rest.fd, _stance)))
             return;
-        _walkPosture = {c.s1, rest.h, rest.fd};
+        _walkPosture = {asked.s1, rest.h, rest.fd};
         _walkStance = _stance;
         _walkPostureValid = true;
         _posturePending = false;

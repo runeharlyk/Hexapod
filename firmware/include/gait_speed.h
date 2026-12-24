@@ -4,6 +4,7 @@
 #include <cmath>
 #include <gait_climb.h>
 #include <gait_envelope.h>
+#include <gait_new_legs.h>
 #include <kinematics.h>
 #include <leg_clearance.h>
 #include <message_types.h>
@@ -246,14 +247,17 @@ constexpr float DEFAULT_STANCE[6][4] = {{122, 152, -66, 1},  {171, 0, -66, 1},  
 } // namespace legs_in_use
 inline constexpr const float (&DEFAULT_STANCE)[6][4] = NEW_LEGS ? new_legs::STANCE : legs_in_use::DEFAULT_STANCE;
 
-// A stance's resting feet at a feet scale. The default stance is DEFAULT_STANCE with x and y scaled. The crab puts each
+// A stance's resting feet at a feet scale. The default stance is DEFAULT_STANCE with x and y scaled, on the new robot
+// about each hip so that every leg stays straight, as its gaits were tuned. The crab puts each
 // foot on the line through its coxa mount across the body, the lateral x axis, outward, at the reach from the mount the
 // default stance has at the same scale and height, so every leg points straight out to its side and the femur and tibia
 // stand as in the default stance. Ported as stance_feet in simulation/src/robot/firmware_gait.py.
 inline void stanceFeet(Stance stance, float scale, float out[6][4]) {
     for (int i = 0; i < 6; ++i) {
-        out[i][0] = DEFAULT_STANCE[i][0] * scale;
-        out[i][1] = DEFAULT_STANCE[i][1] * scale;
+        const float aboutX = NEW_LEGS ? hexapodConfig.mountX[i] : 0.0f;
+        const float aboutY = NEW_LEGS ? hexapodConfig.mountY[i] : 0.0f;
+        out[i][0] = aboutX + (DEFAULT_STANCE[i][0] - aboutX) * scale;
+        out[i][1] = aboutY + (DEFAULT_STANCE[i][1] - aboutY) * scale;
         out[i][2] = DEFAULT_STANCE[i][2];
         out[i][3] = DEFAULT_STANCE[i][3];
         if (stance == Stance::CRAB) {
@@ -313,6 +317,16 @@ inline bool crabWithinTravel(const float (&rest)[6], const JointTravel (&travel)
 inline void clampStandPosture(Kinematics& kin, float& h, float& fd, Stance stance) {
     float s1 = 0.0f;
     clampAlongRay(s1, h, fd, [&](float, float height, float feet) { return standFeasible(kin, height, feet, stance); });
+}
+
+// The feet distance and the body height, as the sliders give them, of a gait of the new robot. The height counts
+// downwards: it moves the feet up to the body.
+inline float newLegFeetDistance(const new_leg_gaits::Gait& gait) {
+    const float reach = std::hypot(new_legs::STANCE[1][0] - new_legs::CONFIG.mountX[1], new_legs::STANCE[1][1]);
+    return (gait.radius / reach - feetScale(0.0f)) / (feetScale(1.0f) - feetScale(0.0f));
+}
+inline float newLegBodyHeight(const new_leg_gaits::Gait& gait) {
+    return -(gait.height + new_legs::STANCE[1][2]) / bodyHeightMm(1.0f);
 }
 
 // Fraction of the top speed for the speed input s: stop at -1, the default at 0, the top at +1.
@@ -392,6 +406,15 @@ inline WalkTarget classicWalkTarget(GaitType gait, float lx, float ly, float rx,
     float share[3];
     stickShares(lx, ly, rx, s, share);
     return walkAtShares(gait, share, lx, ly, rx, s1, h, fd, stride, stance);
+}
+
+// The walk of a gait of the new robot: the stick shortens the stroke and leaves the cadence, as it was tuned. The axes'
+// strokes sum to one full stroke at the most, so no foot moves farther than along one axis.
+inline WalkTarget newLegWalkTarget(const new_leg_gaits::Gait& gait, float lx, float ly, float rx, float s) {
+    float share[3];
+    gait_speed_detail::stickShares(lx, ly, rx, s, share);
+    return {std::copysign(share[1] * gait.stroke, lx), std::copysign(share[0] * gait.stroke, ly),
+            -std::copysign(share[2] * gait.turnStroke, rx), gait.cadence};
 }
 
 // classicWalkTarget at the climb's one posture (gait_climb.h), in the default stance.

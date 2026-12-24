@@ -13,11 +13,14 @@
 #include <communication/controller_packet.h>
 #include <communication/handheld_input.h>
 #include <feature_flags.h>
+#include <robot_gaits.h>
 
 static const char* TAG = "espnow";
 
 static std::atomic<MOTION_STATE> s_mode {MOTION_STATE::DEACTIVATED};
-static std::atomic<GaitType> s_gait {GaitType::TRI_GATE};
+// The two gaits the button changes between.
+static constexpr GaitType OTHER_GAIT = NEW_LEGS ? GaitType::RUN : GaitType::BI_GATE;
+static std::atomic<GaitType> s_gait {STARTING_GAIT};
 static float s_height = 0.0f;
 
 #ifndef ESPNOW_WIFI_CHANNEL
@@ -54,8 +57,7 @@ static void handlePacket(const uint8_t* data, int len) {
     }
 
     if ((rising & BTN_RIGHT) && !inStand) {
-        GaitType g =
-            s_gait.load(std::memory_order_relaxed) == GaitType::TRI_GATE ? GaitType::BI_GATE : GaitType::TRI_GATE;
+        const GaitType g = s_gait.load(std::memory_order_relaxed) == STARTING_GAIT ? OTHER_GAIT : STARTING_GAIT;
         s_gait.store(g, std::memory_order_relaxed);
         EventBus<GaitMsg>::publish({g});
     }

@@ -122,20 +122,46 @@ void test_half_a_stick_poses_the_stand_within_travel() {
     }
 }
 
-void test_it_refuses_to_walk_on_the_other_legs_gaits() {
+// Asked for in any way and in any mode, each is refused, and what it stands in or walks stays its own.
+void test_it_refuses_the_first_robots_gaits_and_the_sprint() {
+    const CommandMsg forward {0, 1, 0, 0, 0, 0, 0, 0};
+    for (const GaitType own : {GaitType::WALK, GaitType::RUN}) {
+        for (const MOTION_STATE mode : {MOTION_STATE::STAND, MOTION_STATE::WALK}) {
+            VirtualRobot &robot = freshRobot();
+            robot.setMode(mode);
+            TEST_ASSERT_TRUE(robot.setGait(own));
+            run(robot, 4, &forward);
+            TEST_ASSERT_EQUAL_INT((int)own, (int)robot.gait());
+            for (int gait = 0; gait <= (int)GaitType::SPRINT; ++gait) {
+                if (gait == (int)GaitType::WALK || gait == (int)GaitType::RUN) continue;
+                TEST_ASSERT_FALSE(robot.setGait((GaitType)gait));
+                // As the handheld's button does, past the check of a client's.
+                EventBus<GaitMsg>::publish({(GaitType)gait});
+                run(robot, 0.1f, &forward);
+                TEST_ASSERT_EQUAL_INT((int)own, (int)robot.gait());
+                GaitMsg reported {};
+                TEST_ASSERT_TRUE(EventBus<GaitMsg>::peek(reported));
+                TEST_ASSERT_EQUAL_INT((int)own, (int)reported.gait);
+            }
+            TEST_ASSERT_EQUAL_INT((int)mode, (int)robot.mode());
+        }
+    }
+}
+
+void test_it_refuses_the_policy_the_crab_and_goals() {
     VirtualRobot &robot = freshRobot();
     robot.setMode(MOTION_STATE::STAND);
     run(robot, 2);
+    robot.setMode(MOTION_STATE::WALK_NN);
+    run(robot, 0.5f);
+    TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
     const CommandMsg forward {0, 1, 0, 0, 0, 0, 0, 0};
-    for (const MOTION_STATE walk : {MOTION_STATE::WALK, MOTION_STATE::WALK_NN}) {
-        robot.setMode(walk);
-        run(robot, 0.5f);
-        TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
-    }
-    TEST_ASSERT_EQUAL_INT(422, robot.goalMove(Goal {.distance = 0.2f, .speed = 0.5f}, forward, GaitType::TRI_GATE));
+    for (int gait = 0; gait <= (int)GaitType::SPRINT; ++gait)
+        TEST_ASSERT_EQUAL_INT(422, robot.goalMove(Goal {.distance = 0.2f, .speed = 0.5f}, forward, (GaitType)gait));
     robot.setStance(Stance::CRAB);
     run(robot, 1);
     TEST_ASSERT_EQUAL_INT((int)Stance::DEFAULT, (int)robot.stance());
+    TEST_ASSERT_EQUAL_INT((int)GaitType::WALK, (int)robot.gait());
 }
 
 void test_a_calibration_from_the_first_robot_is_refused() {
@@ -157,7 +183,8 @@ int main(int, char **) {
     RUN_TEST(test_it_stands_as_the_cad_stands);
     RUN_TEST(test_it_sits_down_onto_its_belly_before_it_goes_limp);
     RUN_TEST(test_half_a_stick_poses_the_stand_within_travel);
-    RUN_TEST(test_it_refuses_to_walk_on_the_other_legs_gaits);
+    RUN_TEST(test_it_refuses_the_first_robots_gaits_and_the_sprint);
+    RUN_TEST(test_it_refuses_the_policy_the_crab_and_goals);
     RUN_TEST(test_a_calibration_from_the_first_robot_is_refused);
     return UNITY_END();
 }

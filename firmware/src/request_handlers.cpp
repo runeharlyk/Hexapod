@@ -25,6 +25,7 @@
 #include <settings/settings_topics.h>
 #include <event_bus.h>
 #include <message_types.h>
+#include <robot_gaits.h>
 #include <motion_state_wire.h>
 #include <animation/animation.h>
 #include <animation/animation_store.h>
@@ -56,7 +57,7 @@ static const char *goalRefusal(uint32_t status) {
         case 400: return "A malformed goal or style";
         case 409: return "Only a standing or walking robot takes a goal, and not while updating";
         case 422:
-            if (!GAITS_FIT_LEGS) return "No gait was made for this robot's legs yet";
+            if (NEW_LEGS) return "This robot walks no goals yet";
             return "No goal walks in this style: TUNED, or no speed at its posture";
         case 423: return "The handheld controller is driving";
         default: return "";
@@ -172,7 +173,7 @@ void registerHandlers(CommAdapterBase &c) {
         EventBus<ModeMsg>::publish({*mode});
     });
     c.on<socket_message_GaitData>([](const socket_message_GaitData &g, int) {
-        if ((int)g.gait < 0 || (int)g.gait > (int)socket_message_GaitEnum_AUTO) return;
+        if ((int)g.gait < 0 || (int)g.gait > (int)_socket_message_GaitEnum_MAX) return;
         robot.requestGait(static_cast<GaitType>(g.gait));
     });
     c.on<socket_message_StanceData>([](const socket_message_StanceData &s, int) {

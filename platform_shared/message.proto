@@ -29,7 +29,8 @@ enum ModesEnum {
   ANIMATE = 6;  // plays animation files; see animation.proto
 }
 
-// Mirrors firmware GaitType.
+// Mirrors firmware GaitType. GAIT_WALK to GAIT_SPRINT are the gaits of the robot on the main board, the others those of
+// the first robot; each refuses the other's.
 enum GaitEnum {
   TRI_GATE = 0;
   BI_GATE = 1;
@@ -37,6 +38,9 @@ enum GaitEnum {
   RIPPLE = 3;
   TUNED = 4;
   AUTO = 5;
+  GAIT_WALK = 6;
+  GAIT_RUN = 7;
+  GAIT_SPRINT = 8;
 }
 
 // Mirrors firmware Stance: the feet the classic gaits stand and walk on. DEFAULT splays the legs about the body, CRAB

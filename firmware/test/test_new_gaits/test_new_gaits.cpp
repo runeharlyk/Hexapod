@@ -1,0 +1,205 @@
+// Host tests of the new robot's walk, run and sprint (gait_new_legs.h) on the firmware's own motion
+// (firmware/host/virtual_robot.h). simulation/tests/test_new_gaits.py compares their joints with the tuned ones.
+
+#define HEXAPOD_BOARD MAIN_BOARD
+#define OFFER_SPRINT 1
+#define ANIMATION_DIRECTORY "animations/fixtures"
+#define USE_POLICY 1
+#define USE_MPU6050 1
+
+#include <unity.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <leg_clearance.h>
+#include <virtual_robot.h>
+
+namespace {
+
+constexpr GaitType GAITS[] = {GaitType::WALK, GaitType::RUN, GaitType::SPRINT};
+constexpr float FULL_SPEED = 1;
+
+// Held here and deleted by the next one or by tearDown: a failed assertion jumps out of a test past its destructors.
+std::unique_ptr<VirtualRobot> held;
+VirtualRobot &freshRobot() {
+    held.reset();
+    held = std::make_unique<VirtualRobot>();
+    return *held;
+}
+
+// What the poses of a run came to, as the legs would have to follow them before any joint is held within its travel.
+struct Poses {
+    bool reachable = true;
+    float beyondTravel = 0; // deg
+    float leastRoom = INFINITY;
+    int fewestDown = 6;
+};
+
+void judge(VirtualRobot &robot, Poses &poses) {
+    static Kinematics kinematics;
+    const BodyStateMsg &body = robot.bodyState();
+    int down = 0;
+    for (int leg = 0; leg < 6; ++leg) {
+        poses.reachable &= kinematics.footReachable(body, leg);
+        down += body.feet[leg][2] < new_legs::STANCE[leg][2] + 1.0f;
+    }
+    for (int j = 0; j < 18; ++j)
+        poses.beyondTravel = std::max(poses.beyondTravel, std::fabs(robot.angles()[j] - robot.servoAngles()[j]));
+    poses.leastRoom = std::min(poses.leastRoom, legClearance(robot.angles()));
+    poses.fewestDown = std::min(poses.fewestDown, down);
+}
+
+Poses run(VirtualRobot &robot, float seconds, const CommandMsg *stick = nullptr) {
+    Poses poses;
+    for (int t = 0; t < static_cast<int>(seconds * 200); ++t) {
+        if (stick && t % 4 == 0) robot.command(*stick);
+        robot.tick();
+        judge(robot, poses);
+    }
+    return poses;
+}
+
+float hipsAboveFeet(const VirtualRobot &robot) { return -(robot.bodyState().feet[1][2] + robot.bodyState().zm); }
+
+CommandMsg stickOf(float lx, float ly, float rx, float s = FULL_SPEED) { return {lx, ly, rx, 0, 0, s, 0, 0}; }
+
+VirtualRobot &standingRobot(GaitType gait) {
+    VirtualRobot &robot = freshRobot();
+    robot.setGait(gait);
+    robot.setMode(MOTION_STATE::STAND);
+    run(robot, 1.5f);
+    robot.setMode(MOTION_STATE::WALK);
+    return robot;
+}
+
+const char *describe(GaitType gait, const CommandMsg &c) {
+    static char text[96];
+    std::snprintf(text, sizeof(text), "gait %d, stick %.2f %.2f %.2f, speed %.1f", (int)gait, c.lx, c.ly, c.rx, c.s);
+    return text;
+}
+
+void assertWalkable(const Poses &poses, const char *what) {
+    TEST_ASSERT_TRUE_MESSAGE(poses.reachable, what);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.01f, 0, poses.beyondTravel, what);
+    TEST_ASSERT_GREATER_OR_EQUAL_FLOAT_MESSAGE(LEG_CLEARANCE_MM, poses.leastRoom, what);
+}
+
+} // namespace
+
+void setUp() {}
+void tearDown() { held.reset(); }
+
+// Settling, starting, walking, stopping and standing up again, in every direction the sticks can ask for.
+void test_every_direction_stays_in_reach_in_travel_and_clear() {
+    for (const GaitType gait : GAITS) {
+        for (float lx = -1; lx <= 1; lx += 0.5f) {
+            for (float ly = -1; ly <= 1; ly += 0.5f) {
+                for (float rx = -1; rx <= 1; rx += 0.5f) {
+                    for (const float speed : {0.0f, FULL_SPEED}) {
+                        const CommandMsg stick = stickOf(lx, ly, rx, speed), centred = stickOf(0, 0, 0);
+                        VirtualRobot &robot = standingRobot(gait);
+                        assertWalkable(run(robot, 3.5f, &stick), describe(gait, stick));
+                        assertWalkable(run(robot, 1, &centred), describe(gait, stick));
+                        robot.setMode(MOTION_STATE::STAND);
+                        assertWalkable(run(robot, 1), describe(gait, stick));
+                    }
+                }
+            }
+        }
+    }
+}
+
+void test_no_pulse_leaves_the_servos_safe_span() {
+    for (const GaitType gait : GAITS) {
+        for (const CommandMsg &stick : {stickOf(0, 1, 0), stickOf(1, 0, 0), stickOf(0, 0, 1)}) {
+            VirtualRobot &robot = standingRobot(gait);
+            for (int t = 0; t < 700; ++t) {
+                robot.command(stick);
+                robot.tick();
+                for (int servo = 0; servo < 18; ++servo) {
+                    // As ServoController counts it, from the square knee.
+                    const float angle = robot.angles()[servo] + (servo % 3 == 2 ? 90 : 0);
+                    const float pulse =
+                        (angle + factoryCentreAngle(servo)) * factoryDirection(servo) * FACTORY_CONVERSION +
+                        FACTORY_CENTER_PWM;
+                    TEST_ASSERT_GREATER_OR_EQUAL_FLOAT_MESSAGE(SERVO_SAFE_PULSE_MIN, pulse, describe(gait, stick));
+                    TEST_ASSERT_LESS_OR_EQUAL_FLOAT_MESSAGE(SERVO_SAFE_PULSE_MAX, pulse, describe(gait, stick));
+                }
+            }
+        }
+    }
+}
+
+void test_the_sticks_shorten_the_stroke_and_keep_the_cadence() {
+    for (const GaitType gait : GAITS) {
+        const new_leg_gaits::Gait &own = newLegGait(gait);
+        const struct {
+            float ly, s, share;
+        } cases[] = {{1, 1, 1}, {0.5f, 1, 0.5f}, {1, 0, 0.6f}, {-1, 1, -1}};
+        for (const auto &c : cases) {
+            VirtualRobot &robot = standingRobot(gait);
+            const CommandMsg stick = stickOf(0, c.ly, 0, c.s);
+            run(robot, 4, &stick);
+            TEST_ASSERT_FLOAT_WITHIN(0.1f, c.share * own.stroke, robot.gaitState().step_y);
+            TEST_ASSERT_FLOAT_WITHIN(0.001f, own.cadence, robot.gaitState().phase_rate);
+            TEST_ASSERT_FLOAT_WITHIN(0.05f, own.lift, robot.gaitState().step_height);
+        }
+    }
+}
+
+// The run's own feet are all in the air at once, on which nothing can step to another stance.
+void test_three_feet_stand_while_the_robot_steps_to_a_gaits_feet_and_back() {
+    for (const GaitType gait : GAITS) {
+        VirtualRobot &robot = standingRobot(gait);
+        const CommandMsg centred = stickOf(0, 0, 0);
+        TEST_ASSERT_GREATER_OR_EQUAL_INT(3, run(robot, 3.5f, &centred).fewestDown);
+        const float radius = std::hypot(robot.bodyState().feet[0][0] - new_legs::CONFIG.mountX[0],
+                                        robot.bodyState().feet[0][1] - new_legs::CONFIG.mountY[0]);
+        TEST_ASSERT_FLOAT_WITHIN(0.6f, newLegGait(gait).radius, radius);
+        TEST_ASSERT_FLOAT_WITHIN(0.6f, newLegGait(gait).height, hipsAboveFeet(robot));
+        robot.setMode(MOTION_STATE::STAND);
+        const CommandMsg neutral {};
+        TEST_ASSERT_GREATER_OR_EQUAL_INT(3, run(robot, 3.5f, &neutral).fewestDown);
+        TEST_ASSERT_FLOAT_WITHIN(0.6f, new_legs::STANCE[0][0], robot.bodyState().feet[0][0]);
+        TEST_ASSERT_FLOAT_WITHIN(0.6f, 0, robot.bodyState().zm);
+    }
+}
+
+void test_a_lost_link_stops_the_walk_in_its_own_posture() {
+    for (const GaitType gait : GAITS) {
+        VirtualRobot &robot = standingRobot(gait);
+        const CommandMsg forward = stickOf(0, 1, 0);
+        run(robot, 4, &forward);
+        assertWalkable(run(robot, 3), describe(gait, forward));
+        TEST_ASSERT_TRUE(robot.linkLost());
+        TEST_ASSERT_FALSE(gaitIsCommanded(robot.gaitState()));
+        TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::WALK, (int)robot.mode());
+        TEST_ASSERT_FLOAT_WITHIN(0.6f, newLegGait(gait).height, hipsAboveFeet(robot));
+    }
+}
+
+void test_a_gait_chosen_while_walking_waits_for_the_stop_and_takes_its_own_feet() {
+    VirtualRobot &robot = standingRobot(GaitType::WALK);
+    const CommandMsg forward = stickOf(0, 1, 0), centred = stickOf(0, 0, 0);
+    run(robot, 4, &forward);
+    TEST_ASSERT_TRUE(robot.setGait(GaitType::RUN));
+    assertWalkable(run(robot, 1, &forward), "still walking");
+    TEST_ASSERT_EQUAL_INT((int)GaitType::WALK, (int)robot.gait());
+    assertWalkable(run(robot, 2, &centred), "stopped");
+    TEST_ASSERT_EQUAL_INT((int)GaitType::RUN, (int)robot.gait());
+    assertWalkable(run(robot, 4, &forward), "running");
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, new_leg_gaits::RUN.stroke, robot.gaitState().step_y);
+    TEST_ASSERT_FLOAT_WITHIN(0.6f, -(new_leg_gaits::RUN.height + new_legs::STANCE[0][2]), robot.bodyState().zm);
+}
+
+int main(int, char **) {
+    UNITY_BEGIN();
+    RUN_TEST(test_every_direction_stays_in_reach_in_travel_and_clear);
+    RUN_TEST(test_no_pulse_leaves_the_servos_safe_span);
+    RUN_TEST(test_the_sticks_shorten_the_stroke_and_keep_the_cadence);
+    RUN_TEST(test_three_feet_stand_while_the_robot_steps_to_a_gaits_feet_and_back);
+    RUN_TEST(test_a_lost_link_stops_the_walk_in_its_own_posture);
+    RUN_TEST(test_a_gait_chosen_while_walking_waits_for_the_stop_and_takes_its_own_feet);
+    return UNITY_END();
+}

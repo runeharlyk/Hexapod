@@ -627,7 +627,7 @@ void test_the_new_legs_pulses_count_from_their_horns_and_stay_within_the_safe_sp
         int pulses[3];
     } poses[] = {
         {0, 25, -90, {306, 306, 306}},  {0, 25, -115, {306, 306, 256}},   {10, 35, -80, {326, 286, 326}},
-        {90, -90, 90, {396, 512, 512}}, {-90, 90, -180, {216, 176, 176}},
+        {90, -90, 90, {376, 512, 512}}, {-90, 90, -180, {236, 176, 176}},
     };
     controller->activate();
     for (const auto& pose : poses) {
