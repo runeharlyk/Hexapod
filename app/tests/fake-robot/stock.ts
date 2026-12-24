@@ -10,6 +10,7 @@ import {
   GaitEnum,
   GoalStatus,
   IMUData,
+  MappingStatus,
   Message,
   ModeData,
   ModesEnum,
@@ -25,6 +26,7 @@ import {
   APSettings,
   APStatus,
   CameraSettings,
+  MappingSettings,
   MDNSSettings,
   PeripheralSettings,
   Servo,
@@ -174,6 +176,7 @@ interface Held {
   peripheralSettings: PeripheralSettings
   mdnsSettings: MDNSSettings
   cameraSettings: CameraSettings
+  mappingSettings: MappingSettings
 }
 
 const HELD_KEYS = [
@@ -182,7 +185,8 @@ const HELD_KEYS = [
   'servoSettings',
   'peripheralSettings',
   'mdnsSettings',
-  'cameraSettings'
+  'cameraSettings',
+  'mappingSettings'
 ] as const satisfies readonly (keyof Held)[]
 
 const SETTINGS_TYPES = {
@@ -191,7 +195,8 @@ const SETTINGS_TYPES = {
   servoSettings: ServoSettings,
   peripheralSettings: PeripheralSettings,
   mdnsSettings: MDNSSettings,
-  cameraSettings: CameraSettings
+  cameraSettings: CameraSettings,
+  mappingSettings: MappingSettings
 } as const satisfies Record<keyof Held, MessageFns<unknown>>
 
 // Each settings update, by the settings it replaces.
@@ -201,7 +206,8 @@ const UPDATES = {
   servoSettingsUpdate: 'servoSettings',
   peripheralSettingsUpdate: 'peripheralSettings',
   mdnsSettingsUpdate: 'mdnsSettings',
-  cameraSettingsUpdate: 'cameraSettings'
+  cameraSettingsUpdate: 'cameraSettings',
+  mappingSettingsUpdate: 'mappingSettings'
 } as const satisfies Partial<Record<RequestKey, keyof Held>>
 
 export type SettingsUpdate = keyof typeof UPDATES
@@ -304,7 +310,8 @@ const STOCK_HELD: Held = {
   servoSettings: ServoSettings.create({ servos: STOCK.servos }),
   peripheralSettings: STOCK.peripheralSettings,
   mdnsSettings: FACTORY_MDNS_SETTINGS,
-  cameraSettings: STOCK.cameraSettings
+  cameraSettings: STOCK.cameraSettings,
+  mappingSettings: MappingSettings.create()
 }
 
 /**
@@ -444,6 +451,9 @@ export class StockRobot extends FakeRobot {
         this.hold(key, camera)
         break
       }
+      case 'mappingSettings':
+        this.hold(key, request.mappingSettingsUpdate!)
+        break
     }
     return { [key]: this.shown(key) }
   }
@@ -469,7 +479,8 @@ export const stockRobot = () => {
     apStatus: STOCK.apStatus,
     otaStatus: OtaStatusData.create(),
     animationStatus: AnimationStatus.create(),
-    goalStatus: GoalStatus.create()
+    goalStatus: GoalStatus.create(),
+    mappingStatus: MappingStatus.create()
   })
   robot.respond('featuresDataRequest', () => ({ featuresDataResponse: STOCK.features }))
   robot.respond('i2cScanDataRequest', () => ({

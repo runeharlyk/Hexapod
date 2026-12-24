@@ -14,6 +14,7 @@
 #define PERIPHERAL_SETTINGS_FILE FS_CONFIG_DIRECTORY "/peripheralSettings.json"
 #define IMU_CALIBRATION_FILE FS_CONFIG_DIRECTORY "/imuCalibration.pb"
 #define CAMERA_SETTINGS_FILE FS_CONFIG_DIRECTORY "/cameraSettings.pb"
+#define MAPPING_SETTINGS_FILE FS_CONFIG_DIRECTORY "/mappingSettings.pb"
 
 namespace FileSystem {
 

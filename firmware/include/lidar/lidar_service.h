@@ -74,9 +74,11 @@ class LidarUart {
 class LidarService {
   public:
     using Send = void (*)(const socket_message_LidarScan &);
+    using OnPacket = void (*)(const ld500::Packet &, int64_t arrivalUs);
 
-    void begin(Send send) {
+    void begin(Send send, OnPacket onPacket) {
         _send = send;
+        _onPacket = onPacket;
         void *memory = heap_caps_malloc(sizeof(Reader), MALLOC_CAP_SPIRAM);
         if (memory) _reader = new (memory) Reader;
         if (!_reader ||
@@ -87,7 +89,13 @@ class LidarService {
     // From any task, as the first client subscribes and the last leaves.
     void setListening(bool listening) {
         _listening = listening;
-        if (_task) xTaskNotifyGive(_task);
+        wake();
+    }
+
+    // From any task: whether the robot's own mapping takes the packets.
+    void setMapping(bool mapping) {
+        _mapping = mapping;
+        wake();
     }
 
   private:
@@ -96,13 +104,22 @@ class LidarService {
         ScanStream<LidarUart> stream {uart, LIDAR_MOUNTING_DEG * 100};
     };
 
+    void wake() {
+        if (_task) xTaskNotifyGive(_task);
+    }
+
     static void run(void *self) { static_cast<LidarService *>(self)->loop(); }
 
     void loop() {
         for (;;) {
-            const bool listening = _listening;
-            const bool ok = _reader->stream.step(listening, _send);
-            if (!listening)
+            const bool sends = _listening, reads = sends || _mapping;
+            const bool ok = _reader->stream.step(
+                reads,
+                [&](const socket_message_LidarScan &scan) {
+                    if (sends) _send(scan);
+                },
+                _onPacket);
+            if (!reads)
                 ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
             else if (!ok)
                 vTaskDelay(pdMS_TO_TICKS(1000));
@@ -110,7 +127,8 @@ class LidarService {
     }
 
     Send _send = nullptr;
+    OnPacket _onPacket = nullptr;
     Reader *_reader = nullptr;
     TaskHandle_t _task = nullptr;
-    std::atomic<bool> _listening {false};
+    std::atomic<bool> _listening {false}, _mapping {false};
 };

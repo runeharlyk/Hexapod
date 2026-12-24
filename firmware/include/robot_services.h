@@ -19,6 +19,8 @@
 #include <hexapod.h>
 #include <peripherals/i2c_scan.h>
 #include <lidar/lidar_service.h>
+#include <mapping/mapping_service.h>
+#include <settings/mapping_settings_service.h>
 #include <control_timing.h>
 #include <cpu_stats.h>
 #include <task_stats.h>
@@ -44,6 +46,8 @@ extern SerialAdapter serialAdapter;
 extern Hexapod robot;
 extern I2CScan i2cScan;
 extern LidarService lidar;
+extern MappingService mappingService;
+extern MappingSettingsService mappingSettingsService;
 extern ControlTiming controlTiming;
 extern CpuMonitor cpuMonitor;
 extern TaskStats taskStats;

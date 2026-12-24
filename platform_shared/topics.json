@@ -19,6 +19,9 @@
     { "name": "wifi_settings", "tag": 312, "kind": "state" },
     { "name": "ap_settings", "tag": 313, "kind": "state" },
     { "name": "mdns_settings", "tag": 314, "kind": "state" },
-    { "name": "camera_settings", "tag": 315, "kind": "state" }
+    { "name": "camera_settings", "tag": 315, "kind": "state" },
+    { "name": "mapping_settings", "tag": 316, "kind": "state" },
+    { "name": "mapping_status", "tag": 320, "kind": "state" },
+    { "name": "map_pose", "tag": 321, "kind": "stream" }
   ]
 }

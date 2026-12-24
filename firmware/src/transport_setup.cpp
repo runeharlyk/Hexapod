@@ -187,6 +187,15 @@ static constexpr Topic TOPICS[] = {
      [](SnapshotSink &sink) { settings_topics::snapshot(mdnsService, sink); }},
     {MessageTraits<api_CameraSettings>::tag, TopicKind::STATE,
      [](SnapshotSink &sink) { settings_topics::snapshot(cameraSettingsService, sink); }},
+    {MessageTraits<api_MappingSettings>::tag, TopicKind::STATE,
+     [](SnapshotSink &sink) { settings_topics::snapshot(mappingSettingsService, sink); }},
+    {MessageTraits<socket_message_MappingStatus>::tag, TopicKind::STATE,
+     [](SnapshotSink &sink) {
+         socket_message_MappingStatus status;
+         mappingService.status(status);
+         sink.put(status);
+     }},
+    {MessageTraits<socket_message_MapPose>::tag, TopicKind::STREAM, nullptr},
 };
 static_assert(servesEveryTopic(TOPICS), "TOPICS serves every topic of TOPIC_KINDS, a snapshot for each state");
 
@@ -245,9 +254,12 @@ void setupComm() {
     observeStatus<api_APStatus>();
     observeStatus<socket_message_AnimationStatus>();
     observeStatus<socket_message_GoalStatus, GoalStatusBus>();
+    observeStatus<socket_message_MappingStatus, mapping::MappingStatusBus>();
+    observeStatus<socket_message_MapPose, mapping::MapPoseBus>();
 
     // No EventBus: its workers run above the control task on the control task's core, so the lidar's task sends itself.
-    lidar.begin([](const socket_message_LidarScan &scan) { emitAll(scan); });
+    lidar.begin([](const socket_message_LidarScan &scan) { emitAll(scan); },
+                [](const ld500::Packet &packet, int64_t arrivalUs) { mappingService.addPacket(packet, arrivalUs); });
     {
         std::lock_guard<std::mutex> lock(bridgeMutex);
         bridges()[MessageTraits<socket_message_LidarScan>::tag] = [](bool wanted) { lidar.setListening(wanted); };
@@ -260,6 +272,7 @@ void setupComm() {
     settings_topics::pushOnChange(apService, [](const api_APSettings &s) { emitAll(s); });
     settings_topics::pushOnChange(mdnsService, [](const api_MDNSSettings &s) { emitAll(s); });
     settings_topics::pushOnChange(cameraSettingsService, [](const api_CameraSettings &s) { emitAll(s); });
+    settings_topics::pushOnChange(mappingSettingsService, [](const api_MappingSettings &s) { emitAll(s); });
 
     // A client that leaves ends the goal it asked for; losing the last client on every transport stops an animation,
     // so nothing walks or plays unattended.
@@ -268,9 +281,11 @@ void setupComm() {
         mdnsScan.clientGone({adapter, clientId});
         if (!anyClientConnected()) robot.animationControlLost();
     };
-    // Any frame keeps a goal's owner alive; one that falls silent loses its goal (MotionService::ownerHeard).
+    // Any frame keeps a goal's owner alive; one that falls silent loses its goal (MotionService::ownerHeard), or its
+    // walk over the map (mapping::RoomWalk::clientHeard).
     const auto onClientHeard = [](const CommAdapterBase *adapter, int clientId) {
         robot.goalOwnerHeard({adapter, clientId});
+        mappingService.clientHeard({adapter, clientId});
     };
     wsSocket.onClientGone(onClientGone);
     bleAdapter.onClientGone(onClientGone);

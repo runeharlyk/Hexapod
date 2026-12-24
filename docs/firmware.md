@@ -72,6 +72,7 @@ Other tasks are created by the components that need them:
 - `BLE_Process` (core 0, priority 6), which reassembles and decodes BLE frames;
 - `serial_rx` (priority 4), which reads and decodes the USB serial link;
 - `lidar` (core 0, priority 3, 4 KB stack in PSRAM), which reads the lidar and sends its scans, and sleeps while nobody listens ([Lidar](#lidar));
+- `mapping` (core 0, priority 1, 8 KB stack in PSRAM), made when a client first starts the mapping, which draws the map and walks the robot over it, and sleeps while the mapping is off ([Mapping](#mapping));
 - `dns_server` for the soft AP's captive-portal resolver;
 - `imu_cal` (core 1, priority 4, 4 KB stack), started for an IMU calibration request and ended with the calibration, so its I2C transfers run on the core the bus's interrupt is bound to ([I2C scan](#i2c-scan)); the transport task waits for it at most 10 s, within the app's 15 s request timeout, and answers 504 past that, and a calibration that ends later is dropped;
 - `ota_download` while an HTTPS firmware download runs (the camera is released first to free its internal RAM); the restart after an update, and the restart or deep sleep a system command asks for, run 1.5 s after the reply from a one-shot `esp_timer` created at boot (`include/after_reply.h`), so they need no memory when they fire;
@@ -407,7 +408,8 @@ An LD500 (the LDROBOT family: LD06, LD19, STL-19P) sends its points on one wire 
 Its data wire goes to GPIO14, a build flag (`LIDAR_RX_PIN`), its supply to the board's 5 V and ground; its PWM input, unused, is tied to ground, which makes it hold its own speed.
 GPIO14 is free on the Freenove board as the robot is wired: the camera holds 4 to 13 and 15 to 18, the I2C bus 21 and 47, the LED 48, USB 19 and 20 and the console 43 and 44.
 
-While a client subscribes to `lidar_scan`, and only then, the `lidar` task opens UART1 and sends one `LidarScan` a revolution; with the last subscriber gone it closes the port, which frees its 2 KB of internal RAM.
+While a client subscribes to `lidar_scan` or the robot maps, and only then, the `lidar` task opens UART1; with neither left it closes the port, which frees its 2 KB of internal RAM.
+To its subscribers it sends one `LidarScan` a revolution, and to the mapping it hands every packet with the time its last byte arrived, which `lidar_clock.h` tells from the lidar's own time stamps, since a packet is often read later than it came.
 A scan holds whole packets, each with its first and last angle, and begins with the packet whose last point is the first past the lidar's own zero.
 It holds at most 46 packets, the most that fit `PROTO_BUFFER_SIZE`; a slower revolution goes out in parts marked `continued`.
 The angles are in the body frame of `docs/conventions.md`: counter-clockwise seen from above, 0 along +x, the robot's right.
@@ -423,8 +425,8 @@ A scan is about 1.6 KB, so ten a second suit WiFi or USB; over BLE, where a chun
 ## Mapping
 
 `include/mapping/` draws a map of the room from the lidar, keeps the robot's place in it and walks it to a goal.
-It is a library of headers without ESP-IDF; no task runs it yet, so the robot does not map.
-`room_navigation.h` puts the parts together as one task would run them, in about 1.3 MB, meant for PSRAM.
+All but `mapping_service.h` is headers without ESP-IDF, so the host tests and the simulation run the same code.
+`room_navigation.h` puts the parts together, `room_walk.h` runs them with the rules for walking by itself, and `mapping_service.h` gives them a task and some 1.4 MB of PSRAM when a client first starts the mapping.
 
 - `scan.h` places every return by the odometry and the tilt at the moment it was measured, and leaves out the floor and the robot's own legs.
   A beam without return says nothing, least of all that the way is free.
@@ -432,11 +434,49 @@ It is a library of headers without ESP-IDF; no task runs it yet, so the robot do
 - `localizer.h` with `scan_matcher.h` corrects the odometry's pose by each scan.
   What a scan does not show, such as the way along a bare corridor, stays as the odometry tells.
   While the scans keep pulling the pose away from the odometry, which is a robot that is carried or held, the odometry counts less and nothing is drawn.
+  After the robot was blind, in a mode that neither stands nor walks or without scans, its place counts as in doubt: nothing is drawn and no goal taken until five scans in a row agree with the map, and where they do not the place is lost.
 - `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
 - `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
 - `navigator.h` walks the way with the robot's goal moves, plans again before each, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s for a bump.
 
-`test/test_mapping_*` test the parts in made-up rooms, and `simulation/room_run.py` walks the simulated robot through furnished ones with the same code.
+The lidar's place in the body frame is a build flag in mm, `LIDAR_X_MM`, `LIDAR_Y_MM` and `LIDAR_Z_MM` (0, -50 and 80), and its direction `LIDAR_MOUNTING_DEG`.
+The present robot's mount has not been measured; set them to it, as the map is drawn wrong by whatever they are off.
+
+### What a client sees
+
+- `MappingControl` starts, stops and clears the mapping; the map lies in RAM alone and is gone after a restart.
+- `mapping_status` is a state topic: whether the robot knows its place, the walk under way or why the last one ended, and the way in corners.
+- `map_pose` is a stream, once for each scan taken in: the place, the map's version and what the scan cost in time.
+  The task takes the newest scan whenever it is done with the one before, so its rate follows from its speed; `scans_missed` counts the revolutions it left out.
+- `MapTilesGet` answers with the tiles of the map that changed since a version, twelve at most, so the map never goes out unasked.
+- `mapping_settings` is a settings topic with one switch, `walk_without_app`.
+
+### Walking by itself
+
+A `RoomGoal` from a client is the only thing that starts a walk over the map; a restart, a reconnect or a place found again starts none.
+It is refused unless the robot stands or walks, has an IMU and is sure of its place, and while the handheld drives or an update runs.
+It walks in the tripod gait at the neutral posture, and ends for good, with the reason in `mapping_status`, on each of these:
+
+| End | What | Seen by |
+| --- | --- | --- |
+| `STOPPED` | a `GoalCancel`, the app's stop | motion inbox |
+| `HANDHELD`, `STICK` | the handheld moves an axis, or a client's stick is off centre | motion inbox |
+| `MODE`, `GAIT`, `OTHER_GOAL` | another mode, gait or stance, or a `GoalMove` | motion inbox |
+| `TILTED` | the body tilts by more than 12 deg | control task |
+| `SERVOS` | the servo switch, or a servo board that does not answer | control task |
+| `NO_SCAN` | the last scan taken in ended more than 300 ms ago, or the lidar is silent for so long | control task, mapping task |
+| `PLACE_LOST` | five scans in a row do not fit the map | mapping task |
+| `LINK_LOST` | the client that gave the goal sent nothing for 2 s, unless `walk_without_app` is set | mapping task |
+| `GOAL_CLOSED`, `NO_WAY`, `TOO_MANY_WAYS` | the goal is too near something, no way leads there, or more than ten new ways had to be found | mapping task |
+
+Whatever the control task or the inbox sees stops the robot within a tick or a reading of the IMU, however long the mapping's task is at work.
+A scan that comes in while the task works on another is old by the time it is taken in, so the 300 ms also bound the task's time per scan (`scan_us`): in simulation all 36 goals were reached at 80 ms a scan, and one of 36 at 100 ms.
+The inbox counts these takeovers (`MotionInbox::takeovers`), and a move is refused when there was one since the goal was given, so none can slip in behind a stop.
+The app pings every 4 s, so a page that walks the robot sends something more often.
+
+The robot cannot measure its servos' supply: a supply that is cut while the boards still answer shows only as a robot that gains nothing, which counts as a bump and ends as `NO_WAY` or `TOO_MANY_WAYS`.
+
+`test/test_room_walk/` checks each rule on the virtual robot, `test/test_mapping_*` and `test/test_map_tiles/` test the parts in made-up rooms, and `simulation/room_run.py` walks the simulated robot through furnished ones with the same code.
 `pio run -e esp32-wroom-camera-mapping-bench` builds a firmware that only prints what the library costs on the chip.
 
 ## Status LED
@@ -476,7 +516,7 @@ Its `ProtoDecoder` dispatches each decoded message to the handler registered for
 `emit` encodes a message once and sends it to the clients subscribed to its tag, or to one client for a reply; with no subscriber it returns before encoding.
 
 `registerHandlers` in `src/request_handlers.cpp` registers the same handlers on every adapter.
-Commands, modes, gaits and raw servo signals are validated and republished onto the EventBus; animation requests and dragged joints call into `Hexapod`; a `CorrelationRequest` is answered with a `CorrelationResponse` carrying the same correlation id (system information, features, I2C scan, the WiFi networks scan, the updates of the WiFi, AP, mDNS, servo, peripheral and camera settings, the mDNS scan, servo centring, IMU calibration, OTA chunks, file chunks, directory listing and creation, animation listing and validation).
+Commands, modes, gaits and raw servo signals are validated and republished onto the EventBus; animation requests and dragged joints call into `Hexapod`; a `CorrelationRequest` is answered with a `CorrelationResponse` carrying the same correlation id (system information, features, I2C scan, the WiFi networks scan, the updates of the WiFi, AP, mDNS, servo, peripheral, camera and mapping settings, starting and stopping the mapping, a goal on the map and its tiles, the mDNS scan, servo centring, IMU calibration, OTA chunks, file chunks, directory listing and creation, animation listing and validation).
 A request the firmware does not know is answered 501 without a message, and no other reply is a 501, so the app reads it as firmware too old for the request (`app/src/lib/transport/reply.ts`).
 Firmware up to v0.1.1 answered a bare 400 there, the status of a malformed request too, so the app reads that as too old only for a request without fields.
 The mDNS scan is answered later: its query collects answers for 3 s, and a transport task that waited them out took no other message from its client meanwhile, sticks, modes and pings included.
@@ -487,10 +527,10 @@ One scan runs at a time, a second request is refused with 503, and a client that
 
 Outgoing data takes one of four shapes, chosen by the kind of data:
 
-- **Streams** (servo angles, IMU, analytics, per-tick telemetry, lidar scans) are emitted at their own rate while a client subscribes.
-- **Observable state** (mode, gait, WiFi status, AP status, OTA progress, animation status, goal status) is published on the EventBus by its producer when it changes and pushed to every subscribed client; a subscribe is answered with the current value, so a client that joins late needs no request.
+- **Streams** (servo angles, IMU, analytics, per-tick telemetry, lidar scans, the place on the map) are emitted at their own rate while a client subscribes.
+- **Observable state** (mode, gait, WiFi status, AP status, OTA progress, animation status, goal status, mapping status) is published on the EventBus by its producer when it changes and pushed to every subscribed client; a subscribe is answered with the current value, so a client that joins late needs no request.
   State is never sent on a timer.
-- **Settings** (servo, peripheral, camera, WiFi, AP and mDNS) are state topics written by an update request, which is answered with the stored group; there is no get request.
+- **Settings** (servo, peripheral, camera, WiFi, AP, mDNS and mapping) are state topics written by an update request, which is answered with the stored group; there is no get request.
   A push carries the whole group, which the app's form folds into a draft field by field, so a push never overwrites a field being edited.
 - **Commands** (sticks, mode, dragged joints) are fire-and-forget.
   Restart, factory reset and sleep are requests instead, answered before the robot acts on them (`include/system_command.h`): a reset's reply says whether every setting was erased, and it restarts either way.
@@ -674,7 +714,8 @@ On 2026-10-15 `logHeap("camera")` read 32.4 KB of internal RAM free, largest blo
 
 `AnalyticsData` carries the free DMA-capable RAM and its largest block, and `simulation/lidar_load_test.py` compares them, and the control loop's overruns, with and without the lidar's scans.
 
-`logHeap()` in `src/main.cpp` logs free internal RAM, free DMA RAM and the largest free block of each at the tight points of the service task's bring-up.
+`logHeap()` (`include/utils/heap_log.h`) logs free internal RAM, free DMA RAM and the largest free block of each at the tight points of the service task's bring-up, and before and after the mapping takes its memory.
+By the ELF's symbols the mapping holds 2.7 KB of internal RAM from boot, most of it its two buses; once started it adds the task's and the two workers' control blocks and, with the lidar's port open, that port's 2 KB, which has not been measured on the robot.
 The bring-up order follows from the budget: the soft AP claims its buffers first, because its driver does not null-check its allocations and panics when starved, while BLE, the camera and ESP-NOW degrade cleanly and come later.
 `sdkconfig.defaults` (repository root) moves what it can out of internal RAM: WiFi, LWIP, NimBLE host and TLS buffers into PSRAM, WiFi and BT controller code into flash, smaller WiFi buffer pools and a peripheral-only BLE controller, and software AES and SHA so the crypto drivers allocate no DMA buffers.
 Large one-off buffers in the firmware (telemetry ring, animation clips) are allocated so they land in PSRAM.
