@@ -34,12 +34,20 @@ constexpr uint8_t crc8(const uint8_t *data, size_t length) {
 }
 
 struct Packet {
-    uint16_t startAngle; // of the first point, in 0.01 deg, clockwise seen from above
+    uint16_t startAngle; // of the first point, in 0.01 deg, clockwise seen from above from the lidar's own zero
     uint16_t endAngle;   // of the last point; the points between are evenly spaced
     uint16_t timestampMs;
     uint16_t distanceMm[POINTS]; // 0 for no return
     uint8_t intensity[POINTS];
 };
+
+/**
+ * The lidar's angle in the body frame of docs/conventions.md: counter-clockwise seen from above, zero along +X, the
+ * robot's right. `mounting` is the body angle that the lidar's zero points to. All in 0.01 deg.
+ */
+constexpr uint16_t bodyAngle(uint16_t lidarAngle, uint16_t mounting) {
+    return (mounting + 36000u - lidarAngle % 36000u) % 36000u;
+}
 
 /** Finds the packets in the byte stream, whatever pieces it arrives in, and drops those whose checksum fails. */
 class Parser {

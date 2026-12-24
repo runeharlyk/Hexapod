@@ -78,7 +78,8 @@ Checks that wait for the robot, with the procedure that settles each.
   With the robot switched off, wire the LD500: 5 V to the board's 5V pin, ground to GND, data to GPIO14, and its PWM input to ground too.
   Flash the app image alone, never `uploadfs`, then stand the robot with the app, close the app and switch the handheld off.
   `uv run python lidar_load_test.py --robot <ip>` takes about two minutes and prints PASS, FAIL or INVALID with the reasons; it moves nothing.
-  Then `uv run python lidar_slam.py --robot <ip> --raw` shows the points.
+  Then `uv run python lidar_slam.py --robot <ip> --raw` shows the points, the robot's front at the top, for a lidar mounted with its arrow forward (`LIDAR_MOUNTING_DEG`).
+  Put a box at the robot's left: it must show at the left; at the right the scan is mirrored, at the top or bottom the mounting angle is wrong.
   Record: its table here.
 
 ## Session checklist

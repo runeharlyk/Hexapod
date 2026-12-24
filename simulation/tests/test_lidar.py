@@ -1,7 +1,8 @@
 """The receiver's half of the lidar: the scans the firmware makes of a stream (platform_shared/lidar_vectors.json, the
-frames test_lidar.cpp holds the firmware to) decode to the points lidar_slam.py's own serial parser reads from the
-same stream, and the load test tells a good robot from a bad one and from a run that proves nothing."""
+frames test_lidar.cpp holds the firmware to) decode to the points lidar_slam.py's own serial driver reads from the
+same stream, in the body frame, and the load test tells a good robot from a bad one and from a run that proves nothing."""
 import asyncio
+import io
 import json
 import threading
 from collections import deque
@@ -13,41 +14,68 @@ import websockets
 
 import gen_lidar_vectors
 import lidar_load_test
-from lidar_slam import LD500Driver, PACKET_LEN
+from lidar_slam import LD500Driver, PACKET_LEN, body_angle
 from src.hexapod.backends.messages import pb
 from src.robot.lidar import RevolutionJoiner, points, returns, robot_scans
 
-VECTORS = {v["name"]: v for v in json.loads(gen_lidar_vectors.OUT.read_text())["vectors"]}
+STORED = json.loads(gen_lidar_vectors.OUT.read_text())
+VECTORS = {v["name"]: v for v in STORED["vectors"]}
 
 
 def scans_of(name):
     return [pb.Message.FromString(bytes.fromhex(frame)).lidar_scan for frame in VECTORS[name]["scans"]]
 
 
-def packets_of(name):
-    stream = bytes.fromhex(VECTORS[name]["stream"])
-    return [stream[i:i + PACKET_LEN] for i in range(0, len(stream), PACKET_LEN)]
-
-
 def test_the_stored_vectors_are_the_generators():
-    assert list(VECTORS.values()) == gen_lidar_vectors.vectors()
+    assert STORED["vectors"] == gen_lidar_vectors.vectors()
+    assert STORED["directions"] == gen_lidar_vectors.DIRECTIONS
 
 
-@pytest.mark.parametrize("name", ["one scan a revolution", "a packet across 0 degrees opens its scan"])
-def test_a_scan_holds_the_points_the_serial_parser_reads(name):
-    [scan] = scans_of(name)
-    angles, distances, intensities = points(scan)
-    # The second of three turns of 40 packets.
-    expected = np.array([point for packet in packets_of(name)[40:80] for point in LD500Driver._parse(packet)])
-    # Compared on the circle, where 359.999 and 0 are neighbours.
-    assert np.abs((angles - expected[:, 0] + 180) % 360 - 180).max() < 1e-9
-    np.testing.assert_allclose(distances, expected[:, 1])
-    np.testing.assert_array_equal(intensities, expected[:, 2])
+@pytest.mark.parametrize("row", STORED["directions"], ids=lambda row: row["side"])
+def test_the_lidars_angles_become_the_bodys(row):
+    assert body_angle(row["lidar"] / 100, row["mounting"] / 100) == row["body"] / 100
+
+
+class SerialLidar(LD500Driver):
+    """The serial driver on a stored stream."""
+
+    def __init__(self, vector):
+        self._stream = bytes.fromhex(vector["stream"])
+        super().__init__("stored", mounting=vector["mounting"] / 100)
+
+    def _open(self):
+        return io.BytesIO(self._stream)
+
+
+def xy(revolution):
+    angles, distances, _ = revolution
+    return np.column_stack((distances * np.cos(angles), distances * np.sin(angles)))
+
+
+def test_the_robot_and_the_serial_port_give_the_same_points():
+    [scan] = scans_of("one scan a revolution")
+    # The second of three turns; the robot cannot know that the first is whole.
+    _, serial, _ = SerialLidar(VECTORS["one scan a revolution"]).scans()
+    robot = returns(points(scan))
+    np.testing.assert_allclose(xy(robot), xy(serial), atol=1e-9)
+    np.testing.assert_array_equal(robot[2], serial[2])
+
+
+# The lidar's arrow points forward and it turns clockwise, so a quarter turn after its zero it looks to the right.
+def test_a_scan_shows_the_right_at_the_right_and_the_left_at_the_left():
+    [scan] = scans_of("one scan a revolution")
+    points_xy = xy(returns(points(scan)))
+    quarter = len(points_xy) // 4
+    for i, (x, y) in enumerate([(0, 1), (1, 0), (0, -1), (-1, 0)]):
+        towards = points_xy[i * quarter] / np.linalg.norm(points_xy[i * quarter])
+        np.testing.assert_allclose(towards, (x, y), atol=0.02)
 
 
 def test_the_points_of_a_packet_across_0_degrees_lie_on_both_sides_of_it():
     angles, _, _ = points(scans_of("a packet across 0 degrees opens its scan")[0])
-    np.testing.assert_allclose(angles[:12], (356 + 0.75 * np.arange(12)) % 360)
+    # The first packet crosses the lidar's zero, which points to 210.5 degrees; the 24th crosses the body's.
+    np.testing.assert_allclose(angles[:12], 214.5 - 0.75 * np.arange(12))
+    np.testing.assert_allclose(angles[23 * 12:24 * 12], (7.5 - 0.75 * np.arange(12)) % 360, atol=1e-9)
 
 
 def test_points_without_a_return_are_left_out():
@@ -63,7 +91,7 @@ def test_the_parts_of_a_slow_revolution_are_joined():
     assert joiner.add(first) is None
     angles, _, _ = joiner.add(second)
     assert len(angles) == 60 * 12
-    assert np.all(np.diff(angles) > 0)
+    assert np.all(np.diff(np.unwrap(angles, period=360)) < 0)
     assert joiner.missed == 0
 
 

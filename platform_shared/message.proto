@@ -282,15 +282,17 @@ message TelemetryBatch {
 }
 
 // One revolution of the lidar, in whole packets of 12 points: it begins with the packet whose last point is the first
-// past 0 degrees. Sent only while a client subscribes, and lost when the client cannot take it.
+// past the lidar's own zero, wherever that points on the robot. Sent only while a client subscribes, and lost when the client cannot take it.
 message LidarScan {
   uint32 seq = 1;                     // counts the scans made since boot, so a gap is a scan that was lost on the way
   uint64 t_us = 2;                    // esp_timer clock, when the last packet was read, up to some 6 ms after it was sent
   uint32 duration_ms = 3;             // from the first packet to the last, by the lidar's clock
   bool continued = 4;                 // the revolution was too slow for one message and goes on in the next
   uint32 bad_packets = 5;             // packets whose checksum failed since boot
-  repeated uint32 packet_angles = 6;  // each packet's first and last point, 0.01 deg as the lidar reports them: clockwise
-                                      // seen from above, the points between evenly spaced
+  repeated uint32 packet_angles = 6;  // each packet's first and last point, 0.01 deg in the body frame of
+                                      // docs/conventions.md: counter-clockwise from above, 0 along +X, the robot's right.
+                                      // The lidar turns clockwise, so the angles fall from the first point to the last,
+                                      // through 0 to 359.99 where they pass it; the points between are evenly spaced
   repeated uint32 distances = 7;      // mm, 12 a packet; 0 for no return
   bytes intensities = 8;              // 12 a packet
 }

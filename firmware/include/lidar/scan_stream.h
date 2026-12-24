@@ -13,7 +13,7 @@
 template <typename Port>
 class ScanStream {
   public:
-    explicit ScanStream(Port &port) : _port(port) {}
+    ScanStream(Port &port, uint16_t mounting) : _port(port), _assembler(mounting) {}
 
     // Reads what arrived within the port's timeout and emits the scans it completes. False when the port did not open.
     template <typename Emit>

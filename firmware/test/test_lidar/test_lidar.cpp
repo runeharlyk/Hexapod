@@ -6,6 +6,7 @@
 
 #include <pb_encode.h>
 #include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -21,6 +22,7 @@ using Bytes = std::vector<uint8_t>;
 
 struct Vector {
     std::string name;
+    uint16_t mounting;
     Bytes stream;
     std::vector<std::string> scans;
 };
@@ -32,23 +34,33 @@ std::string quoted(const std::string &json, size_t &at) {
     return json.substr(open + 1, close - open - 1);
 }
 
+int number(const std::string &json, const char *key, size_t &at) {
+    at = json.find(key, at) + std::strlen(key);
+    return std::stoi(json.substr(at));
+}
+
 Bytes fromHex(const std::string &hex) {
     Bytes bytes;
     for (size_t i = 0; i + 1 < hex.size(); i += 2) bytes.push_back(std::stoi(hex.substr(i, 2), nullptr, 16));
     return bytes;
 }
 
-// The file lists each vector's name, stream and scans in this order, with no escapes in the values.
-std::vector<Vector> readVectors() {
+std::string readFile() {
     std::ifstream file("platform_shared/lidar_vectors.json");
     std::stringstream text;
     text << file.rdbuf();
-    const std::string json = text.str();
+    return text.str();
+}
+
+// The file lists each vector's name, mounting, stream and scans in this order, with no escapes in the values.
+std::vector<Vector> readVectors() {
+    const std::string json = readFile();
     std::vector<Vector> vectors;
     for (size_t at = json.find("\"vectors\""); (at = json.find("\"name\":", at)) != std::string::npos;) {
         Vector v;
         at += 7;
         v.name = quoted(json, at);
+        v.mounting = number(json, "\"mounting\":", at);
         at = json.find("\"stream\":", at) + 9;
         v.stream = fromHex(quoted(json, at));
         at = json.find('[', at);
@@ -105,13 +117,13 @@ struct FakePort {
     uint64_t nowUs() const { return 5000000; }
 };
 
-std::vector<std::string> scansOf(const Bytes &bytes, size_t chunk) {
+std::vector<std::string> scansOf(const Vector &vector, size_t chunk) {
     FakePort port;
-    port.stream = bytes;
+    port.stream = vector.stream;
     port.chunk = chunk;
-    ScanStream<FakePort> stream(port);
+    ScanStream<FakePort> stream(port, vector.mounting);
     std::vector<std::string> scans;
-    while (port.at < bytes.size())
+    while (port.at < port.stream.size())
         TEST_ASSERT_TRUE(
             stream.step(true, [&](const socket_message_LidarScan &scan) { scans.push_back(encoded(scan)); }));
     return scans;
@@ -130,12 +142,28 @@ void test_every_vector_gives_its_frames_in_any_chunking() {
         TEST_ASSERT_FALSE_MESSAGE(vector.scans.empty(), vector.name.c_str());
         // A chunk of one byte splits every packet at every offset; 47 and 48 hold and break the packet's alignment.
         for (const size_t chunk : {1, 2, 46, 47, 48, 128}) {
-            const std::vector<std::string> scans = scansOf(vector.stream, chunk);
+            const std::vector<std::string> scans = scansOf(vector, chunk);
             TEST_ASSERT_EQUAL_MESSAGE(vector.scans.size(), scans.size(), vector.name.c_str());
             for (size_t i = 0; i < scans.size(); i++)
                 TEST_ASSERT_EQUAL_STRING_MESSAGE(vector.scans[i].c_str(), scans[i].c_str(), vector.name.c_str());
         }
     }
+}
+
+// Where a box at the lidar's angle stands about the robot, stated by hand in the file: a mirrored or turned scan fails.
+void test_the_lidars_angles_become_the_bodys() {
+    const std::string json = readFile();
+    const size_t end = json.find("\"vectors\"");
+    int rows = 0;
+    for (size_t at = json.find("\"directions\""); (at = json.find("\"side\":", at)) < end; rows++) {
+        at += 7;
+        const std::string side = quoted(json, at);
+        const int mounting = number(json, "\"mounting\":", at);
+        const int lidar = number(json, "\"lidar\":", at);
+        const int body = number(json, "\"body\":", at);
+        TEST_ASSERT_EQUAL_MESSAGE(body, ld500::bodyAngle(lidar, mounting), side.c_str());
+    }
+    TEST_ASSERT_EQUAL(7, rows);
 }
 
 // The stored streams carry the checksums of lidar_slam.py's table, which the real lidar's stream passed.
@@ -177,7 +205,7 @@ void test_a_false_header_in_a_damaged_packet_loses_nothing_after_it() {
 void test_without_a_listener_the_port_stays_closed_and_nothing_is_sent() {
     FakePort port;
     port.stream = oneScanARevolution().stream;
-    ScanStream<FakePort> stream(port);
+    ScanStream<FakePort> stream(port, 0);
     for (int i = 0; i < 100; i++)
         TEST_ASSERT_TRUE(
             stream.step(false, [](const socket_message_LidarScan &) { TEST_FAIL_MESSAGE("sent a scan"); }));
@@ -189,7 +217,7 @@ void test_without_a_listener_the_port_stays_closed_and_nothing_is_sent() {
 void test_a_new_listener_starts_with_a_whole_revolution() {
     const Bytes &stream = oneScanARevolution().stream; // three revolutions of 40 packets
     FakePort port;
-    ScanStream<FakePort> scans(port);
+    ScanStream<FakePort> scans(port, 0);
     std::vector<uint32_t> sent;
     const auto listenTo = [&](size_t firstPacket, size_t endPacket) {
         port.stream.assign(stream.begin() + firstPacket * ld500::PACKET_SIZE,
@@ -214,7 +242,7 @@ void test_a_new_listener_starts_with_a_whole_revolution() {
 void test_a_listener_leaving_within_a_packet_damages_none() {
     const Bytes &stream = oneScanARevolution().stream;
     FakePort port;
-    ScanStream<FakePort> scans(port);
+    ScanStream<FakePort> scans(port, 0);
     std::vector<uint32_t> bad;
     const auto listen = [&] {
         port.at = 0;
@@ -233,7 +261,7 @@ void test_a_listener_leaving_within_a_packet_damages_none() {
 void test_a_port_that_does_not_open_is_reported_and_tried_again() {
     FakePort port;
     port.refuses = true;
-    ScanStream<FakePort> stream(port);
+    ScanStream<FakePort> stream(port, 0);
     const auto ignore = [](const socket_message_LidarScan &) {};
     TEST_ASSERT_FALSE(stream.step(true, ignore));
     port.refuses = false;
@@ -261,6 +289,7 @@ void test_the_largest_scan_fits_the_encode_buffer() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_every_vector_gives_its_frames_in_any_chunking);
+    RUN_TEST(test_the_lidars_angles_become_the_bodys);
     RUN_TEST(test_the_checksum_matches_the_table_the_real_lidar_passed);
     RUN_TEST(test_one_damaged_byte_loses_one_packet);
     RUN_TEST(test_a_false_header_in_a_damaged_packet_loses_nothing_after_it);

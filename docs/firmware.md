@@ -406,9 +406,11 @@ Its data wire goes to GPIO14, a build flag (`LIDAR_RX_PIN`), its supply to the b
 GPIO14 is free on the Freenove board as the robot is wired: the camera holds 4 to 13 and 15 to 18, the I2C bus 21 and 47, the LED 48, USB 19 and 20 and the console 43 and 44.
 
 While a client subscribes to `lidar_scan`, and only then, the `lidar` task opens UART1 and sends one `LidarScan` a revolution; with the last subscriber gone it closes the port, which frees its 2 KB of internal RAM.
-A scan holds whole packets, each with its first and last angle, and begins with the packet whose last point is the first past 0 degrees.
+A scan holds whole packets, each with its first and last angle, and begins with the packet whose last point is the first past the lidar's own zero.
 It holds at most 46 packets, the most that fit `PROTO_BUFFER_SIZE`; a slower revolution goes out in parts marked `continued`.
-The angles are the lidar's own, clockwise seen from above, not the body frame's.
+The angles are in the body frame of `docs/conventions.md`: counter-clockwise seen from above, 0 along +x, the robot's right.
+The lidar counts clockwise from the direction of its arrow (LD19 manual), so the firmware sends `LIDAR_MOUNTING_DEG` less the lidar's angle; the build value is the body angle the arrow points to, 90 for forward, and a packet's angles fall from its first point to its last.
+`lidar_slam.py` converts a lidar on a serial port by the same formula and its `--mounting`.
 A packet with a wrong checksum is left out and counted, and a revolution with a gap of more than 50 ms is dropped.
 
 The scans do not pass through the EventBus, whose workers run on the control task's core and above its priority: the `lidar` task encodes and sends them itself, on core 0.

@@ -9,9 +9,10 @@
 
 /**
  * Gathers packets into scans of one revolution, each made of whole packets: a scan begins with the packet whose last
- * point is the first past 0 degrees. A revolution slower than the message holds goes out in parts, all but the last
- * marked `continued`. The revolution under way at the start, or when packets went missing for so long that the angles
- * no longer tell which revolution they belong to, is dropped.
+ * point is the first past the lidar's own zero. Its angles leave in the body frame (ld500::bodyAngle). A revolution
+ * slower than the message holds goes out in parts, all but the last marked `continued`. The revolution under way at the
+ * start, or when packets went missing for so long that the angles no longer tell which revolution they belong to, is
+ * dropped.
  */
 class ScanAssembler {
   public:
@@ -24,6 +25,9 @@ class ScanAssembler {
     // The largest a varint of two bytes holds, some 4 m past the lidar's range: farther reads as no return, which
     // keeps the largest scan within the encode buffer (test/test_lidar).
     static constexpr uint16_t MAX_DISTANCE_MM = 16383;
+
+    // `mounting` is ld500::bodyAngle's.
+    explicit ScanAssembler(uint16_t mounting) : _mounting(mounting) {}
 
     template <typename Emit>
     void add(const ld500::Packet &packet, uint64_t nowUs, uint32_t badPackets, Emit emit) {
@@ -54,8 +58,8 @@ class ScanAssembler {
         if (packets() == 0) _firstMs = packet.timestampMs;
         _scan.t_us = nowUs;
         _scan.duration_ms = elapsedMs(_firstMs, packet.timestampMs);
-        _scan.packet_angles[_scan.packet_angles_count++] = packet.startAngle;
-        _scan.packet_angles[_scan.packet_angles_count++] = packet.endAngle;
+        _scan.packet_angles[_scan.packet_angles_count++] = ld500::bodyAngle(packet.startAngle, _mounting);
+        _scan.packet_angles[_scan.packet_angles_count++] = ld500::bodyAngle(packet.endAngle, _mounting);
         for (const uint16_t distance : packet.distanceMm)
             _scan.distances[_scan.distances_count++] = distance > MAX_DISTANCE_MM ? 0 : distance;
         std::copy(std::begin(packet.intensity), std::end(packet.intensity),
@@ -74,10 +78,11 @@ class ScanAssembler {
 
     void clear() { _scan.packet_angles_count = _scan.distances_count = _scan.intensities.size = 0; }
 
+    const uint16_t _mounting;
     socket_message_LidarScan _scan = socket_message_LidarScan_init_zero;
     uint32_t _seq = 0;
     bool _started = false;
-    bool _wholeRevolution = false; // the scan being gathered began at 0 degrees
+    bool _wholeRevolution = false; // the scan being gathered began at the lidar's zero
     uint16_t _lastEnd = 0;
     uint16_t _lastMs = 0;
     uint16_t _firstMs = 0;

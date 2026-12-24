@@ -24,10 +24,10 @@ def unsubscribe(topic: str) -> bytes:
 
 
 def points(scan: pb.LidarScan) -> Points:
-    """Every point's angle in degrees, distance in metres (0 for no return) and intensity."""
+    """Every point's angle in degrees in the body frame, falling from point to point, distance in metres (0 for no return) and intensity."""
     ends = np.array(scan.packet_angles, dtype=np.float64).reshape(-1, 2) / 100.0
-    steps = ((ends[:, 1] - ends[:, 0]) % 360.0) / (POINTS_PER_PACKET - 1)
-    angles = (ends[:, :1] + steps[:, None] * np.arange(POINTS_PER_PACKET)) % 360.0
+    steps = ((ends[:, 0] - ends[:, 1]) % 360.0) / (POINTS_PER_PACKET - 1)
+    angles = (ends[:, :1] - steps[:, None] * np.arange(POINTS_PER_PACKET)) % 360.0
     distances = np.array(scan.distances, dtype=np.float64) / 1000.0
     return angles.ravel(), distances, np.frombuffer(scan.intensities, dtype=np.uint8).astype(np.float64)
 

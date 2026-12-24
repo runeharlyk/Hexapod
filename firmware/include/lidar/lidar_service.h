@@ -18,6 +18,11 @@
 #define LIDAR_RX_PIN 14
 #endif
 
+// The body angle that the arrow on the lidar points to, its own zero: at 90 the arrow points to the robot's front.
+#ifndef LIDAR_MOUNTING_DEG
+#define LIDAR_MOUNTING_DEG 90
+#endif
+
 class LidarUart {
   public:
     bool open() {
@@ -88,7 +93,7 @@ class LidarService {
   private:
     struct Reader {
         LidarUart uart;
-        ScanStream<LidarUart> stream {uart};
+        ScanStream<LidarUart> stream {uart, LIDAR_MOUNTING_DEG * 100};
     };
 
     static void run(void *self) { static_cast<LidarService *>(self)->loop(); }
