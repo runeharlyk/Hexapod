@@ -43,6 +43,8 @@ class Localizer {
     // little that is seen would pull ever harder.
     static constexpr float WELL_SEEN = 0.1f;
     static constexpr float PULLED_M = 0.03f; // from here on the scans are not drawn: the pose is not sure enough
+    // One scan moves the pose by more than this, or PULLED_M, only where it was wrong: walks came to 2 cm and 0.6 deg.
+    static constexpr float SHIFTED_RAD = 1 * PI / 180;
     // A scan is written after so much movement, or time for what moves around a robot that stands.
     static constexpr float WRITE_M = 0.05f, WRITE_RAD = 3 * PI / 180;
     static constexpr int64_t WRITE_US = 500000;
@@ -124,10 +126,7 @@ class Localizer {
         const bool weak = _fit.known() >= JUDGED && _fit.share() < DOUBTED_FIT;
         _weakScans = weak && !_doubted ? _weakScans + 1 : 0;
         if (_weakScans >= LOST_SCANS) doubt();
-        if (slide.clear) {
-            _slipped = {};
-            _shifted = slide.by.x != 0 || slide.by.y != 0;
-        }
+        if (slide.clear) _slipped = {};
         const Point pulled = wellSeen(predicted, matched);
         // The match has corrected this error as far as any other of the odometry's. A larger one it need not have
         // found: only findAlong() ends that.
@@ -140,6 +139,8 @@ class Localizer {
             _slipped = {left[0] + kept * along.x, left[1] + kept * along.y};
         }
         _pull = {PULL_KEPT * _pull.x + pulled.x, PULL_KEPT * _pull.y + pulled.y};
+        const Pose by = inverse(byOdometry) * matched.pose;
+        _shifted = std::hypot(by.x, by.y) > PULLED_M || std::fabs(by.yaw) > SHIFTED_RAD;
         _estimate = matched;
         _mapFromOdometry = _estimate.pose * inverse(scan.odometry);
         if (_doubted || slide.elsewhere || std::hypot(_pull.x, _pull.y) > PULLED_M) return;
@@ -166,6 +167,7 @@ class Localizer {
             _slipped = {};
             _poorScans = 0;
             _doubted = false;
+            _shifted = true;
         }
         return result;
     }
@@ -178,7 +180,7 @@ class Localizer {
     float unsureBy() const { return std::hypot(_slipped.x, _slipped.y); }
     /** Whether that is too much to walk by. */
     bool unsure() const { return unsureBy() > UNSURE_M; }
-    /** Whether the last scan put the robot elsewhere along that direction, so that it is sure again. */
+    /** Whether the last scan put the robot elsewhere than the ones before it: they were taken from a wrong place. */
     bool shifted() const { return _shifted; }
     const Fit& fit() const { return _fit; }
     const OccupancyMap& map() const { return _map; }
