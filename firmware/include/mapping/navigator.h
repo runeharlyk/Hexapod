@@ -58,8 +58,10 @@ struct FloorAhead {
     float clear = std::numeric_limits<float>::infinity(); // m the robot can walk with its feet on floor seen
     // rad to the left and to the right of the way, to the outermost floor not seen that a look from here can show.
     float left = 0, right = 0;
-    float aside = 0.10f; // m off the line of its walk by more, it plans again
-    bool edge = false;   // the floor is seen to end within the feet's reach: turning here would put one over it
+    float aside = 0.10f;  // m off the line of its walk by more, it plans again
+    bool edge = false;    // the floor is seen to end within the feet's reach: turning here would put one over it
+    bool crowded = false; // something stands so near that a turn here would sweep a foot into it
+    float away = 0;       // m to step ahead, or back if negative, to turn there instead
 };
 
 /**
@@ -95,10 +97,13 @@ class Navigator {
     // The way walked between a scan's first return and the robot at rest, and some to spare.
     static constexpr float STOP_AHEAD_M = 0.12f;
     static constexpr float SIDE_MARGIN_M = 0.03f;
+    static constexpr float TURN_MARGIN_M = 0.02f; // round the circle the feet turn in
+    static constexpr float STEP_AWAY_M = 0.15f;   // from someone who stands too near to turn beside
     // More for what the ground sensor saw: near the feet it looks at half the body's width, and an edge of the floor
     // met askew is nearer beside that than in it, by this much at 45 deg.
     static constexpr float ASKEW_M = 0.10f;
-    // Back from an edge or a low thing, so that the feet, which sweep a circle as the robot turns, are clear of it.
+    // Back from an edge, a low thing or what it walked into, so that the feet, which sweep a circle as the robot turns,
+    // are clear of it.
     static constexpr float BACK_OFF_M = 0.15f;
     static constexpr int HAZARD_RETURNS = 3;     // fewer in the strip are noise
     static constexpr int64_t REST_US = 1200000;  // after a stop, for the map to take in what stopped it
@@ -131,7 +136,7 @@ class Navigator {
         _end = JourneyEnd::NONE;
         _path.count = 0;
         _everFound = _stopped = false;
-        _backOff = _lookBack = 0;
+        _backOff = _lookBack = _cameBy = 0;
         _looks = 0;
         _newWays = _vainMoves = 0;
     }
@@ -169,6 +174,7 @@ class Navigator {
             return {};
         }
         if (_backOff >= SHORTEST_WALK_M) return backOff(nowUs, robot);
+        if (_lookBack != 0 && floor(0).crowded) lookAnew();
         if (_lookBack != 0) return turn(std::exchange(_lookBack, 0.0f), nowUs, robot);
         _lastPlan = plan(_goal, _path);
         if (_lastPlan != PlanResult::FOUND) {
@@ -180,13 +186,24 @@ class Navigator {
         Goal move = nextMove(robot);
         const FloorAhead ahead = floor(move.kind == GoalKind::FORWARD ? move.distance : 0);
         const bool looks = move.kind == GoalKind::FORWARD && ahead.clear < std::min(move.distance, WORTH_M);
-        if (ahead.edge && (looks || move.kind == GoalKind::TURN)) {
+        if ((ahead.edge || ahead.crowded) && (looks || move.kind == GoalKind::TURN)) {
             if (nowUs - _since > GIVE_UP_US) {
                 end(JourneyEnd::NO_WAY);
                 return {};
             }
-            _backOff = std::min(BACK_OFF_M, floor(-BACK_OFF_M).clear);
-            if (_backOff >= SHORTEST_WALK_M) return backOff(nowUs, robot);
+            if (ahead.edge) {
+                _backOff = std::min(BACK_OFF_M, floor(-BACK_OFF_M).clear);
+                if (_backOff >= SHORTEST_WALK_M) return backOff(nowUs, robot);
+            } else if (const float step = std::min(std::fabs(ahead.away), floor(ahead.away).clear);
+                       step >= SHORTEST_WALK_M) {
+                _since = nowUs;
+                _aside = ahead.aside;
+                Goal away;
+                away.kind = GoalKind::FORWARD;
+                away.speed = _speed;
+                away.distance = std::copysign(step, ahead.away);
+                return begin(away, nowUs, robot);
+            }
             _waitUntil = nowUs + RETRY_US;
             return {};
         }
@@ -212,10 +229,44 @@ class Navigator {
     }
 
     /**
-     * Whether the scan shows something in the way of the walk under way: in the strip the body sweeps before it could
-     * stop. A turn sweeps nothing the way's clearance does not already keep free.
+     * Whether something stands within the feet's reach as the robot turns. The way keeps it clear of what the map
+     * shows; this is for someone who has stepped up to it since.
+     */
+    bool crowded(const Scan& scan) const {
+        int returns = 0;
+        for (size_t i = 0; i < scan.count; i++) {
+            const ScanPoint& p = scan.points[i];
+            returns += p.solid && std::hypot(p.at.x, p.at.y) < _footprint.turning + TURN_MARGIN_M;
+        }
+        return returns >= HAZARD_RETURNS;
+    }
+
+    /**
+     * How far to step from what crowds the robot, to turn there: back the way it came from what stands before its
+     * middle, else ahead. None where the scan shows no room for it.
+     */
+    float stepAway(const Scan& scan) const {
+        float before = 0;
+        int ahead = 0, behind = 0;
+        for (size_t i = 0; i < scan.count; i++) {
+            const Point& p = scan.points[i].at;
+            if (!scan.points[i].solid) continue;
+            if (std::hypot(p.x, p.y) < _footprint.turning + TURN_MARGIN_M) before += p.y;
+            if (std::fabs(p.x) >= _footprint.halfWidth + SIDE_MARGIN_M) continue;
+            if (std::fabs(p.y) >= _footprint.front + STEP_AWAY_M + STOP_AHEAD_M) continue;
+            (p.y > 0 ? ahead : behind)++;
+        }
+        const float back = std::min(STEP_AWAY_M, _cameBy);
+        if (before > 0 && back >= SHORTEST_WALK_M && behind < HAZARD_RETURNS) return -back;
+        return ahead < HAZARD_RETURNS ? STEP_AWAY_M : 0;
+    }
+
+    /**
+     * Whether the scan shows something in the way of the move under way: within the feet's circle of a turn, or in the
+     * strip the body sweeps before it could stop.
      */
     bool hazard(const Scan& scan) const {
+        if (_state == NavigationState::TURNING) return crowded(scan);
         if (_state != NavigationState::WALKING) return false;
         int returns = 0;
         for (size_t i = 0; i < scan.count; i++)
@@ -243,6 +294,7 @@ class Navigator {
     /** Ends the walk under way for something in its way; the robot looks for another once it stands. */
     MotionRequest avoid(int64_t nowUs) {
         if (_state != NavigationState::WALKING && _state != NavigationState::TURNING) return {};
+        if (_state == NavigationState::TURNING) lookAnew();
         wait(nowUs + REST_US);
         _stopped = true;
         return {.start = {}, .cancel = true, .bumped = false, .unseen = false};
@@ -289,6 +341,7 @@ class Navigator {
             if (_state == NavigationState::WALKING && _remaining > LEFT_M && nowUs - _gainedUs > STUCK_US) {
                 MotionRequest stop = avoid(nowUs);
                 stop.bumped = !_backwards;
+                if (stop.bumped) _backOff = std::min(BACK_OFF_M, _walked);
                 return stop;
             }
             const bool offLine = _state == NavigationState::WALKING && std::fabs(along.x) > _aside;
@@ -305,8 +358,15 @@ class Navigator {
     }
 
     void wait(int64_t until) {
+        if (_state == NavigationState::WALKING) _cameBy = std::max(_cameBy + (_backwards ? -_walked : _walked), 0.0f);
         _state = NavigationState::WAITING;
         _waitUntil = until;
+    }
+
+    // A look that did not end where it was to: its other half would start from the wrong side.
+    void lookAnew() {
+        _lookBack = 0;
+        _looks = 0;
     }
 
     // Turns to the side with less to see and then to the other; the way itself brings it back.
@@ -346,6 +406,7 @@ class Navigator {
 
     MotionRequest begin(const Goal& goal, int64_t nowUs, const Pose& robot) {
         const bool turns = goal.kind == GoalKind::TURN;
+        if (turns) _cameBy = 0;
         _state = turns ? NavigationState::TURNING : NavigationState::WALKING;
         _backwards = !turns && goal.distance < 0;
         _moveFrom = robot;
@@ -393,6 +454,7 @@ class Navigator {
     bool _backwards = false;
     float _moveLength = 0, _walked = 0, _remaining = 0, _aside = 0;
     float _backOff = 0;  // m, to be walked before the next way is planned
+    float _cameBy = 0;   // m walked straight to here since the last turn
     float _lookBack = 0; // rad, the second half of a look to both sides
     int _looks = 0;      // from the place below
     Point _lookedFrom;

@@ -105,7 +105,12 @@ class RoomNavigation {
                 _work = Work::PLAN;
                 return _planner.plan(_localizer.map(), _low, _clearance, {robot.x, robot.y}, goal, _field, path);
             },
-            [&](float metres) { return _onSeenFloor ? floorAhead(robot, metres) : FloorAhead {}; });
+            [&](float metres) {
+                FloorAhead ahead = _onSeenFloor ? floorAhead(robot, metres) : FloorAhead {};
+                ahead.crowded = _navigator.crowded(_scan);
+                if (ahead.crowded) ahead.away = _navigator.stepAway(_scan);
+                return ahead;
+            });
         if (request.unseen) closeUnseen(robot);
         if (request.bumped)
             for (float x = -_footprint.halfWidth; x <= _footprint.halfWidth; x += Grid::CELL_M / 2)
