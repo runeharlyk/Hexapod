@@ -24,9 +24,14 @@ const writeWithRetry = async (
 
 const validateAnimation = async (name: string): Promise<AnimationReport> => {
   // The firmware answers a refused file with status 422 and the report, so the report decides.
-  const res = await ask(dataBroker, { animationValidate: { name } }, `the validation of ${name}`, {
-    accept: [422]
-  })
+  const res = await ask(
+    dataBroker,
+    { animationValidate: { name, params: [] } },
+    `the validation of ${name}`,
+    {
+      accept: [422]
+    }
+  )
   if (!res.animationReport) throw new Error(`the validation of ${name} returned no report`)
   return res.animationReport
 }
