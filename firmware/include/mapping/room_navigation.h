@@ -135,7 +135,7 @@ class RoomNavigation {
     }
 
     FloorAhead floorAhead(const Pose& robot, float metres) const {
-        FloorAhead ahead {.aside = _footprint.circle - FEET_REACH_M};
+        FloorAhead ahead {.aside = _footprint.circle - _footprint.turning};
         const Pose facing {robot.x, robot.y, metres < 0 ? robot.yaw + PI : robot.yaw};
         alongWalk(facing, std::fabs(metres), [&](Cell c, float s, const Point& at) {
             if (_low.floorSeen(c)) return;
@@ -145,8 +145,8 @@ class RoomNavigation {
             ahead.left = std::max(ahead.left, bearing);
             ahead.right = std::max(ahead.right, -bearing);
         });
-        inCircle(robot, FEET_REACH_M, [&](Cell c) {
-            ahead.edge |= _low.drop(c) && distance(Grid::centre(c), Point {robot.x, robot.y}) < EDGE_M;
+        inCircle(robot, _footprint.turning, [&](Cell c) {
+            ahead.edge |= _low.drop(c) && distance(Grid::centre(c), Point {robot.x, robot.y}) < _footprint.edge;
         });
         return ahead;
     }
@@ -161,7 +161,8 @@ class RoomNavigation {
     // Under a robot that stands or walks there is floor. Where it was set down, that is taken for granted of all its
     // feet reach: it cannot look there without turning. So it is where it lost its place, on floor it had seen.
     void standOn(const Pose& robot) {
-        inCircle(robot, std::exchange(_placed, false) ? _footprint.circle : FEET_M, [&](Cell c) { _low.seeFloor(c); });
+        inCircle(robot, std::exchange(_placed, false) ? _footprint.circle : _footprint.standing,
+                 [&](Cell c) { _low.seeFloor(c); });
     }
 
     template <typename See>
@@ -170,12 +171,6 @@ class RoomNavigation {
             for (float x = -reach; x <= reach; x += Grid::CELL_M / 2)
                 if (x * x + y * y <= reach * reach) see(Grid::cellAt(robot * Point {x, y}));
     }
-
-    static constexpr float FEET_M = 0.15f;       // within the feet of a robot that stands
-    static constexpr float FEET_REACH_M = 0.20f; // of one that turns, with the feet's own radius
-    // To the middle of a drop's cell: a drop is marked up to a cell before the edge, and judged by the whole of that
-    // the robot could not turn away where its walks may end, with its feet's circle on floor it has seen.
-    static constexpr float EDGE_M = 0.18f;
 
     const Clearance _clearance;
     const Footprint _footprint;

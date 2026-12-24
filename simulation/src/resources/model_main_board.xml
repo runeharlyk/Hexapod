@@ -1,0 +1,154 @@
+<mujoco model="hexapod_main_board">
+  <compiler angle="radian"/>
+
+  <option integrator="implicitfast" cone="elliptic" iterations="10">
+    <flag eulerdamp="disable"/>
+  </option>
+
+  <worldbody>
+    <geom name="ground" size="5 5 0.1" type="plane" conaffinity="6" friction="1 0.02 0.001" solref="0.01"/>
+    <light pos="0 0 2" diffuse="0.8 0.8 0.8"/>
+    <body name="base" pos="0 0 0.075">
+      <inertial pos="0.000316408 -0.00318763 0.00565372" quat="0.517655 0.474912 -0.483138 0.52256" mass="0.574144" diaginertia="0.00309852 0.00260513 0.00109496"/>
+      <joint name="root" type="free"/>
+      <geom name="chassis" size="0.0479608 0.107 0.01465" pos="0 0 -0.00505" type="box" contype="4" solref="0.01"/>
+      <geom name="link_base_1" size="0.03859 0.027 0.0391" pos="0 -0.05 0.0487" type="box" contype="4" solref="0.01"/>
+      <geom name="link_base_2" size="0.018225 0.0078 0.01265" pos="0.0548598 0.111401 -0.00505" quat="0.953717 0 0 0.300706" type="box" contype="4" solref="0.01"/>
+      <geom name="link_base_3" size="0.018225 0.0078 0.01265" pos="0.073725 0 -0.00505" type="box" contype="4" solref="0.01"/>
+      <geom name="link_base_4" size="0.018225 0.0078 0.01265" pos="0.0548598 -0.111401 -0.00505" quat="0.953717 0 0 -0.300706" type="box" contype="4" solref="0.01"/>
+      <geom name="link_base_5" size="0.018225 0.0078 0.01265" pos="-0.0548598 0.111401 -0.00505" quat="0.300706 0 0 0.953717" type="box" contype="4" solref="0.01"/>
+      <geom name="link_base_6" size="0.018225 0.0078 0.01265" pos="-0.073725 0 -0.00505" quat="1.7949e-09 0 0 1" type="box" contype="4" solref="0.01"/>
+      <geom name="link_base_7" size="0.018225 0.0078 0.01265" pos="-0.0548598 -0.111401 -0.00505" quat="0.300706 0 0 -0.953717" type="box" contype="4" solref="0.01"/>
+      <site name="imu"/>
+      <body name="coxa_0" pos="0.06 0.115 0" quat="0.953717 0 0 0.300706">
+        <inertial pos="0.0153667 0.00024125 -0.00024125" quat="0.921776 0.387401 0.000220953 -0.015803" mass="0.0205064" diaginertia="7.78548e-06 6.24031e-06 6.18866e-06"/>
+        <joint name="coxa_0" range="-0.785398 0.785398" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" actuatorfrclimited="false"/>
+        <geom name="link_coxa_0_8" size="0.003 0.0226 0.0226" pos="0.018 0 0" type="box" contype="4" solref="0.01"/>
+        <body name="femur_0" pos="0.036 0 0">
+          <inertial pos="0.0402299 0.00127602 -0.000151381" quat="0.00416207 0.707173 0.0068616 0.706995" mass="0.0527083" diaginertia="7.04934e-05 6.68705e-05 5.69491e-06"/>
+          <joint name="femur_0" range="-1.5708 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+          <geom name="link_femur_0_9" size="0.05445 0.01265 0.0078" pos="0.0425 0.00505 0" type="box" contype="4" solref="0.01"/>
+          <body name="tibia_0" pos="0.085 0 0">
+            <inertial pos="0.0324122 0.000157333 0.0048113" quat="-0.000371712 0.703278 -0.00375086 0.710905" mass="0.0181227" diaginertia="1.96924e-05 1.70963e-05 3.39732e-06"/>
+            <joint name="tibia_0" range="-2.70526 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+            <geom name="link_tibia_0_10" size="0.035 0.005 0.004" pos="0.052 0 0.004" type="box" contype="4" solref="0.01"/>
+            <geom name="foot_0" size="0.008 0.005" pos="0.095 0 0" quat="0.707107 0.707107 0 0" type="cylinder" contype="2" priority="1" friction="2 0.02 0.001" solref="0.01"/>
+            <site name="foot_0" pos="0.095 0 0"/>
+          </body>
+        </body>
+      </body>
+      <body name="coxa_1" pos="0.08 0 0">
+        <inertial pos="0.0153667 0.00024125 -0.00024125" quat="0.921776 0.387401 0.000220953 -0.015803" mass="0.0205064" diaginertia="7.78548e-06 6.24031e-06 6.18866e-06"/>
+        <joint name="coxa_1" range="-0.785398 0.785398" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" actuatorfrclimited="false"/>
+        <geom name="link_coxa_1_11" size="0.003 0.0226 0.0226" pos="0.018 0 0" type="box" contype="4" solref="0.01"/>
+        <body name="femur_1" pos="0.036 0 0">
+          <inertial pos="0.0402299 0.00127602 -0.000151381" quat="0.00416207 0.707173 0.0068616 0.706995" mass="0.0527083" diaginertia="7.04934e-05 6.68705e-05 5.69491e-06"/>
+          <joint name="femur_1" range="-1.5708 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+          <geom name="link_femur_1_12" size="0.05445 0.01265 0.0078" pos="0.0425 0.00505 0" type="box" contype="4" solref="0.01"/>
+          <body name="tibia_1" pos="0.085 0 0">
+            <inertial pos="0.0324122 0.000157333 0.0048113" quat="-0.000371712 0.703278 -0.00375086 0.710905" mass="0.0181227" diaginertia="1.96924e-05 1.70963e-05 3.39732e-06"/>
+            <joint name="tibia_1" range="-2.70526 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+            <geom name="link_tibia_1_13" size="0.035 0.005 0.004" pos="0.052 0 0.004" type="box" contype="4" solref="0.01"/>
+            <geom name="foot_1" size="0.008 0.005" pos="0.095 0 0" quat="0.707107 0.707107 0 0" type="cylinder" contype="2" priority="1" friction="2 0.02 0.001" solref="0.01"/>
+            <site name="foot_1" pos="0.095 0 0"/>
+          </body>
+        </body>
+      </body>
+      <body name="coxa_2" pos="0.06 -0.115 0" quat="0.953717 0 0 -0.300706">
+        <inertial pos="0.0153667 0.00024125 -0.00024125" quat="0.921776 0.387401 0.000220953 -0.015803" mass="0.0205064" diaginertia="7.78548e-06 6.24031e-06 6.18866e-06"/>
+        <joint name="coxa_2" range="-0.785398 0.785398" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" actuatorfrclimited="false"/>
+        <geom name="link_coxa_2_14" size="0.003 0.0226 0.0226" pos="0.018 0 0" type="box" contype="4" solref="0.01"/>
+        <body name="femur_2" pos="0.036 0 0">
+          <inertial pos="0.0402299 0.00127602 -0.000151381" quat="0.00416207 0.707173 0.0068616 0.706995" mass="0.0527083" diaginertia="7.04934e-05 6.68705e-05 5.69491e-06"/>
+          <joint name="femur_2" range="-1.5708 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+          <geom name="link_femur_2_15" size="0.05445 0.01265 0.0078" pos="0.0425 0.00505 0" type="box" contype="4" solref="0.01"/>
+          <body name="tibia_2" pos="0.085 0 0">
+            <inertial pos="0.0324122 0.000157333 0.0048113" quat="-0.000371712 0.703278 -0.00375086 0.710905" mass="0.0181227" diaginertia="1.96924e-05 1.70963e-05 3.39732e-06"/>
+            <joint name="tibia_2" range="-2.70526 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+            <geom name="link_tibia_2_16" size="0.035 0.005 0.004" pos="0.052 0 0.004" type="box" contype="4" solref="0.01"/>
+            <geom name="foot_2" size="0.008 0.005" pos="0.095 0 0" quat="0.707107 0.707107 0 0" type="cylinder" contype="2" priority="1" friction="2 0.02 0.001" solref="0.01"/>
+            <site name="foot_2" pos="0.095 0 0"/>
+          </body>
+        </body>
+      </body>
+      <body name="coxa_3" pos="-0.06 0.115 0" quat="0.300706 0 0 0.953717">
+        <inertial pos="0.0153667 0.00024125 -0.00024125" quat="0.921776 0.387401 0.000220953 -0.015803" mass="0.0205064" diaginertia="7.78548e-06 6.24031e-06 6.18866e-06"/>
+        <joint name="coxa_3" range="-0.785398 0.785398" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" actuatorfrclimited="false"/>
+        <geom name="link_coxa_3_17" size="0.003 0.0226 0.0226" pos="0.018 0 0" type="box" contype="4" solref="0.01"/>
+        <body name="femur_3" pos="0.036 0 0">
+          <inertial pos="0.0402299 0.00127602 -0.000151381" quat="0.00416207 0.707173 0.0068616 0.706995" mass="0.0527083" diaginertia="7.04934e-05 6.68705e-05 5.69491e-06"/>
+          <joint name="femur_3" range="-1.5708 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+          <geom name="link_femur_3_18" size="0.05445 0.01265 0.0078" pos="0.0425 0.00505 0" type="box" contype="4" solref="0.01"/>
+          <body name="tibia_3" pos="0.085 0 0">
+            <inertial pos="0.0324122 0.000157333 0.0048113" quat="-0.000371712 0.703278 -0.00375086 0.710905" mass="0.0181227" diaginertia="1.96924e-05 1.70963e-05 3.39732e-06"/>
+            <joint name="tibia_3" range="-2.70526 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+            <geom name="link_tibia_3_19" size="0.035 0.005 0.004" pos="0.052 0 0.004" type="box" contype="4" solref="0.01"/>
+            <geom name="foot_3" size="0.008 0.005" pos="0.095 0 0" quat="0.707107 0.707107 0 0" type="cylinder" contype="2" priority="1" friction="2 0.02 0.001" solref="0.01"/>
+            <site name="foot_3" pos="0.095 0 0"/>
+          </body>
+        </body>
+      </body>
+      <body name="coxa_4" pos="-0.08 0 0" quat="1.7949e-09 0 0 1">
+        <inertial pos="0.0153667 0.00024125 -0.00024125" quat="0.921776 0.387401 0.000220953 -0.015803" mass="0.0205064" diaginertia="7.78548e-06 6.24031e-06 6.18866e-06"/>
+        <joint name="coxa_4" range="-0.785398 0.785398" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" actuatorfrclimited="false"/>
+        <geom name="link_coxa_4_20" size="0.003 0.0226 0.0226" pos="0.018 0 0" type="box" contype="4" solref="0.01"/>
+        <body name="femur_4" pos="0.036 0 0">
+          <inertial pos="0.0402299 0.00127602 -0.000151381" quat="0.00416207 0.707173 0.0068616 0.706995" mass="0.0527083" diaginertia="7.04934e-05 6.68705e-05 5.69491e-06"/>
+          <joint name="femur_4" range="-1.5708 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+          <geom name="link_femur_4_21" size="0.05445 0.01265 0.0078" pos="0.0425 0.00505 0" type="box" contype="4" solref="0.01"/>
+          <body name="tibia_4" pos="0.085 0 0">
+            <inertial pos="0.0324122 0.000157333 0.0048113" quat="-0.000371712 0.703278 -0.00375086 0.710905" mass="0.0181227" diaginertia="1.96924e-05 1.70963e-05 3.39732e-06"/>
+            <joint name="tibia_4" range="-2.70526 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+            <geom name="link_tibia_4_22" size="0.035 0.005 0.004" pos="0.052 0 0.004" type="box" contype="4" solref="0.01"/>
+            <geom name="foot_4" size="0.008 0.005" pos="0.095 0 0" quat="0.707107 0.707107 0 0" type="cylinder" contype="2" priority="1" friction="2 0.02 0.001" solref="0.01"/>
+            <site name="foot_4" pos="0.095 0 0"/>
+          </body>
+        </body>
+      </body>
+      <body name="coxa_5" pos="-0.06 -0.115 0" quat="0.300706 0 0 -0.953717">
+        <inertial pos="0.0153667 0.00024125 -0.00024125" quat="0.921776 0.387401 0.000220953 -0.015803" mass="0.0205064" diaginertia="7.78548e-06 6.24031e-06 6.18866e-06"/>
+        <joint name="coxa_5" range="-0.785398 0.785398" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" actuatorfrclimited="false"/>
+        <geom name="link_coxa_5_23" size="0.003 0.0226 0.0226" pos="0.018 0 0" type="box" contype="4" solref="0.01"/>
+        <body name="femur_5" pos="0.036 0 0">
+          <inertial pos="0.0402299 0.00127602 -0.000151381" quat="0.00416207 0.707173 0.0068616 0.706995" mass="0.0527083" diaginertia="7.04934e-05 6.68705e-05 5.69491e-06"/>
+          <joint name="femur_5" range="-1.5708 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+          <geom name="link_femur_5_24" size="0.05445 0.01265 0.0078" pos="0.0425 0.00505 0" type="box" contype="4" solref="0.01"/>
+          <body name="tibia_5" pos="0.085 0 0">
+            <inertial pos="0.0324122 0.000157333 0.0048113" quat="-0.000371712 0.703278 -0.00375086 0.710905" mass="0.0181227" diaginertia="1.96924e-05 1.70963e-05 3.39732e-06"/>
+            <joint name="tibia_5" range="-2.70526 1.5708" actuatorfrcrange="-0.42 0.42" armature="0.003" damping="0.02" frictionloss="0.005" axis="0 -1 0" actuatorfrclimited="false"/>
+            <geom name="link_tibia_5_25" size="0.035 0.005 0.004" pos="0.052 0 0.004" type="box" contype="4" solref="0.01"/>
+            <geom name="foot_5" size="0.008 0.005" pos="0.095 0 0" quat="0.707107 0.707107 0 0" type="cylinder" contype="2" priority="1" friction="2 0.02 0.001" solref="0.01"/>
+            <site name="foot_5" pos="0.095 0 0"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <general name="coxa_0" joint="coxa_0" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="femur_0" joint="femur_0" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="tibia_0" joint="tibia_0" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="coxa_1" joint="coxa_1" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="femur_1" joint="femur_1" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="tibia_1" joint="tibia_1" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="coxa_2" joint="coxa_2" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="femur_2" joint="femur_2" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="tibia_2" joint="tibia_2" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="coxa_3" joint="coxa_3" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="femur_3" joint="femur_3" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="tibia_3" joint="tibia_3" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="coxa_4" joint="coxa_4" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="femur_4" joint="femur_4" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="tibia_4" joint="tibia_4" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="coxa_5" joint="coxa_5" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="femur_5" joint="femur_5" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+    <general name="tibia_5" joint="tibia_5" ctrlrange="-1.5 1.5" ctrllimited="true"/>
+  </actuator>
+
+  <sensor>
+    <framequat objtype="site" objname="imu" name="imu_quat"/>
+    <gyro site="imu" name="imu_gyro"/>
+    <accelerometer site="imu" name="imu_acc"/>
+  </sensor>
+</mujoco>

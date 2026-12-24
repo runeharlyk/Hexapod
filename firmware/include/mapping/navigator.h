@@ -1,6 +1,7 @@
 #pragma once
 
 #include <goal_controller.h>
+#include <leg_design.h>
 #include <mapping/geometry.h>
 #include <mapping/path_planner.h>
 #include <mapping/scan.h>
@@ -61,13 +62,21 @@ struct FloorAhead {
     bool edge = false;   // the floor is seen to end within the feet's reach: turning here would put one over it
 };
 
-/** The body as an obstacle meets it, from its middle. */
+/**
+ * The body as an obstacle or the end of the floor meets it, in m from its middle: the robot in use, or the new one. The
+ * feet's reach is as simulation/tests/test_room_run.py measures it in MuJoCo, their own radius included.
+ */
 struct Footprint {
-    float halfWidth = 0.20f; // m, the outer feet walking forwards
-    float front = 0.22f;     // m, the front feet at the end of their swing
-    // m, the circle the feet stay in as it turns or stands, 0.195, a foot's radius and 4 cm for the place on the map.
-    // Nor does a foot reach farther to the side of a walk.
-    float circle = 0.24f;
+    float halfWidth = 0.20f;                  // the outer feet walking forwards: 0.183, or 0.184
+    float front = NEW_LEGS ? 0.25f : 0.22f;   // the front feet at the end of their swing: 0.191, or 0.218
+    float turning = NEW_LEGS ? 0.23f : 0.20f; // the circle the feet stay in as it turns or stands between two moves
+    // The same with room for its place on the map: at full speed the feet reach 0.211, or 0.231. Nor does a foot reach
+    // farther to the side of a walk.
+    float circle = turning + 0.04f;
+    float standing = 0.15f; // within the feet of a robot that stands
+    // To the middle of a drop's cell: a drop is marked up to a cell before the edge, and judged by the whole of
+    // `turning` the robot could not turn away where its walks may end, with its feet's circle on floor it has seen.
+    float edge = turning - 0.02f;
 };
 
 /**
