@@ -285,6 +285,9 @@ The two rates are weighted by their variances, which puts the gyro's weight up w
 The gyro's bias is learned by a scalar Kalman filter on the difference of the two rates, and only while the robot is still: every foot down and no gait cycling, the body's yaw over the planted feet still, and the feet's own rate quiet, all kept up for `SETTLE_S` (0.2 s).
 A stance change, a body tilt or an easing body shift is therefore taken neither for bias nor for travel.
 A still robot whose gyro reads more than `HAND_TURN_RATE` (0.15 rad/s, three times the bias the filter expects) off the feet and the learned bias is being turned by hand: the heading takes the gyro's turn, and nothing is learned from it.
+A slower turn by hand is learned as bias within seconds and lost to the odometry, so do not count on its heading after one.
+The mapping, which sees the walls, follows such a turn, but its heading stays up to 5 deg off after a quarter turn (simulated).
+Do not lower the threshold or tie it to the bias's variance: a robot turned slowly in its first seconds would learn that as bias, take standing still for a hand's turn from then on, and its heading would run away without recovering.
 The constants are Leika's (gyro noise measured on its Pico, the feet's error model fitted in its MuJoCo model); neither is measured on this robot.
 The feet's own yaw is kept beside the fused one as `kinematicYaw`, for diagnosis.
 The odometry runs in every mode that steps the gait, is paused when the motion leaves it (so no sample or stillness spans the gap), and holds its value otherwise.
