@@ -391,8 +391,14 @@ So after a failure with SDA low and SCL high the bus releases its pins, gives up
 Only the core that opened the bus recovers it, as starting the bus binds its interrupt to the core that starts it: a failure on the other core leaves the once-a-second slot to the owner core's next transfer, which finds the same held SDA.
 A held SCL is clock stretching or a device without power clamping the lines, which pulses cannot free.
 
+`I2CBus` has two instances: `instance()` on port 0, the servo boards' and the motion sensors', and `camera()` on port 1.
+On the present board the camera's driver opens port 1 itself and `camera()` stays closed.
+A board whose sensors share the camera's pins sets `cameraSharesBus` in `include/board.h`: `camera()` then opens the bus and the camera's driver uses it.
+That bus is not recovered from a held SDA, since a recovery deletes the driver's bus and the driver refuses that while the camera's device is on it.
+Its errors are counted but not yet part of the analytics, and an I2C scan covers `instance()` alone.
+
 Each PCA9685 is a `ServoBoard` with its own write backoff, so a board that stops answering neither stalls the control loop nor stops the other board's writes.
-After three failed writes in a row a board is tried every 500 ms, and on every tick again once it answers.
+After three failed writes in a row a board is tried every 500 ms, and on each of its turns again once it answers.
 A board that answers again without auto-increment in MODE1 lost power, so it is started again: asleep, prescale set, the current pose written into its channels, and woken only if the servos were active.
 A board that did not answer at boot is started the same way when it first answers.
 

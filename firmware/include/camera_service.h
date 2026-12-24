@@ -15,6 +15,7 @@
 
 #include <board.h>
 #include <communication/webserver.h>
+#include <peripherals/i2c_bus.h>
 #include <settings/camera_settings.h>
 #include <template/stateful_service.h>
 
@@ -77,8 +78,15 @@ inline bool init(StatefulService<CameraSettings> &stored) {
     camera_config_t config = {};
     config.pin_pwdn = -1;
     config.pin_reset = -1;
-    config.pin_sccb_sda = board::BOARD.cameraBus.sda;
-    config.pin_sccb_scl = board::BOARD.cameraBus.scl;
+    constexpr board::I2cPins bus = board::BOARD.cameraBus;
+    if (board::BOARD.cameraSharesBus) {
+        if (!I2CBus::camera().isInitialized())
+            I2CBus::camera().begin(static_cast<gpio_num_t>(bus.sda), static_cast<gpio_num_t>(bus.scl), 400000);
+        config.pin_sccb_sda = config.pin_sccb_scl = -1; // esp32-camera then uses the open bus of sccb_i2c_port
+    } else {
+        config.pin_sccb_sda = bus.sda;
+        config.pin_sccb_scl = bus.scl;
+    }
     constexpr const board::CameraPins &pins = board::BOARD.camera;
     config.pin_xclk = pins.xclk;
     config.pin_d7 = pins.data[7];
@@ -102,7 +110,7 @@ inline bool init(StatefulService<CameraSettings> &stored) {
     config.fb_count = 2;
     config.fb_location = CAMERA_FB_IN_PSRAM;
     config.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
-    config.sccb_i2c_port = 1; // main peripheral bus owns I2C_NUM_0; keep SCCB on port 1
+    config.sccb_i2c_port = I2CBus::CAMERA_PORT;
 
     xSemaphoreTake(sensorMutex, portMAX_DELAY);
     const esp_err_t err = esp_camera_init(&config);

@@ -28,6 +28,7 @@ struct Board {
     bool hmc5883;
     int statusLed; // WS2812
     I2cPins cameraBus;
+    bool cameraSharesBus; // other parts are on the camera's bus, so I2CBus::camera() opens it rather than its driver
     CameraPins camera;
 };
 
@@ -44,6 +45,7 @@ inline constexpr Board FREENOVE_S3_CAM = {
     .hmc5883 = true,
     .statusLed = 48,
     .cameraBus = {.sda = 4, .scl = 5},
+    .cameraSharesBus = false,
     .camera = {.xclk = 15, .vsync = 6, .href = 7, .pclk = 13, .data = {11, 9, 8, 10, 12, 18, 17, 16}},
 };
 
@@ -59,6 +61,7 @@ inline constexpr Board MAIN_BOARD_PROPOSAL = {
     .hmc5883 = false,
     .statusLed = 48,
     .cameraBus = {.sda = 4, .scl = 5},
+    .cameraSharesBus = true,
     .camera = {.xclk = 15, .vsync = 6, .href = 7, .pclk = 13, .data = {11, 9, 8, 10, 12, 18, 17, 16}},
 };
 // clang-format on
