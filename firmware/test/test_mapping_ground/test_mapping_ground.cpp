@@ -45,12 +45,15 @@ struct Walk {
     Walk(Ground on, Sensor with, Sway swaying, float from = 0)
         : ground(std::move(on)), sensor(with), sway(swaying), y(from) {
         navigator.goTo({0, 50}, 0);
-        navigator.update(0, {0, y, 0}, true, GoalState::IDLE, [this](const Point& goal, Path& path) {
-            path.corners[0] = {0, y};
-            path.corners[1] = goal;
-            path.count = 2;
-            return PlanResult::FOUND;
-        });
+        navigator.update(
+            0, {0, y, 0}, true, GoalState::IDLE,
+            [this](const Point& goal, Path& path) {
+                path.corners[0] = {0, y};
+                path.corners[1] = goal;
+                path.count = 2;
+                return PlanResult::FOUND;
+            },
+            [](float) { return FloorAhead {}; });
     }
 
     Body body(float at) const {
@@ -254,6 +257,48 @@ void test_a_bump_stays_though_the_sensor_sees_floor_there() {
     TEST_ASSERT_FALSE(layer->closed(Grid::cellAt(other)));
 }
 
+void test_the_floor_is_seen_where_the_sensor_looks_and_nowhere_else() {
+    Walk walk(ground_scene::flat, Sensor {}, STILL);
+    for (int i = 0; i < 15; i++) walk.look(0);
+    const auto seen = [&](float x, float y) { return walk.layer->floorSeen(Grid::cellAt({x, y})); };
+    for (float y = 0.27f; y < 0.45f; y += Grid::CELL_M / 2) TEST_ASSERT_TRUE(seen(0, y)); // between the rows as well
+    for (const float side : {-1.0f, 1.0f}) {
+        TEST_ASSERT_TRUE(seen(side * 0.10f, 0.42f));
+        TEST_ASSERT_FALSE(seen(side * 0.25f, 0.42f)); // where the outer feet go
+    }
+    TEST_ASSERT_FALSE(seen(0, 0));
+    walk.layer->observe(Grid::cellAt({0, 0.4f}), ObstacleLayer::HAZARD);
+    TEST_ASSERT_FALSE(seen(0, 0.4f));
+    walk.layer->forgetFloor();
+    TEST_ASSERT_FALSE(seen(0, 0.35f));
+}
+
+// Whatever the angle the edge runs at, and however the body sways: a cell's width past it is no floor.
+void test_no_floor_is_seen_past_an_edge() {
+    for (const float slope : {0.0f, 0.36f, 1.0f, 5.7f}) {
+        const float length = std::hypot(1.0f, slope);
+        const auto past = [=](float x, float y) { return (y - 0.8f - slope * x) / length; };
+        for (int i = 0; i < 5; i++) {
+            Sensor sensor;
+            sensor.random.seed(i);
+            Walk walk([=](float x, float y) { return past(x, y) > 0 ? -0.18f : 0; }, sensor, STEPPING);
+            walk.phase = i * 2 * PI / 5;
+            while (walk.y < 0.55f) walk.look(); // until the feet stand at it
+            int floor = 0;
+            for (float x = -1; x < 1; x += Grid::CELL_M)
+                for (float y = 0; y < 2; y += Grid::CELL_M) {
+                    const Point at = Grid::centre(Grid::cellAt({x, y}));
+                    if (!walk.layer->floorSeen(Grid::cellAt(at))) continue;
+                    floor++;
+                    char text[80];
+                    snprintf(text, sizeof(text), "slope %.2f, run %d: %.2f, %.2f", slope, i, at.x, at.y);
+                    TEST_ASSERT_LESS_THAN_FLOAT_MESSAGE(Grid::CELL_M, past(at.x, at.y), text);
+                }
+            TEST_ASSERT_GREATER_THAN(20, floor);
+        }
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_a_flat_floor_is_no_hazard_however_the_body_sways);
@@ -268,5 +313,7 @@ int main() {
     RUN_TEST(test_a_sensor_that_sees_nothing_is_blind_and_makes_no_hazard);
     RUN_TEST(test_the_mounts_quarter_turns_put_things_where_they_are);
     RUN_TEST(test_a_bump_stays_though_the_sensor_sees_floor_there);
+    RUN_TEST(test_the_floor_is_seen_where_the_sensor_looks_and_nowhere_else);
+    RUN_TEST(test_no_floor_is_seen_past_an_edge);
     return UNITY_END();
 }

@@ -76,6 +76,9 @@ class RoomWalk {
     /** Whether a walk goes on without the client that asked for it. */
     void setWalksWithoutApp(bool walks) { _walksWithoutApp = walks; }
 
+    /** Whether the user vouches that the home has no drop. Then the robot does not look at every floor first. */
+    void setNoOpenStairs(bool none) { _noOpenStairs = none; }
+
     Answer goTo(const Point& goal, GoalOwner client) {
         if (!std::isfinite(goal.x) || !std::isfinite(goal.y) || !Grid::contains(Grid::cellAt(goal)))
             return {400, "The goal is off the map"};
@@ -134,7 +137,7 @@ class RoomWalk {
             _robot.endRoomMove();
             _journey = *asked;
             _journey.watched = groundSeen(nowUs);
-            _navigation.goTo(asked->goal, nowUs);
+            _navigation.goTo(asked->goal, nowUs, _journey.watched && !_noOpenStairs);
             _robot.beginRoomWalk(asked->takeovers);
         }
         // Also when no scan comes, and before a scan could ask for another move.
@@ -324,7 +327,7 @@ class RoomWalk {
 
     Hexapod& _robot;
     const bool _looksAtGround;
-    std::atomic<bool> _on {false}, _clearAsked {false}, _walksWithoutApp {false};
+    std::atomic<bool> _on {false}, _clearAsked {false}, _walksWithoutApp {false}, _noOpenStairs {false};
     SpscRing<TimedPacket, 256> _packets; // 0.6 s
     SpscRing<MotionSample, 64> _samples; // 1.6 s
     SpscRing<GroundLook, 8> _looks;      // 0.5 s

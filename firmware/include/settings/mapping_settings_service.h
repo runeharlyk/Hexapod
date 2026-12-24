@@ -24,7 +24,7 @@ class MappingSettingsService : public StatefulService<MappingSettings> {
     }
 
   private:
-    void apply() { _mapping.setWalksWithoutApp(state().walk_without_app); }
+    void apply() { _mapping.configure(state().walk_without_app, state().no_open_stairs); }
 
     MappingService &_mapping;
     FSPersistencePB<MappingSettings> _persistence;

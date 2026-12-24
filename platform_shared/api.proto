@@ -169,9 +169,11 @@ message CameraSettings {
 }
 
 // The walk over the map (socket_message.RoomGoal). By default it stops once the client that asked for it has been silent
-// for 2 s; with walk_without_app set the robot walks on to its goal alone.
+// for 2 s; with walk_without_app set the robot walks on to its goal alone. A robot with a ground sensor looks at every
+// floor before it walks on it, unless the user vouches with no_open_stairs that there is nothing to fall down.
 message MappingSettings {
     bool walk_without_app = 1;
+    bool no_open_stairs = 2;
 }
 
 message FileDeleteRequest {

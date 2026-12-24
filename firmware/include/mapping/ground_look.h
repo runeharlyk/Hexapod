@@ -102,8 +102,10 @@ class GroundView {
                         sight.kind = GroundSight::Kind::DROP;
                         sight.at = drop;
                     } else if (std::fabs(rises) <= STEP_M) {
+                        // No farther than the middle of the floor the zone looks at: the sensor's error in range would
+                        // put it past an edge that the zone sees the floor before.
                         sight.kind = GroundSight::Kind::FLOOR;
-                        sight.at = at(depth);
+                        sight.at = at(std::min(depth, floorDepth(above, rise)));
                     }
                 } else if (seeing && floorLight(floorDepth(above, rise), dx, dy, dz, rise) > SURE_LIGHT) {
                     sight.kind = GroundSight::Kind::DROP;
