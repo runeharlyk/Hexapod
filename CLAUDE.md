@@ -65,6 +65,7 @@ uv run pytest -q                             # firmware/sim gait parity tests (t
 uv run python check_animation.py             # run every bundled animation through the servo model
 uv run python gen_animation_fixtures.py      # regenerate the animation parity fixtures
 uv run python scripts/compile_protos.py      # regenerate src/platform_shared/animation_pb2.py (also runs on first import)
+uv run python lidar_load_test.py --robot <ip> # what the lidar costs the robot: RAM and control overruns, PASS or FAIL
 uv run python robot_animate.py --port <COMx> <command>  # upload/validate/play/stop/watch animations over native USB
 ```
 See `simulation/README.md` for the full control-mode and training-flag reference.

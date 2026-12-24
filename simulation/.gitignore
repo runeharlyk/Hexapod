@@ -8,3 +8,4 @@ __pycache__/
 *.log
 src/resources/*.json.*
 src/platform_shared/
+lidar-load-*.json

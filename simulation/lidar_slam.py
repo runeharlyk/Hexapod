@@ -14,12 +14,14 @@ They all stream the same frame format over a USB-serial bridge:
         [44:46]  uint16  timestamp   ms
         [46]     uint8   crc8        over bytes [0:46]
 
-This script needs nothing beyond numpy + matplotlib + pyserial. Run with no
-hardware via --simulate to see the SLAM pipeline working immediately.
+This script needs nothing beyond numpy + matplotlib + pyserial, and for --robot
+the simulation's environment (websockets, protobuf). Run with no hardware via
+--simulate to see the SLAM pipeline working immediately.
 
 Usage:
     python lidar_slam.py                 # auto-detect port, run SLAM
     python lidar_slam.py --port COM5     # force a port
+    python lidar_slam.py --robot 192.168.1.39   # the scans of the robot's lidar
     python lidar_slam.py --list          # list serial ports and exit
     python lidar_slam.py --raw           # just plot the live 360 deg point cloud
     python lidar_slam.py --simulate      # synthetic room, no hardware needed
@@ -454,6 +456,7 @@ def autodetect_port(baud=DEFAULT_BAUD):
 def main():
     ap = argparse.ArgumentParser(description="LD500 LiDAR SLAM")
     ap.add_argument("--port", help="serial port, e.g. COM5 (default: auto-detect)")
+    ap.add_argument("--robot", metavar="HOST", help="read the robot's lidar over WebSocket instead of a serial port")
     ap.add_argument("--baud", type=int, default=DEFAULT_BAUD)
     ap.add_argument("--list", action="store_true", help="list serial ports and exit")
     ap.add_argument("--raw", action="store_true", help="show live point cloud only")
@@ -474,6 +477,20 @@ def main():
         print("Running in SIMULATE mode (no hardware). Close the window to stop.")
         src = SimulatedLiDAR().scans()
         run_raw(src, "LD500 raw (sim)") if args.raw else run_slam(src, args.lock_pose, "LD500 SLAM (sim)")
+        return
+
+    if args.robot:
+        from websockets.exceptions import WebSocketException
+
+        from src.robot.lidar import robot_scans
+
+        print(f"Reading the lidar of {args.robot} ...  (Ctrl-C or close window to stop)")
+        src = robot_scans(args.robot)
+        try:
+            run_raw(src, f"LD500 raw ({args.robot})") if args.raw else run_slam(
+                src, args.lock_pose, f"LD500 SLAM ({args.robot})")
+        except (OSError, WebSocketException) as error:
+            sys.exit(f"ERROR: {error}")
         return
 
     port = args.port or autodetect_port(args.baud)

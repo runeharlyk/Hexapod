@@ -649,6 +649,8 @@ The same measurement attributed roughly 64 KB to WiFi initialisation, 64 KB to t
 These are one measurement, not datasheet figures; `docs/ram-budget.md` (roadmap 1.5) will replace this section with a per-stage table.
 On 2026-10-15 `logHeap("camera")` read 32.4 KB of internal RAM free, largest block 23.5 KB, on `v0.1.1`; before the bus workers moved to PSRAM it read 5.1 KB, and some workers or the camera failed to start (`docs/hardware-acceptance.md`).
 
+`AnalyticsData` carries the free DMA-capable RAM and its largest block, and `simulation/lidar_load_test.py` compares them, and the control loop's overruns, with and without the lidar's scans.
+
 `logHeap()` in `src/main.cpp` logs free internal RAM, free DMA RAM and the largest free block of each at the tight points of the service task's bring-up.
 The bring-up order follows from the budget: the soft AP claims its buffers first, because its driver does not null-check its allocations and panics when starved, while BLE, the camera and ESP-NOW degrade cleanly and come later.
 `sdkconfig.defaults` (repository root) moves what it can out of internal RAM: WiFi, LWIP, NimBLE host and TLS buffers into PSRAM, WiFi and BT controller code into flash, smaller WiFi buffer pools and a peripheral-only BLE controller, and software AES and SHA so the crypto drivers allocate no DMA buffers.

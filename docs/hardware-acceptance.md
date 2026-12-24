@@ -74,6 +74,13 @@ Checks that wait for the robot, with the procedure that settles each.
 - The status page reads the core dump that hang leaves (roadmap 2.5): after the restart, the Last Crash card names the task `control`, the watchdog's message and a hash that matches the running build.
   The Download button over Bluetooth and `curl.exe -o coredump-wifi.bin http://<ip>/api/coredump` over WiFi give the same bytes, which `esp-coredump info_corefile -t raw` decodes against `.pio/build/esp32-wroom-camera-hang/firmware.elf` (section 4 of the Session checklist has the commands); Erase is refused while the robot stands and, once it is deactivated, leaves "No crash stored".
 
+- The lidar costs the control loop and the internal RAM no more than the robot can spare (roadmap 4.1).
+  With the robot switched off, wire the LD500: 5 V to the board's 5V pin, ground to GND, data to GPIO14, and its PWM input to ground too.
+  Flash the app image alone, never `uploadfs`, then stand the robot with the app, close the app and switch the handheld off.
+  `uv run python lidar_load_test.py --robot <ip>` takes about two minutes and prints PASS, FAIL or INVALID with the reasons; it moves nothing.
+  Then `uv run python lidar_slam.py --robot <ip> --raw` shows the points.
+  Record: its table here.
+
 ## Session checklist
 
 One session at the robot that closes the open checks above and those the roadmap leaves for the robot (1.1, 1.2, 1.3, 1.4, 1.6, 1.7, 2.4, 2.5, 3.2, 5.3, 5.4, 9.5, 10.12, 10.14 with 9.11, 11.1, the goal moves, and 6.11's record), and takes the measurements the policy retrain needs.
