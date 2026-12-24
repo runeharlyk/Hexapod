@@ -618,6 +618,39 @@ void test_the_robot_is_still_when_no_pulse_has_moved_for_a_second() {
     TEST_ASSERT_FALSE(controller->still());
 }
 
+// The new legs' horns go on at the centre pulse with the femur 25 deg up and the knee square, so that is what the
+// centre pulse means; the signs are the CAD's (+, -, +), alike on both sides, which the robot has yet to confirm. A
+// femur's and a tibia's travel is wider than a servo's, so their pulses end at the safe span as a coxa's do.
+void test_the_new_legs_pulses_count_from_their_horns_and_stay_within_the_safe_span() {
+    const struct {
+        float coxa, femur, tibia;
+        int pulses[3];
+    } poses[] = {
+        {0, 25, -90, {306, 306, 306}},  {0, 25, -115, {306, 306, 256}},   {10, 35, -80, {326, 286, 326}},
+        {90, -90, 90, {396, 512, 512}}, {-90, 90, -180, {216, 176, 176}},
+    };
+    controller->activate();
+    for (const auto& pose : poses) {
+        host_clock::advance(TICK_US);
+        controller->startTick();
+        float angles[NUM_SERVO];
+        for (int leg = 0; leg < 6; leg++) {
+            angles[leg * 3] = pose.coxa;
+            angles[leg * 3 + 1] = pose.femur;
+            angles[leg * 3 + 2] = pose.tibia;
+        }
+        controller->setAngles(angles, CoxaTravel::SERVO);
+        controller->updateServoState();
+        controller->finishPose();
+        controller->endTick();
+        for (int servo = 0; servo < NUM_SERVO; servo++) {
+            const auto& chip = bus().registers[servo < 9 ? RIGHT_BOARD : LEFT_BOARD];
+            const int off = LED0_ON_L + 4 * (servo % 9) + 2;
+            TEST_ASSERT_EQUAL_INT(pose.pulses[servo % 3], chip[off] | chip[off + 1] << 8);
+        }
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_supply_comes_up_only_onto_two_boards_running_with_every_channel_off);
@@ -651,6 +684,7 @@ int main() {
     RUN_TEST(test_a_cut_by_the_alarm_switches_the_servos_off_until_they_are_asked_for_again);
     RUN_TEST(test_a_cut_before_the_first_pose_keeps_the_outputs_off);
     RUN_TEST(test_no_write_to_a_servo_board_holds_the_bus_longer_than_300_us);
+    RUN_TEST(test_the_new_legs_pulses_count_from_their_horns_and_stay_within_the_safe_span);
     RUN_TEST(test_the_robot_is_still_when_no_pulse_has_moved_for_a_second);
     return UNITY_END();
 }

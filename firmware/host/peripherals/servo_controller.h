@@ -74,8 +74,8 @@ class ServoController {
         state().driven = 0;
     }
     // At the factory centres, which this stand-in keeps whatever calibration arrives, as it takes only each coxa's
-    // travel from one: every coxa and femur at 0, every tibia at -90.
-    float centreAngle(int servo) const { return servo % 3 == 2 ? -90.0f : 0.0f; }
+    // travel from one: on the legs in use every coxa and femur at 0, every tibia at -90.
+    float centreAngle(int servo) const { return 0.0f - factoryCentreAngle(servo) - (servo % 3 == 2 ? 90.0f : 0.0f); }
     // As the robot's controller holds a joint: a coxa within its calibration's travel, at the factory one its leg's
     // full JOINT_LIMIT_DEG.
     static float withinTravel(int servo, float angleDeg, CoxaTravel travel = CoxaTravel::SERVO) {
@@ -118,8 +118,8 @@ class ServoController {
 
   private:
     static constexpr JointTravel factoryCoxa(int leg) {
-        return coxaTravel(leg, FACTORY_CENTER_PWM, FACTORY_CONVERSION, FACTORY_DIRECTION[leg * 3],
-                          FACTORY_CENTER_ANGLE);
+        return coxaTravel(leg, FACTORY_CENTER_PWM, FACTORY_CONVERSION, factoryDirection(leg * 3),
+                          factoryCentreAngle(leg * 3));
     }
 
     ServoSettingsBus::Handle _calibrationSub;

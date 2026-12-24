@@ -140,9 +140,13 @@ class MotionService {
     // waits.
     void handleInputMode(ModeMsg const &m) {
         _handbackSent = false;
-        const ModeArbiterDecision d = decideMode({motionState, _borrowedMode, _previousMode, m.mode, m.kind,
-                                                  _animation.busy() || _enterFromHeld, _idleHeld, crab()});
-        if (d.action == ModeArbiterDecision::RESTATE && m.mode == MOTION_STATE::WALK_NN) _walkNnRefused = true;
+        const ModeArbiterDecision d =
+            decideMode({motionState, _borrowedMode, _previousMode, m.mode, m.kind, _animation.busy() || _enterFromHeld,
+                        _idleHeld, crab(), GAITS_FIT_LEGS});
+        if (d.action == ModeArbiterDecision::RESTATE) {
+            _walkRefused |= !GAITS_FIT_LEGS && isWalkingMode(m.mode);
+            _walkNnRefused |= GAITS_FIT_LEGS && m.mode == MOTION_STATE::WALK_NN;
+        }
         _borrowedMode = d.borrowed;
         _previousMode = d.previous;
         if (d.cancelPending) _animation.cancelPendingPlay();
@@ -587,6 +591,8 @@ class MotionService {
                      CRAB_COXA_MAX_DEG);
         if (std::exchange(_walkNnRefused, false))
             ESP_LOGW("MotionService", "WALK_NN refused: the policy walks the default stance alone");
+        if (std::exchange(_walkRefused, false))
+            ESP_LOGW("MotionService", "Walk refused: no gait was made for these legs");
         if (std::exchange(_predictionLogDue, false))
             ESP_LOGI("MotionService", "goal %u: rest prediction worst %lld us of %d", (unsigned)_predictionLog.id,
                      (long long)_predictionLog.worstUs, _predictionLog.count);
@@ -631,6 +637,7 @@ class MotionService {
         CommandMsg s = style;
         if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || (int)gait > (int)GaitType::AUTO)
             return 400;
+        if (!GAITS_FIT_LEGS) return 422;
         // The mode the robot reports: a script waits for the stand it asked for to be reported before it sends a goal.
         const MOTION_STATE mode = _inbox.appliedMode();
         if (mode != MOTION_STATE::STAND && mode != MOTION_STATE::WALK) return 409;
@@ -851,6 +858,7 @@ class MotionService {
     bool _crabLeftLogDue = false;
     float _crabRestCoxas[6] = {}; // crabRestCoxas'
     bool _walkNnRefused = false;
+    bool _walkRefused = false;
     float _tunedVelocity[3] = {0.f, 0.f, 0.f};
     bool _tunedLogDue = false;
     // The dead-man stop is in force: it fired, and no command or goal has come since.

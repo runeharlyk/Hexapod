@@ -274,6 +274,22 @@ void test_walk_nn_in_the_crab_is_refused_and_the_mode_restated() {
     assertMode(M::WALK_NN, d.mode);
 }
 
+// No gait was made for the main board's legs, so a walk is refused there from every mode and never becomes a hand-back
+// target, while a stand applies.
+void test_a_walk_on_legs_without_a_gait_is_refused_and_the_mode_restated() {
+    for (const M current : {M::STAND, M::IDLE, M::ANIMATE, M::DEACTIVATED}) {
+        for (const M requested : {M::WALK, M::WALK_NN}) {
+            const D d = decideMode({current, false, M::STAND, requested, K::REQUEST, true, false, false, false});
+            TEST_ASSERT_EQUAL_INT(D::RESTATE, d.action);
+            assertMode(current, d.mode);
+            assertMode(M::STAND, d.previous);
+        }
+    }
+    const D d = decideMode({M::IDLE, false, M::STAND, M::STAND, K::REQUEST, false, false, false, false});
+    TEST_ASSERT_EQUAL_INT(D::APPLY, d.action);
+    assertMode(M::STAND, d.mode);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_two_quick_plays_from_stand_keep_stand_as_the_hand_back);
@@ -289,5 +305,6 @@ int main(int, char **) {
     RUN_TEST(test_a_hand_back_while_busy_is_ignored_until_asked_again);
     RUN_TEST(test_an_applied_report_is_never_taken_as_a_request);
     RUN_TEST(test_walk_nn_in_the_crab_is_refused_and_the_mode_restated);
+    RUN_TEST(test_a_walk_on_legs_without_a_gait_is_refused_and_the_mode_restated);
     return UNITY_END();
 }

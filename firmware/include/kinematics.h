@@ -1,19 +1,11 @@
 #ifndef Kinematics_h
 #define Kinematics_h
 
+#include <leg_design.h>
 #include <utils/math_utils.h>
 #include <message_types.h>
 
-struct HexapodConfig {
-    const float mountX[6];
-    const float mountY[6];
-    const float mountAngle[6];
-    const float rootToJoint1;
-    const float joint1ToJoint2;
-    const float joint2ToJoint3;
-    const float joint3ToTip;
-};
-
+namespace legs_in_use {
 constexpr HexapodConfig hexapodConfig = {{44.82, 61.03, 44.82, -44.82, -61.03, -44.82},
                                          {74.82, 0, -74.82, 74.82, 0, -74.82},
                                          {45, 0, -45, -225, -180, -135},
@@ -21,6 +13,8 @@ constexpr HexapodConfig hexapodConfig = {{44.82, 61.03, 44.82, -44.82, -61.03, -
                                          38,
                                          54.06,
                                          97};
+} // namespace legs_in_use
+inline constexpr const HexapodConfig &hexapodConfig = NEW_LEGS ? new_legs::CONFIG : legs_in_use::hexapodConfig;
 
 constexpr void get_transformation_matrix(const BodyStateMsg &b, float T[4][4]) {
     float co = cosf(b.omega), so = sinf(b.omega);
@@ -45,9 +39,9 @@ constexpr void get_transformation_matrix(const BodyStateMsg &b, float T[4][4]) {
     T[3][3] = 1;
 }
 
-// Each leg's joint travel in degrees, in leg order, coxa, femur and tibia each, as everything without a servo
-// calibration takes it: the walkable envelope and the stand's feasibility (gait_speed.h), the animation player's clamp,
-// the servos (ServoController, within each coxa's calibrated safe pulses as well), and the copies in
+// The legs in use: each leg's joint travel in degrees, in leg order, coxa, femur and tibia each, as everything without
+// a servo calibration takes it: the walkable envelope and the stand's feasibility (gait_speed.h), the animation
+// player's clamp, the servos (ServoController, within each coxa's calibrated safe pulses as well), and the copies in
 // simulation/src/robot/animation.py, COXA/FEMUR/TIBIA_RANGE in simulation/src/resources/build_model.py, the app's joint
 // drag (app/src/lib/joint-drive.ts) and its model.xacro, each kept equal by a test.
 // A coxa is bounded by its servo's travel and by the legs meeting each other (leg_clearance.h), nothing else, except a
@@ -59,6 +53,15 @@ constexpr void get_transformation_matrix(const BodyStateMsg &b, float T[4][4]) {
 //   2026-11-03).
 static constexpr float JOINT_LIMIT_DEG[6][3] = {{90.0f, 90.0f, 149.0f}, {45.0f, 90.0f, 149.0f}, {90.0f, 90.0f, 149.0f},
                                                 {90.0f, 90.0f, 149.0f}, {45.0f, 90.0f, 149.0f}, {90.0f, 90.0f, 149.0f}};
+
+// What every check and clamp takes: the travel of a leg's coxa, femur or tibia, 0 to 2.
+constexpr JointTravel jointTravel(int leg, int joint) {
+    if constexpr (NEW_LEGS) return new_legs::TRAVEL[joint];
+    return {-JOINT_LIMIT_DEG[leg][joint], JOINT_LIMIT_DEG[leg][joint]};
+}
+
+// By joint angle in servo order.
+constexpr JointTravel jointTravel(int angle) { return jointTravel(angle / 3, angle % 3); }
 
 // The coxa travel TUNED was searched and WALK_NN's policy trained within, which the servos keep for them until they are
 // searched or trained again: without it TUNED drives legs 1 and 2 into each other (simulation/leg_clearance.py). The

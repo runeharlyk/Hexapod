@@ -28,7 +28,8 @@ constexpr float FEMUR_RADIUS_MM = 15.5f;
 constexpr float TIBIA_RADIUS_MM = 5.0f;
 // The model's foot sphere, which holds foot.stl's 9 x 4 mm tip.
 constexpr float FOOT_RADIUS_MM = 6.0f;
-constexpr float RADIUS_MM[4] = {COXA_RADIUS_MM, FEMUR_RADIUS_MM, TIBIA_RADIUS_MM, FOOT_RADIUS_MM};
+constexpr float RADIUS_MM_IN_USE[4] = {COXA_RADIUS_MM, FEMUR_RADIUS_MM, TIBIA_RADIUS_MM, FOOT_RADIUS_MM};
+inline constexpr const float (&RADIUS_MM)[4] = NEW_LEGS ? new_legs::RADIUS_MM : RADIUS_MM_IN_USE;
 
 // The pairs that can meet: the ring 0-1-2-5-4-3, the same-side neighbours and the front and rear pairs across the body.
 constexpr int PAIRS[6][2] = {{0, 1}, {1, 2}, {3, 4}, {4, 5}, {0, 3}, {2, 5}};

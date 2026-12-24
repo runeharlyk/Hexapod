@@ -106,7 +106,7 @@ describe('the stock robot', () => {
     await expect(
       writeSettings(
         ServoSettings,
-        { servoSettingsUpdate: { servos: badServo } },
+        { servoSettingsUpdate: { servos: badServo, robot: '' } },
         'the servo settings',
         broker
       )
@@ -135,7 +135,7 @@ describe('the stock robot', () => {
     await expect(
       writeSettings(
         ServoSettings,
-        { servoSettingsUpdate: { servos: centred(9, 520) } },
+        { servoSettingsUpdate: { servos: centred(9, 520), robot: '' } },
         'the servo settings',
         broker
       )
@@ -144,11 +144,24 @@ describe('the stock robot', () => {
 
     await writeSettings(
       ServoSettings,
-      { servoSettingsUpdate: { servos: centred(10, 410) } },
+      { servoSettingsUpdate: { servos: centred(10, 410), robot: '' } },
       'the servo settings',
       broker
     )
     expect(robot.held.servoSettings.servos[10].centerPwm).toBe(410)
+  })
+
+  it('refuses a calibration made on another robot, and says why', async () => {
+    const broker = await join()
+    const { servos } = robot.shown('servoSettings')
+    await expect(
+      writeSettings(
+        ServoSettings,
+        { servoSettingsUpdate: { servos, robot: 'main-board' } },
+        'the servo settings',
+        broker
+      )
+    ).rejects.toThrow('This calibration belongs to another robot')
   })
 
   // Servo_isValid as well: a coxa's travel at its calibration holds angle 0, so a centre angle that drives angle 0 past
@@ -163,7 +176,7 @@ describe('the stock robot', () => {
     await expect(
       writeSettings(
         ServoSettings,
-        { servoSettingsUpdate: { servos: angled(95) } },
+        { servoSettingsUpdate: { servos: angled(95), robot: '' } },
         'the servo settings',
         broker
       )
@@ -172,7 +185,7 @@ describe('the stock robot', () => {
 
     await writeSettings(
       ServoSettings,
-      { servoSettingsUpdate: { servos: angled(90) } },
+      { servoSettingsUpdate: { servos: angled(90), robot: '' } },
       'the servo settings',
       broker
     )

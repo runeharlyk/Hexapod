@@ -34,6 +34,7 @@ Paths are relative to `firmware/` unless they start at the repository root.
 | I2C scan | `include/peripherals/i2c_scan.h` |
 | I2C error counts and bus recovery | `include/peripherals/i2c_health.h` |
 | Board description: pins, addresses, servo channels, fitted parts | `include/board.h` |
+| Legs: geometry, joint travel, stand, link radii; signs and centre angles | `include/kinematics.h`, `include/gait_speed.h`, `include/leg_clearance.h`, `include/settings/servo_factory.h`; the main board's robot: `include/leg_design.h` |
 | Servo board write backoff and restart | `include/peripherals/servo_board.h` |
 | Servo supply, overload alarm, battery and pack check of the main board | `include/power/`, `src/power/`, `include/peripherals/drivers/bq25887.h`, `include/peripherals/drivers/ina3221.h` |
 | Status LED | `include/peripherals/status_led.h`, `include/peripherals/status_led_pattern.h` |
@@ -428,9 +429,9 @@ Supply and outputs go on only while nothing has cut, decided under the same lock
 The servo page's pulses arrive on another task and wait for the next tick, which writes them as it writes the motion's.
 
 A failure in any step switches off again: outputs, then supplies, then the boards, so the first two need no bus.
-While the servos run the sensors measure currents alone, so a leg whose voltage collapses then goes unseen.
 So does a servo board that stops answering for three writes while the servos run, because one side would hold its last pulses while the other walks on.
 The motion then goes to `DEACTIVATED` and reports it, and nothing raises the supplies again but a new mode or the servo page's switch.
+While the servos run the sensors measure currents alone, so a leg whose voltage collapses then goes unseen.
 
 **What blocks the servos** is decided by `PowerPolicy` in the `power` task (core 0, priority 3, 4 KB stack in PSRAM, every 100 ms):
 
@@ -475,6 +476,21 @@ Whether the interrupts and the proofs come in time beside WiFi, the camera and t
 A restart by software, a panic's included, resets the processors and leaves the pins as they are (`esp_restart_noos` in the IDF).
 So the supplies are cut by a shutdown handler, by a deep-sleep hook, and before a panic writes its core dump (`__wrap_esp_panic_handler`).
 Only a reset of the whole chip, the reset button's or a power loss's, lets the resistors on the board do it.
+
+## Legs (main board)
+
+`include/leg_design.h` holds the geometry, joint travel, servo signs, centre angles, stand and link radii of the main board's robot, which `newLegs` in `include/board.h` puts in the place of the first robot's.
+They are the CAD's figures, and `test/test_new_legs/` checks the inverse kinematics against the feet the CAD places in two poses.
+Only the built robot can show the rest:
+
+- **Signs:** (+, -, +) for coxa, femur and tibia follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise, which no document states.
+  Move each joint alone, with the legs off the ground, before the first stand.
+- **Travel:** the femur's and the tibia's mechanical travel is wider than a servo's, so on this robot every joint's pulse, and not a coxa's alone, is held within the servos' safe span.
+  Two neighbouring coxas turned towards each other meet between 35 and 40 degrees, and a single joint dragged in the app is not checked for it.
+- **Walking:** the speed envelope, the climb posture, TUNED and WALK_NN's policy were made for the first robot's legs.
+  Until this robot has its own (`GAITS_FIT_LEGS`), WALK and WALK_NN are refused with the mode restated, a goal is answered 422, and the robot stands, poses and animates.
+
+A servo calibration carries the name of the robot it was made on (`ServoSettings.robot`, empty on the first robot), and a robot refuses another's: on the wrong legs it would turn joints the wrong way.
 
 ## Status LED
 

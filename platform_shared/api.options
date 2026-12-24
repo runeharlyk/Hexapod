@@ -5,6 +5,7 @@ api.APStatus.mac_address max_size:18
 
 api.Servo.name max_size:16
 api.ServoSettings.servos max_count:18
+api.ServoSettings.robot max_size:12
 
 api.FileDeleteRequest.path max_size:128
 

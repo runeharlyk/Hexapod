@@ -118,6 +118,17 @@ void test_a_coxa_calibration_whose_travel_misses_angle_0_is_refused() {
     TEST_ASSERT_EQUAL(StateUpdateResult::CHANGED, ServoSettings_update(asked, held));
 }
 
+// The main board's calibration carries its name; the first robot's has none, as every one stored before the name did.
+void test_a_calibration_from_another_robot_is_refused() {
+    const ServoSettings stored = ServoSettings_defaults();
+    TEST_ASSERT_EQUAL_STRING("", stored.robot);
+    ServoSettings asked = stored, held = stored;
+    asked.servos[4].center_pwm = 300;
+    std::snprintf(asked.robot, sizeof(asked.robot), "main-board");
+    TEST_ASSERT_EQUAL(StateUpdateResult::ERROR, ServoSettings_update(asked, held));
+    TEST_ASSERT_EQUAL_FLOAT(FACTORY_CENTER_PWM, held.servos[4].center_pwm);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_factory_calibration_is_not_a_calibration);
@@ -128,5 +139,6 @@ int main(int, char **) {
     RUN_TEST(test_values_beyond_the_stored_count_are_ignored);
     RUN_TEST(test_a_coxa_centre_outside_the_safe_pulses_is_refused);
     RUN_TEST(test_a_coxa_calibration_whose_travel_misses_angle_0_is_refused);
+    RUN_TEST(test_a_calibration_from_another_robot_is_refused);
     return UNITY_END();
 }

@@ -271,7 +271,8 @@
    "name": "5 string"
   },
   "api.ServoSettings": {
-   "servos": "1 repeated api.Servo"
+   "servos": "1 repeated api.Servo",
+   "robot": "2 string"
   },
   "api.WifiNetwork": {
    "ssid": "1 string",

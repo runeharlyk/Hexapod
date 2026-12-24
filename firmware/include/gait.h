@@ -323,7 +323,9 @@ class GaitController {
     }
 
   public:
-    GaitController() {}
+    GaitController() {
+        if constexpr (NEW_LEGS) snapDefaultFootTarget(new_legs::STANCE);
+    }
 
     void setDefaultFootTarget(const float target[6][4]) { COPY_2D_ARRAY_6x4(targetDefaultPosition, target); }
 

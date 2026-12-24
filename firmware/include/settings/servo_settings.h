@@ -38,7 +38,17 @@ inline bool Servo_equals(const api_Servo &a, const api_Servo &b) {
            a.center_angle == b.center_angle && strncmp(a.name, b.name, sizeof(a.name)) == 0;
 }
 
+// A calibration made on another robot would drive this one's joints the wrong way: a file of its settings, or a
+// configuration the app saved from it.
+inline bool ServoSettings_ofThisRobot(const ServoSettings &proto) {
+    return strncmp(proto.robot, board::BOARD.robot, sizeof(proto.robot)) == 0;
+}
+
 inline StateUpdateResult ServoSettings_update(const ServoSettings &proto, ServoSettings &settings) {
+    if (!ServoSettings_ofThisRobot(proto)) {
+        ESP_LOGE("ServoSettings", "The calibration belongs to another robot");
+        return StateUpdateResult::ERROR;
+    }
     // Calibration is an all-or-nothing set: a partially applied one leaves the robot in a pose it was
     // never commanded into, so a single bad entry rejects the whole payload.
     for (pb_size_t i = 0; i < proto.servos_count; i++) {

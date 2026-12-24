@@ -227,8 +227,8 @@ class MotionInbox {
             ++_modes.dropped;
         }
         _modes.items[_modes.count++] = m;
-        const ModeArbiterDecision d = decideMode(
-            {_applied.mode, _applied.borrowed, _applied.previous, m.mode, m.kind, busy, _applied.idleHeld, _crab});
+        const ModeArbiterDecision d = decideMode({_applied.mode, _applied.borrowed, _applied.previous, m.mode, m.kind,
+                                                  busy, _applied.idleHeld, _crab, GAITS_FIT_LEGS});
         if (d.action == ModeArbiterDecision::APPLY && d.mode != MOTION_STATE::WALK) cancelGoalLocked();
     }
 

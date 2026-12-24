@@ -46,6 +46,10 @@ class ServoController {
     ServoController()
         : _left(board::BOARD.leftServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY),
           _right(board::BOARD.rightServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY) {
+        if constexpr (NEW_LEGS) {
+            for (int i = 0; i < NUM_SERVO; i++)
+                cfg[i] = {FACTORY_CENTER_PWM, FACTORY_CONVERSION, factoryDirection(i), factoryCentreAngle(i)};
+        }
         noteCoxaTravel();
     }
 
@@ -214,7 +218,7 @@ class ServoController {
                      (unsigned)_peakLeg[1], _peakAbs[2], (unsigned)_peakLeg[2]);
         } else {
             ESP_LOGD(TAG, "joint travel ok; peak |cmd| coxa %.1f femur %.1f/%.1f tibia %.1f/%.1f deg", _peakAbs[0],
-                     _peakAbs[1], JOINT_LIMIT_DEG[0][1], _peakAbs[2], JOINT_LIMIT_DEG[0][2]);
+                     _peakAbs[1], jointTravel(0, 1).max, _peakAbs[2], -jointTravel(0, 2).min);
         }
         for (int j = 0; j < 3; j++) {
             _clampedSinceLog[j] = 0;
@@ -224,10 +228,11 @@ class ServoController {
 
     // Float -> uint16_t is undefined for negatives, so the pulse is clipped to the PCA9685's 0 to 4095 counts. A coxa's
     // pulse stays within the servo's safe span, which its angle's travel reaches only up to the float rounding of its
-    // edge.
+    // edge; the new robot's femurs and tibias, whose travel is wider than their servos', are held to it too.
     static uint16_t toPwm(float angle, const ServoCfg &cfg, int joint) {
         const float pwm = (angle + cfg.centerAngle) * cfg.direction * cfg.conversion + cfg.centerPwm;
-        if (joint == 0) return (uint16_t)CLIP(pwm, (float)SERVO_SAFE_PULSE_MIN, (float)SERVO_SAFE_PULSE_MAX);
+        if (joint == 0 || NEW_LEGS)
+            return (uint16_t)CLIP(pwm, (float)SERVO_SAFE_PULSE_MIN, (float)SERVO_SAFE_PULSE_MAX);
         return (uint16_t)CLIP(pwm, 0.0f, 4095.0f);
     }
 
@@ -391,7 +396,8 @@ class ServoController {
 
     uint16_t centrePulse(int servo) const {
         const float pwm = cfg[servo].centerPwm;
-        if (servo % 3 == 0) return (uint16_t)CLIP(pwm, (float)SERVO_SAFE_PULSE_MIN, (float)SERVO_SAFE_PULSE_MAX);
+        if (servo % 3 == 0 || NEW_LEGS)
+            return (uint16_t)CLIP(pwm, (float)SERVO_SAFE_PULSE_MIN, (float)SERVO_SAFE_PULSE_MAX);
         return (uint16_t)pwm;
     }
 
@@ -480,7 +486,7 @@ class ServoController {
 
     // The servo page's slider drives a coxa within the servo's safe pulses, holding one beyond at the span's end.
     static uint16_t heldPulse(int servo, int pulse) {
-        if (servo % 3 == 0) return CLIP(pulse, (int)SERVO_SAFE_PULSE_MIN, (int)SERVO_SAFE_PULSE_MAX);
+        if (servo % 3 == 0 || NEW_LEGS) return CLIP(pulse, (int)SERVO_SAFE_PULSE_MIN, (int)SERVO_SAFE_PULSE_MAX);
         return pulse;
     }
 

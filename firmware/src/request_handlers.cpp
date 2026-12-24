@@ -55,7 +55,9 @@ static const char *goalRefusal(uint32_t status) {
     switch (status) {
         case 400: return "A malformed goal or style";
         case 409: return "Only a standing or walking robot takes a goal, and not while updating";
-        case 422: return "No goal walks in this style: TUNED, or no speed at its posture";
+        case 422:
+            if (!GAITS_FIT_LEGS) return "No gait was made for this robot's legs yet";
+            return "No goal walks in this style: TUNED, or no speed at its posture";
         case 423: return "The handheld controller is driving";
         default: return "";
     }
@@ -330,7 +332,12 @@ void registerHandlers(CommAdapterBase &c) {
                 StateUpdateResult r = servoSettingsService.update(
                     [&req](ServoSettings &s) { return ServoSettings_update(req.request.servo_settings_update, s); },
                     "correlation");
-                if (r == StateUpdateResult::ERROR) res.status_code = 400;
+                if (r == StateUpdateResult::ERROR) {
+                    res.status_code = 400;
+                    if (!ServoSettings_ofThisRobot(req.request.servo_settings_update))
+                        strncpy(res.error_message, "This calibration belongs to another robot",
+                                sizeof(res.error_message) - 1);
+                }
                 res.which_response = socket_message_CorrelationResponse_servo_settings_tag;
                 settings_topics::readRedacted(servoSettingsService, res.response.servo_settings);
                 break;
