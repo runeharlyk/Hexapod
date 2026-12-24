@@ -26,6 +26,7 @@
 #include <event_bus.h>
 #include <message_types.h>
 #include <utils/heap_log.h>
+#include <utils/psram.h>
 #include <utils/timing.h>
 #if MAPPING_BENCH
 #include <mapping/bench.h>
@@ -56,10 +57,11 @@ EspOtaFlash otaFlash;
 // scarce internal RAM stays with WiFi, BLE and the camera.
 Telemetry *telemetry = new Telemetry();
 OtaSession otaSession {otaFlash, supplyClaim};
-Websocket wsSocket {server, "/api/ws"};
-BLE bleAdapter;
+// The adapters hold the messages they decode and encode, some 6 KB each, which only tasks touch.
+Websocket &wsSocket = inPsram<Websocket>(server, "/api/ws");
+BLE &bleAdapter = inPsram<BLE>();
 #if FT_ENABLED(USE_SERIAL_LINK)
-SerialAdapter serialAdapter;
+SerialAdapter &serialAdapter = inPsram<SerialAdapter>();
 #endif
 Hexapod robot;
 I2CScan i2cScan;
@@ -201,7 +203,8 @@ static void sendTelemetry() {
         return;
     }
     telemetry->setRecording(true);
-    static socket_message_TelemetryBatch batch; // about 1 KB, kept off the service task's stack
+    static socket_message_TelemetryBatch &batch =
+        inPsram<socket_message_TelemetryBatch>(); // about 1 KB, kept off the service task's stack
     while (telemetry->takeBatch(batch)) emitAll(batch);
 }
 

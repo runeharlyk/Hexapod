@@ -937,6 +937,9 @@ By the ELF's symbols the mapping holds 2.7 KB of internal RAM from boot, most of
 The bring-up order follows from the budget: the soft AP claims its buffers first, because its driver does not null-check its allocations and panics when starved, while BLE, the camera and ESP-NOW degrade cleanly and come later.
 `sdkconfig.defaults` (repository root) moves what it can out of internal RAM: WiFi, LWIP, NimBLE host and TLS buffers into PSRAM, WiFi and BT controller code into flash, smaller WiFi buffer pools and a peripheral-only BLE controller, and software AES and SHA so the crypto drivers allocate no DMA buffers.
 Large one-off buffers in the firmware (telemetry ring, animation clips) are allocated so they land in PSRAM.
+So are the WebSocket, BLE and serial adapters, some 6 KB each for the messages they decode and encode, through `inPsram()` (`include/utils/psram.h`), which is for what no interrupt touches.
+An update's or a file's chunk of 512 bytes is written to the flash from there, which the IDF does 32 bytes at a time instead of a page: correct, but slower, and not yet measured.
+The main board's build leaves out the camera drivers other than its OV2640's and the walking policy, which was trained on the first robot's legs: 9 KB and 2 KB.
 Every task's least free stack, the internal stacks and those in PSRAM alike, is listed on the app's system metrics page (Task table), the measured figure to trim a stack by.
 
 An edit to `sdkconfig.defaults` does nothing once a build has run.
@@ -949,7 +952,7 @@ Delete the generated file before rebuilding, and check that the option arrived w
 - `features.ini`: feature flags (`USE_SERIAL_LINK`, `USE_POLICY`, `USE_MPU6050` (the IMU, whichever the board carries), `USE_MAG`, `USE_ESPNOW`, `ESPNOW_WIFI_CHANNEL`, `EMBED_WEBAPP`) and the debug-only `DEBUG_HANG_CONTROL_S` (Task watchdog); `include/feature_flags.h` supplies the defaults and `FT_ENABLED`.
 - `factory_settings.ini`: factory defaults for settings.
 - `sdkconfig.defaults` (repository root): ESP-IDF options (1 kHz FreeRTOS tick for the 5 ms loop, PSRAM, BLE and WiFi memory placement, rollback, core dumps, the task watchdog's panic).
-- `sdkconfig.defaults.main-board`: what the main board adds to them, the overload timer in internal RAM.
+- `sdkconfig.defaults.main-board`: what the main board adds to them, the overload timer in internal RAM and no camera driver but the OV2640's.
 
 Every build runs `scripts/pre_build.py` (nanopb generation), `scripts/pack_animations.py` (root `animations/*.json` into `data/animations/*.pb` for the filesystem image) and `scripts/build_app.py` (bakes the web app into `include/WWWData.h` when `EMBED_WEBAPP=1`), and afterwards `scripts/merge_factory.py`, which writes `firmware.factory.bin` (bootloader, partition table, OTA data and app from offset 0) for flashing a blank board.
 The release workflow publishes that image, and the GitHub Pages site serves it through the ESP Web Tools page in `flasher/` (repository root).

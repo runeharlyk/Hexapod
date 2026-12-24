@@ -147,7 +147,7 @@ class MotionService {
         _handbackSent = false;
         const ModeArbiterDecision d =
             decideMode({motionState, _borrowedMode, _previousMode, m.mode, m.kind, _animation.busy() || _enterFromHeld,
-                        _idleHeld, crab(), POLICY_FITS_LEGS});
+                        _idleHeld, crab(), WALKS_POLICY});
         if (d.action == ModeArbiterDecision::RESTATE) _walkNnRefused |= m.mode == MOTION_STATE::WALK_NN;
         _borrowedMode = d.borrowed;
         _previousMode = d.previous;

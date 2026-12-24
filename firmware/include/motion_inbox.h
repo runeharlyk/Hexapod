@@ -280,7 +280,7 @@ class MotionInbox {
         }
         _modes.items[_modes.count++] = m;
         const ModeArbiterDecision d = decideMode({_applied.mode, _applied.borrowed, _applied.previous, m.mode, m.kind,
-                                                  busy, _applied.idleHeld, _crab, POLICY_FITS_LEGS});
+                                                  busy, _applied.idleHeld, _crab, WALKS_POLICY});
         if (d.action == ModeArbiterDecision::APPLY && d.mode != MOTION_STATE::WALK) {
             cancelGoalLocked();
             takeOverLocked(WalkTakeover::MODE);

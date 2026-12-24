@@ -167,7 +167,6 @@ void registerHandlers(CommAdapterBase &c) {
     c.on<socket_message_ModeData>([](const socket_message_ModeData &m, int) {
         const std::optional<MOTION_STATE> mode = motionStateFromWire(m.mode);
         if (!mode) return;
-        if (!FT_ENABLED(USE_POLICY) && *mode == MOTION_STATE::WALK_NN) return;
         // The robot stays deactivated while a new firmware is written (ota_service::stopMotion).
         if (ota_service::inProgress()) return;
         EventBus<ModeMsg>::publish({*mode});
