@@ -191,7 +191,7 @@ void test_a_goal_from_the_app_is_walked_to_and_the_robot_then_stands() {
 }
 
 // The scans and the ground's measurements are placed with it; a raised body has them farther below it.
-void test_the_map_gets_the_height_of_the_body_above_its_feet() {
+void test_the_map_gets_the_height_of_the_body_above_the_floor() {
     World& w = newWorld();
     for (const float slider : {0.0f, -0.5f, 0.3f}) { // counts downwards
         w.appHeight = slider;
@@ -200,7 +200,8 @@ void test_the_map_gets_the_height_of_the_body_above_its_feet() {
         float lowest = 0;
         for (const auto& foot : w.robot.bodyState().feet) lowest = std::min(lowest, foot[2]);
         TEST_ASSERT_FLOAT_WITHIN(0.5f, bodyHeightMm(slider), w.robot.bodyState().zm);
-        TEST_ASSERT_FLOAT_WITHIN(0.001f, (-lowest - bodyHeightMm(slider)) / 1000, w.height);
+        constexpr float FOOT_BALL_MM = NEW_LEGS ? 8 : 6;
+        TEST_ASSERT_FLOAT_WITHIN(0.001f, (FOOT_BALL_MM - lowest - bodyHeightMm(slider)) / 1000, w.height);
     }
 }
 
@@ -558,7 +559,7 @@ void test_a_robot_without_the_ground_sensor_says_so() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_a_goal_from_the_app_is_walked_to_and_the_robot_then_stands);
-    RUN_TEST(test_the_map_gets_the_height_of_the_body_above_its_feet);
+    RUN_TEST(test_the_map_gets_the_height_of_the_body_above_the_floor);
     RUN_TEST(test_no_walk_starts_without_a_goal);
     RUN_TEST(test_whatever_takes_the_walk_over_stops_the_robot_and_ends_the_walk);
     RUN_TEST(test_a_tilt_within_the_limit_does_not_end_it);

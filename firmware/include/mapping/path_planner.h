@@ -13,7 +13,8 @@ namespace mapping {
 
 /** The room the robot needs, from its middle. */
 struct Clearance {
-    // The outer feet's circle in the new robot's walk, 0.27 m, and 3 cm for how well it keeps to its way.
+    // The circle the new robot's feet turn in, 0.23 m, 4 cm for its place on the map and 3 cm for how well it keeps to
+    // its way.
     float needed = 0.30f; // m; no way leads nearer to an obstacle
     float wished = 0.45f; // m; nearer than this the way costs more
     // The same as `needed`, to where the floor ends. The ground sensor knows a stretch of an edge at a time and sees an
