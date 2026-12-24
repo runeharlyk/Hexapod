@@ -37,6 +37,7 @@ import {
 import type { StateTopic } from '../../src/lib/transport/topics'
 import { COXA_SAFE_PULSE, coxaHoldsZero } from '../../src/lib/calibration/leg-pose'
 import { FakeRobot, serveRobot } from './playwright'
+import { FakeRoom } from './room'
 import { FileTree } from './file-tree'
 import { FACTORY_MDNS_SETTINGS, type RequestKey } from './robot'
 
@@ -326,6 +327,8 @@ export class StockRobot extends FakeRobot {
   held: Held
   /** The files the robot's LittleFS holds, which the file requests read and change. */
   readonly files = new FileTree(STOCK_FILES)
+  /** Its mapping of a room, which begins off. */
+  readonly room = new FakeRoom(this)
   // Whether the feet still stand on the crab after the default stance was asked for outside STAND and WALK.
   private crabFeet = false
 

@@ -352,6 +352,15 @@ export class DataBroker {
     this.latencyMs.set(null)
   }
 
+  /**
+   * A ping at once, beside the regular ones, for as long as the robot acts only while it hears this client. Like motion
+   * it never waits behind a write.
+   */
+  keepAlive() {
+    this.lastPingAt = performance.now()
+    this.emitVolatile(PingMsg, PingMsg.create({}))
+  }
+
   private ping() {
     this.lastPingAt = performance.now()
     this.broadcast(encodeMessage(Message.create({ pingmsg: PingMsg.create({}) })))

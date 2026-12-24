@@ -25,7 +25,8 @@
     Save,
     DNS,
     Bluetooth,
-    AnimationPlay
+    AnimationPlay,
+    Map
   } from '#lib/components/icons/index.ts'
   import type { IconComponent } from '#lib/components/icons/index.ts'
 
@@ -69,6 +70,12 @@
         title: 'Animations',
         icon: AnimationPlay,
         href: withBase('animations'),
+        feature: true
+      },
+      {
+        title: 'Map',
+        icon: Map,
+        href: withBase('map'),
         feature: true
       },
       {

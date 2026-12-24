@@ -472,7 +472,7 @@ It walks in the tripod gait at the neutral posture, and ends for good, with the 
 Whatever the control task or the inbox sees stops the robot within a tick or a reading of the IMU, however long the mapping's task is at work.
 A scan that comes in while the task works on another is old by the time it is taken in, so the 300 ms also bound the task's time per scan (`scan_us`): in simulation all 36 goals were reached at 80 ms a scan, and one of 36 at 100 ms.
 The inbox counts these takeovers (`MotionInbox::takeovers`), and a move is refused when there was one since the goal was given, so none can slip in behind a stop.
-The app pings every 4 s, so a page that walks the robot sends something more often.
+The app pings every 4 s, so while a walk it asked for is under way it pings every 0.5 s (`DataBroker.keepAlive`), on whatever page the user is.
 
 The robot cannot measure its servos' supply: a supply that is cut while the boards still answer shows only as a robot that gains nothing, which counts as a bump and ends as `NO_WAY` or `TOO_MANY_WAYS`.
 
