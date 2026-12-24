@@ -1,6 +1,11 @@
 <script lang="ts">
-  import { ServoBlock } from '#lib/platform_shared/message.ts'
-  import { describeBlock } from '#lib/robot/power.ts'
+  import { ChargeState, ServoBlock } from '#lib/platform_shared/message.ts'
+  import {
+    SWITCH_OFF_TO_CHARGE,
+    chargeAlarm,
+    describeBlock,
+    describeCharge
+  } from '#lib/robot/power.ts'
   import { powerState } from '#lib/robot/state.ts'
 
   // Only a robot that switches its servos' supply has any of this to show.
@@ -22,6 +27,16 @@
     {/if}
     <dt class="text-base-content/70">Battery</dt>
     <dd>{power.batteryVolts.toFixed(2)} V</dd>
+    <dt class="text-base-content/70">Charge</dt>
+    <dd class={{ 'text-error': chargeAlarm(power) }}>
+      {describeCharge(power.charge)}
+      {#if power.charge !== ChargeState.CHARGE_STATE_UNPLUGGED}
+        <p class="text-xs">At most {amps(power.inputMilliamps)} A from USB</p>
+      {/if}
+      {#if power.switchOffToCharge}
+        <p class="text-xs">{SWITCH_OFF_TO_CHARGE}.</p>
+      {/if}
+    </dd>
     <dt class="text-base-content/70">Leg currents</dt>
     <dd>
       {#if power.legMilliamps.length}

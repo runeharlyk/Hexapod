@@ -7,6 +7,7 @@
   import { fade } from 'svelte/transition'
   import '../app.css'
   import Menu from '../lib/components/menu/Menu.svelte'
+  import ChargeAlert from '../lib/components/ChargeAlert.svelte'
   import Statusbar from '../lib/components/statusbar/statusbar.svelte'
   import { canReachRobot, location, outControllerData } from '#lib/stores/index.ts'
   import {
@@ -19,7 +20,7 @@
     reportFailure,
     stanceState
   } from '#lib/robot/state.ts'
-  import { onServosOff } from '#lib/robot/power.ts'
+  import { SWITCH_OFF_TO_CHARGE, onServosOff, onSwitchOffToCharge } from '#lib/robot/power.ts'
   import { notifications } from '#lib/components/toasts/notifications.ts'
   import { dataBroker } from '#lib/transport/databroker.ts'
   import { serial } from '#lib/transport/serial-adapter.ts'
@@ -84,7 +85,8 @@
       reportFailure(modeState, 'live state', message =>
         notifications.error(`Robot state: ${message}`, 10000)
       ),
-      onServosOff(powerState, reason => notifications.error(`Servos off: ${reason}`, 15000))
+      onServosOff(powerState, reason => notifications.error(`Servos off: ${reason}`, 15000)),
+      onSwitchOffToCharge(powerState, () => notifications.warning(SWITCH_OFF_TO_CHARGE, 15000))
     ]
   })
 
@@ -107,6 +109,7 @@
   <input id="main-menu" type="checkbox" class="drawer-toggle" bind:checked={menuOpen} />
   <div class="drawer-content flex flex-col">
     <Statusbar />
+    <ChargeAlert />
 
     {@render children?.()}
   </div>

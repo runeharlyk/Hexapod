@@ -493,11 +493,12 @@ A low battery on battery power then ends in deep sleep, half a second after its 
 - Every setting is read back on every poll.
   One that differs is written again with charging stopped, and the charger charges only while all read back right.
 - Every poll serves the chip's watchdog, unless the chip keeps neither its settings nor the stop: its own defaults are then the safer ones.
-  40 s after the firmware stops, the chip goes back to its own defaults, 4.20 V, 1.5 A and charging, and a stopped charge starts again: **only pulling the plug surely stops one**, which the app says when a setting does not hold.
+  40 s after the firmware stops, the chip goes back to its own defaults, 4.20 V, 1.5 A and charging, and a stopped charge starts again: **only pulling the plug surely stops one**.
+  Every page of the app says to pull it while a setting does not hold, while the supply's voltage or the charger is out of its limits, and while the cells' temperature is.
 - Without a proven pack it charges only from a port of more than 500 mA, to wake a pack its protector has cut off.
 - With the robot on a charge does not end, since the logic's current hides the chip's end point; one that ran out of the chip's 12 h starts again below 8.0 V.
 - With the robot on, a weak port or an empty pack may not charge at all, since the robot takes what the charger gives.
-  If the battery has not gained 10 mV in five minutes with USB in, the app says to switch the robot off to charge (`ChargeProgress`; the figures are proposals).
+  If the battery has not gained 10 mV in five minutes with USB in, the app says once on any page, and as long as it lasts on the servo page, to switch the robot off to charge (`ChargeProgress`; the figures are proposals).
 
 `test/test_charger/` checks the registers against the datasheet's bit weights (SLUSD89B, tables 8 to 16) and the control against a chip that forgets, refuses or falls silent.
 
@@ -954,7 +955,7 @@ The bring-up order follows from the budget: the soft AP claims its buffers first
 Large one-off buffers in the firmware (telemetry ring, animation clips) are allocated so they land in PSRAM.
 So are the WebSocket, BLE and serial adapters, some 6 KB each for the messages they decode and encode, through `inPsram()` (`include/utils/psram.h`), which is for what no interrupt touches.
 An update's or a file's chunk of 512 bytes is written to the flash from there, which the IDF does 32 bytes at a time instead of a page: correct, but slower, and not yet measured.
-The main board's build leaves out the camera drivers other than its OV2640's and the walking policy, which was trained on the first robot's legs: 9 KB and 2 KB.
+The main board's build leaves out every camera driver but its OV2640's, so another camera is not detected there, and the walking policy, which was trained on the first robot's legs: 9 KB and 2 KB.
 Every task's least free stack, the internal stacks and those in PSRAM alike, is listed on the app's system metrics page (Task table), the measured figure to trim a stack by.
 
 An edit to `sdkconfig.defaults` does nothing once a build has run.
