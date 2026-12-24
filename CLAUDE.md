@@ -26,7 +26,7 @@ pio run -t uploadfs             # build + flash the LittleFS filesystem image (f
 pio test -e native              # host unit tests for the gait/kinematics math (firmware/test/)
 pio device monitor              # serial monitor @ 115200 with esp32 exception decoder
 ```
-`pio` on PATH may be an older PlatformIO core that the pioarduino platform rejects; use `~/.platformio/penv/Scripts/pio` (>= 6.1.18). After switching platform versions, clear `.pio/build/<env>` — a stale `CMakeCache.txt` points at tool paths that no longer exist.
+`pio` on PATH may be an older PlatformIO core that the pioarduino platform rejects; use `~/.platformio/penv/Scripts/pio` (>= 6.2.0). After switching platform versions, clear `.pio/build/<env>` — a stale `CMakeCache.txt` points at tool paths that no longer exist.
 
 The `native` test env needs a C++20 host compiler on PATH (`g++` >= 10, or set `CXX`); `utils/math_utils.h` falls back to a portable matrix multiply when ESP-DSP is absent.
 
