@@ -167,6 +167,26 @@ test('takes no goal while the robot does not know its place', async ({ page }) =
   await expect(button(page, 'Walk there')).toBeDisabled()
 })
 
+test('a walk ends along bare walls, and the page takes the next goal once the robot is sure again', async ({
+  page
+}) => {
+  const { robot, room } = await mapPage(page)
+  await button(page, 'Start mapping').click()
+  await page.getByLabel('x [m]').fill('1')
+  await page.getByLabel('y [m]').fill('0.5')
+  await button(page, 'Walk there').click()
+  await expect(walk(page)).toHaveText('Looking for a way.')
+  room.unsure(true)
+  await expect(walk(page)).toContainText('unsure how far it has come')
+  await expect(mapping(page)).toContainText('within 3 m of a wall across the way')
+  await expect(button(page, 'Walk there')).toBeDisabled()
+
+  room.unsure(false)
+  await expect(mapping(page)).toHaveText('The robot knows its place.')
+  await button(page, 'Walk there').click()
+  await expect.poll(() => robot.requests('roomGoal').length).toBe(2)
+})
+
 test('clearing the map empties the page, also while the mapping is off', async ({ page }) => {
   const { room } = await mapPage(page)
   await button(page, 'Start mapping').click()

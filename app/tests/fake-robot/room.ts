@@ -93,6 +93,12 @@ export class FakeRoom {
     this.update({ walk: RoomWalkState.ROOM_WALK_ENDED, end, pathCm: [] })
   }
 
+  /** It walks along bare walls, or comes to where it can place itself again. */
+  unsure(is: boolean) {
+    if (is) this.end(RoomWalkEnd.ROOM_WALK_PLACE_UNSURE)
+    this.update({ map: is ? MapState.MAP_UNSURE : MapState.MAP_TRACKING })
+  }
+
   private update(change: Partial<MappingStatus>) {
     this.robot.set(MappingStatus, { ...this.status, ...change })
   }
@@ -130,6 +136,8 @@ export class FakeRoom {
     })
     if (Math.abs(x) >= 10 || Math.abs(y) >= 10) return refuse(400, 'The goal is off the map')
     if (!this.steps()) return refuse(409, 'Only a standing or walking robot takes a goal')
+    if (this.status.map === MapState.MAP_UNSURE)
+      return refuse(409, 'The robot is unsure of its place along the walls')
     if (this.status.map !== MapState.MAP_TRACKING)
       return refuse(409, 'The robot does not know its place on a map')
     this.update({

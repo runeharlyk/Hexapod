@@ -85,8 +85,8 @@ class RoomNavigation {
         // Before the map, which is slower: what is in the way is in the scan itself.
         _work = Work::SCAN;
         const bool hazard = _navigator.hazard(_scan);
-        _localizer.add(_scan);
         const bool moving = motion == GoalState::RUNNING || motion == GoalState::SETTLING;
+        _localizer.add(_scan, moving ? Localizer::WALK_SLIP : Localizer::SLIP);
         if (_localizer.tracking() == Tracking::LOST && !moving && nowUs - _searchedUs >= SEARCH_US) {
             _searchedUs = nowUs;
             _work = Work::SEARCH;
@@ -94,10 +94,15 @@ class RoomNavigation {
         }
         const Pose robot = _localizer.pose(_scan.odometry);
         // What it saw is only as good as its place on the map.
-        if (!_localizer.sure())
+        if (!_localizer.sure() || _localizer.shifted())
             _low.forgetFloor(), _placed = true;
         else
             standOn(robot);
+        // Its way led it along the direction in which nothing shows its place, or it would not have become unsure.
+        if (_localizer.unsure() && _navigator.active()) {
+            _navigator.stop(JourneyEnd::PLACE_UNSURE);
+            return {.start = {}, .cancel = moving, .bumped = false, .unseen = false};
+        }
         if (hazard) return _navigator.avoid(nowUs);
         const MotionRequest request = _navigator.update(
             nowUs, robot, _localizer.tracking() == Tracking::TRACKING, motion,

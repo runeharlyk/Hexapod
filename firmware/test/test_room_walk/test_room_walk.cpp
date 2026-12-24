@@ -340,6 +340,36 @@ void test_a_lost_place_ends_the_walk_and_finding_it_does_not_resume_it() {
     w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_PLACE_LOST);
 }
 
+// An end 11 m off lets it see that the middle is free, but not how far it has come.
+void test_a_walk_along_a_bare_corridor_ends_once_the_place_is_unsure() {
+    World& w = newWorld();
+    w.lidar.room = {{-0.8f, -30, -0.7f, 11}, {0.7f, -30, 0.8f, 11}, {-0.8f, 11, 0.8f, 11.1f}};
+    w.standOnTheMap();
+    const auto ended = [&] { return w.ended(); };
+    for (const float goal : {1.2f, 2.4f}) {
+        TEST_ASSERT_EQUAL(202, w.walk->goTo({0, goal}, APP).status);
+        w.until(ended, 40);
+        TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+        TEST_ASSERT_EQUAL(socket_message_MapState_MAP_TRACKING, w.walk->status().map);
+    }
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 3.6f}, APP).status);
+    w.until(ended, 40);
+    TEST_ASSERT_EQUAL(socket_message_MapState_MAP_UNSURE, w.walk->status().map);
+    const float y = w.robot.odometry().y;
+    TEST_ASSERT_FLOAT_WITHIN(0.4f, Localizer::UNSURE_M / Localizer::WALK_SLIP, y);
+    w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_PLACE_UNSURE);
+    const RoomWalk::Answer refused = w.walk->goTo({0, 1.5f}, APP);
+    TEST_ASSERT_EQUAL(409, refused.status);
+    TEST_ASSERT_EQUAL_STRING("The robot is unsure of its place along the walls", refused.reason);
+
+    // Something it can place itself by, new to the map as it is, and it walks again.
+    w.lidar.room.push_back({-0.7f, y + 1.5f, 0.7f, y + 1.6f});
+    w.until([&] { return w.walk->status().map == socket_message_MapState_MAP_TRACKING; }, 3);
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.5f}, APP).status);
+    w.until(ended, 40);
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+}
+
 void test_switching_the_mapping_off_ends_the_walk() {
     World& w = newWorld();
     w.walkUp();
@@ -567,6 +597,7 @@ int main() {
     RUN_TEST(test_no_scan_for_300_ms_stops_the_robot);
     RUN_TEST(test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on);
     RUN_TEST(test_a_lost_place_ends_the_walk_and_finding_it_does_not_resume_it);
+    RUN_TEST(test_a_walk_along_a_bare_corridor_ends_once_the_place_is_unsure);
     RUN_TEST(test_switching_the_mapping_off_ends_the_walk);
     RUN_TEST(test_a_goal_is_refused_unless_the_robot_stands_on_its_map);
     RUN_TEST(test_a_stop_right_after_the_goal_was_given_counts);

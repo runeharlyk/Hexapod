@@ -43,6 +43,7 @@ enum class JourneyEnd : uint8_t {
     REFUSED,       // by the motion
     MAPPING_OFF,
     GROUND_UNSEEN, // the sensor that looked at the ground ahead fell silent
+    PLACE_UNSURE,  // the scans do not show how far along its way it is, as in a bare corridor
 };
 
 /** What the navigator asks of the motion: a goal move, or the end of the one under way. */
@@ -110,6 +111,9 @@ class Navigator {
     static constexpr int64_t RETRY_US = 2000000; // between looks for a way while there is none
     static constexpr int64_t GIVE_UP_US = 30000000;
     static constexpr int64_t START_US = 100000; // the motion shows a goal it was given within this
+    // After a move was last seen to run, for its stop to fade out: the robot then comes to rest within 1.2 deg and
+    // 3 mm, and the next move starts from there. At a third of it the robot turned more and gave up a goal of 54.
+    static constexpr int64_t FADED_US = 300000;
     // Of floor not seen yet: with less than WORTH_M ahead the robot stops and turns to look at the rest. Its sensor
     // sees HALF_VIEW_RAD to either side of where it points, from the body's middle, at the worst distance.
     static constexpr float WORTH_M = 0.10f;
@@ -135,7 +139,7 @@ class Navigator {
         _state = NavigationState::WAITING;
         _end = JourneyEnd::NONE;
         _path.count = 0;
-        _everFound = _stopped = false;
+        _everFound = _stopped = _faded = false;
         _backOff = _lookBack = _cameBy = 0;
         _looks = 0;
         _newWays = _vainMoves = 0;
@@ -167,8 +171,12 @@ class Navigator {
             end(JourneyEnd::PLACE_LOST);
             return {.start = {}, .cancel = moving, .bumped = false, .unseen = false};
         }
-        if (_state != NavigationState::WAITING) return whileMoving(nowUs, robot, motion, moving);
-        if (moving || nowUs < _waitUntil) return {};
+        if (_state != NavigationState::WAITING) {
+            if (!nearlyAtRest(nowUs, robot, motion)) return whileMoving(nowUs, robot, motion, moving);
+            wait(nowUs);
+            _faded = true;
+        }
+        if ((moving && !_faded) || nowUs < _waitUntil) return {};
         if (distance(Point {robot.x, robot.y}, _goal) <= REACHED_M) {
             end(JourneyEnd::REACHED);
             return {};
@@ -357,6 +365,13 @@ class Navigator {
         return {};
     }
 
+    // At the end of the way it waits for the robot to be at rest, to judge whether it is there.
+    bool nearlyAtRest(int64_t nowUs, const Pose& robot, GoalState motion) {
+        if (motion == GoalState::RUNNING) _ranUs = nowUs;
+        return motion == GoalState::SETTLING && _ranUs && nowUs - *_ranUs >= FADED_US &&
+               distance(Point {robot.x, robot.y}, _goal) > REACHED_M;
+    }
+
     void wait(int64_t until) {
         if (_state == NavigationState::WALKING) _cameBy = std::max(_cameBy + (_backwards ? -_walked : _walked), 0.0f);
         _state = NavigationState::WAITING;
@@ -414,6 +429,8 @@ class Navigator {
         _walked = _gained = 0;
         _gainedUs = nowUs;
         _startedBy = nowUs + START_US;
+        _ranUs.reset();
+        _faded = false;
         return {.start = goal, .cancel = false, .bumped = false, .unseen = false};
     }
 
@@ -450,6 +467,8 @@ class Navigator {
     int64_t _since = 0; // when a way was last found, or the goal was set
     int64_t _waitUntil = 0;
     int64_t _startedBy = 0;
+    std::optional<int64_t> _ranUs; // when the move under way was last seen to run
+    bool _faded = false;           // it is over but for the last of its stop, which the next one may cut short
     Pose _moveFrom;
     bool _backwards = false;
     float _moveLength = 0, _walked = 0, _remaining = 0, _aside = 0;

@@ -27,8 +27,8 @@ using MapPoseBus = EventBus<socket_message_MapPose, 4, 2, 1>;
  *
  * Nothing but goTo() starts a walk. It ends for good on every takeover the motion's inbox counts, which the control
  * task stops the robot for by itself however long a step of this task takes: a stop, a stick, another mode or gait, a
- * tilt, a scan older than MotionInbox::SCAN_SILENCE_MS. It ends as well on a lost place, a client that fell silent and,
- * if the ground sensor saw when it began, on that sensor's silence.
+ * tilt, a scan older than MotionInbox::SCAN_SILENCE_MS. It ends as well on a place lost or unsure, a client that fell
+ * silent and, if the ground sensor saw when it began, on that sensor's silence.
  */
 class RoomWalk {
   public:
@@ -92,6 +92,8 @@ class RoomWalk {
         if (!_robot.imuPresent()) return {409, "The robot has no IMU to watch its tilt with"};
         if (_robot.motion().handheldDriving()) return {409, "The handheld controller is driving"};
         std::lock_guard<std::mutex> lock(_mutex);
+        if (_status.map == socket_message_MapState_MAP_UNSURE)
+            return {409, "The robot is unsure of its place along the walls"};
         if (_status.map != socket_message_MapState_MAP_TRACKING)
             return {409, "The robot does not know its place on a map"};
         _asked = Journey {goal, client, takeovers, _status.walk_id + 1};
@@ -284,11 +286,12 @@ class RoomWalk {
         if (!_on) return socket_message_MapState_MAP_OFF;
         if (nowUs - _packetUs > LIDAR_SILENCE_US) return socket_message_MapState_MAP_NO_SCANS;
         if (nowUs - _sampleUs > MOTION_SILENCE_US) return socket_message_MapState_MAP_PAUSED;
-        switch (_navigation.localizer().tracking()) {
+        const Localizer& localizer = _navigation.localizer();
+        switch (localizer.tracking()) {
             case Tracking::STARTING: return socket_message_MapState_MAP_NO_SCANS;
             case Tracking::TRACKING:
-                return _navigation.localizer().sure() ? socket_message_MapState_MAP_TRACKING
-                                                      : socket_message_MapState_MAP_PAUSED;
+                if (!localizer.sure()) return socket_message_MapState_MAP_PAUSED;
+                return localizer.unsure() ? socket_message_MapState_MAP_UNSURE : socket_message_MapState_MAP_TRACKING;
             case Tracking::LOST: break;
         }
         return socket_message_MapState_MAP_LOST;
@@ -373,7 +376,8 @@ static_assert(static_cast<int>(JourneyEnd::REACHED) == socket_message_RoomWalkEn
                   static_cast<int>(JourneyEnd::TOO_MANY_WAYS) == socket_message_RoomWalkEnd_ROOM_WALK_TOO_MANY_WAYS &&
                   static_cast<int>(JourneyEnd::REFUSED) == socket_message_RoomWalkEnd_ROOM_WALK_REFUSED &&
                   static_cast<int>(JourneyEnd::MAPPING_OFF) == socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF &&
-                  static_cast<int>(JourneyEnd::GROUND_UNSEEN) == socket_message_RoomWalkEnd_ROOM_WALK_GROUND_UNSEEN,
+                  static_cast<int>(JourneyEnd::GROUND_UNSEEN) == socket_message_RoomWalkEnd_ROOM_WALK_GROUND_UNSEEN &&
+                  static_cast<int>(JourneyEnd::PLACE_UNSURE) == socket_message_RoomWalkEnd_ROOM_WALK_PLACE_UNSURE,
               "MappingStatus.end carries JourneyEnd by value");
 static_assert(2 * Path::MAX_CORNERS == std::size(decltype(socket_message_MappingStatus::path_cm) {}));
 
