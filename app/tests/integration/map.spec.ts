@@ -140,6 +140,7 @@ test('says before a walk whether low things and drops are seen, and when a walk 
     robot.set(MappingStatus, { ...room.status, ground: state })
   ground(GroundSensorState.GROUND_SEEN)
   await expect(risks).toContainText('sees low things and drops')
+  await expect(risks).toContainText('within 30 cm of its middle for floor, unchecked')
   await page.getByLabel('x [m]').fill('1')
   await page.getByLabel('y [m]').fill('0.5')
   await button(page, 'Walk there').click()
