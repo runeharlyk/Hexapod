@@ -26,6 +26,9 @@
 #if MAPPING_BENCH
 #include <mapping/bench.h>
 #endif
+#if GROUND_BENCH
+#include <ground/bench.h>
+#endif
 
 static const char *TAG = "main";
 
@@ -54,7 +57,9 @@ I2CScan i2cScan;
 EspNowAdapter espNow;
 #endif
 LidarService lidar;
-MappingService mappingService {robot, lidar};
+extern MappingService mappingService;
+GroundService ground {[](const mapping::GroundLook &look) { mappingService.addLook(look); }};
+MappingService mappingService {robot, lidar, ground};
 MappingSettingsService mappingSettingsService {mappingService};
 CpuMonitor cpuMonitor;
 TaskStats taskStats;
@@ -304,6 +309,9 @@ extern "C" void app_main() {
         });
         vTaskDelay(pdMS_TO_TICKS(5000));
     }
+#endif
+#if GROUND_BENCH
+    ground_bench::run();
 #endif
     esp_log_level_set("NimBLE", ESP_LOG_WARN); // NimBLE logs every notify at INFO, a flood
     initNvs();

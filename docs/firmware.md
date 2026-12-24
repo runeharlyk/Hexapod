@@ -45,7 +45,8 @@ Paths are relative to `firmware/` unless they start at the repository root.
 | Embedded web app | `include/www_mount.hpp`, `src/www_mount.cpp` |
 | Per-tick telemetry | `include/telemetry/telemetry.h`, `include/telemetry/spsc_ring.h` |
 | Lidar (packets, scans, UART and task) | `include/lidar/ld500.h`, `include/lidar/scan_assembler.h`, `include/lidar/scan_stream.h`, `include/lidar/lidar_service.h` |
-| Mapping, place and way-finding (library, no task yet) | `include/mapping/`, `include/mapping/room_navigation.h` |
+| Mapping, place and way-finding | `include/mapping/`, `include/mapping/room_navigation.h`, `include/mapping/mapping_service.h` |
+| Ground sensor (VL53L5CX) | `include/ground/`, `vendor/vl53l5cx/` (ST's driver, BSD 3-clause) |
 | Control-loop counters | `include/control_timing.h` |
 | Firmware update (OTA) | `include/ota_service.h`, `include/ota_session.h`, `include/ota_flash.h`, `include/ota_image.h` |
 | Filesystem and file transfer | `include/filesystem.h`, `src/filesystem.cpp`, `include/file_transfer.h` |
@@ -74,6 +75,7 @@ Other tasks are created by the components that need them:
 - `serial_rx` (priority 4), which reads and decodes the USB serial link;
 - `lidar` (core 0, priority 3, 4 KB stack in PSRAM), which reads the lidar and sends its scans, and sleeps while nobody listens ([Lidar](#lidar));
 - `mapping` (core 0, priority 1, 8 KB stack in PSRAM), made when a client first starts the mapping, which draws the map and walks the robot over it, and sleeps while the mapping is off ([Mapping](#mapping));
+- `ground` (core 0, priority 2, 4 KB stack in PSRAM), on a board with a ground sensor only and made with the mapping's, which reads that sensor while the robot maps ([The ground sensor](#the-ground-sensor));
 - `dns_server` for the soft AP's captive-portal resolver;
 - `imu_cal` (core 1, priority 4, 4 KB stack), started for an IMU calibration request and ended with the calibration, so its I2C transfers run on the core the bus's interrupt is bound to ([I2C scan](#i2c-scan)); the transport task waits for it at most 10 s, within the app's 15 s request timeout, and answers 504 past that, and a calibration that ends later is dropped;
 - `ota_download` while an HTTPS firmware download runs (the camera is released first to free its internal RAM); the restart after an update, and the restart or deep sleep a system command asks for, run 1.5 s after the reply from a one-shot `esp_timer` created at boot (`include/after_reply.h`), so they need no memory when they fire;
@@ -436,7 +438,7 @@ A scan is about 1.6 KB, so ten a second suit WiFi or USB; over BLE, where a chun
 
 `include/mapping/` draws a map of the room from the lidar, keeps the robot's place in it and walks it to a goal.
 All but `mapping_service.h` is headers without ESP-IDF, so the host tests and the simulation run the same code.
-`room_navigation.h` puts the parts together, `room_walk.h` runs them with the rules for walking by itself, and `mapping_service.h` gives them a task and some 1.4 MB of PSRAM when a client first starts the mapping.
+`room_navigation.h` puts the parts together, `room_walk.h` runs them with the rules for walking by itself, and `mapping_service.h` gives them a task and some 1.6 MB of PSRAM when a client first starts the mapping.
 
 - `scan.h` places every return by the odometry and the tilt at the moment it was measured, and leaves out the floor and the robot's own legs.
   A beam without return says nothing, least of all that the way is free.
@@ -446,11 +448,34 @@ All but `mapping_service.h` is headers without ESP-IDF, so the host tests and th
   While the scans keep pulling the pose away from the odometry, which is a robot that is carried or held, the odometry counts less and nothing is drawn.
   After the robot was blind, in a mode that neither stands nor walks or without scans, its place counts as in doubt: nothing is drawn and no goal taken until five scans in a row agree with the map, and where they do not the place is lost.
 - `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
-- `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
+- `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else and 0.50 m to a drop; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
 - `navigator.h` walks the way with the robot's goal moves, plans again before each, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s for a bump.
 
 The lidar's place in the body frame is a build flag in mm, `LIDAR_X_MM`, `LIDAR_Y_MM` and `LIDAR_Z_MM` (0, -50 and 80), and its direction `LIDAR_MOUNTING_DEG`.
 The present robot's mount has not been measured; set them to it, as the map is drawn wrong by whatever they are off.
+
+### The ground sensor
+
+A VL53L5CX in the front of the body looks 25 deg down at what the lidar passes over, 8 x 8 zones 15 times a second.
+`tofEnable` in `include/board.h`, the GPIO of its enable pin, says that a board has one; the present robot has none, and its firmware neither holds the driver nor behaves otherwise for it.
+
+- `ground/vl53l5cx.h` runs ST's driver over `I2CBus::camera()`, in pieces of 256 bytes with a rest after each, so that the camera and others get the bus; never put it on `I2CBus::instance()`, whose transfers must stay short.
+  A start loads 84 KB into the sensor and takes 2 to 3 s; `ground/look_stream.h` starts it with the mapping, and again 2 s after it failed.
+- `mapping/ground_look.h` turns each zone into a point by the tilt and height the body had at that moment, and calls it floor, raised or a drop only where a flat floor cannot explain it, whatever part of the zone returned the light.
+  A zone that sees nothing is a drop where a floor would surely have returned its light; so a black floor passes for a drop, and the robot does not walk on it.
+- `mapping/ground_watch.h` puts them into the obstacle layer, one verdict a cell and look, and stops a walk for what is in the strip ahead.
+  The robot then backs off by up to 0.15 m over the floor it came by, as its feet sweep a circle when it turns.
+- With the sensor the robot walks by itself at 0.6 of its top speed, `RoomWalk::WATCHING_SPEED`, for it knows an edge of the floor only some 0.3 m ahead of the body's middle.
+
+A walk that began with the sensor seeing ends when no look has shown the floor for 0.5 s; it can be started again without, and `MappingStatus.ground` tells the app to say so.
+Near the feet the sensor sees less than the robot's width, so the outer feet can touch the end of a low box that it did not see from farther off.
+**An edge the robot has not seen before, and meets at less than some 35 deg to its way, is seen too late:** the foot next to it comes down up to 6 cm past it, and at 20 deg the simulated robot tipped over the stair in 2 of 3 walks.
+The planner's 0.50 m keep the robot from running along an edge of which it knows a stretch, but not along one it knows nothing of; close off stairs.
+It is not counted on to see glass.
+
+Its place is a build flag in mm, `TOF_X_MM`, `TOF_Y_MM` and `TOF_Z_MM` (0, 117 and 2, the new body's), its angle `TOF_DOWN_DEG`, and `TOF_QUARTER_TURNS` how it is turned about its line of sight (`mapping::GroundMount`).
+To try one on the present board, wire a module to 3V3 and GND, SDA to GPIO 4 and SCL to GPIO 5, the camera's bus, and LPn to GPIO 41.
+`pio run -e esp32-wroom-camera-tof-bench` prints what the sensor sees and starts nothing else; `esp32-wroom-camera-tof` is the robot with it.
 
 ### What a client sees
 
@@ -477,6 +502,7 @@ It walks in the tripod gait at the neutral posture, and ends for good, with the 
 | `NO_SCAN` | the last scan taken in ended more than 300 ms ago, or the lidar is silent for so long | control task, mapping task |
 | `PLACE_LOST` | five scans in a row do not fit the map | mapping task |
 | `LINK_LOST` | the client that gave the goal sent nothing for 2 s, unless `walk_without_app` is set | mapping task |
+| `GROUND_UNSEEN` | the ground sensor, seeing as the walk began, showed no floor for 0.5 s | mapping task |
 | `GOAL_CLOSED`, `NO_WAY`, `TOO_MANY_WAYS` | the goal is too near something, no way leads there, or more than ten new ways had to be found | mapping task |
 
 Whatever the control task or the inbox sees stops the robot within a tick or a reading of the IMU, however long the mapping's task is at work.
@@ -486,7 +512,7 @@ The app pings every 4 s, so while a walk it asked for is under way it pings ever
 
 The robot cannot measure its servos' supply: a supply that is cut while the boards still answer shows only as a robot that gains nothing, which counts as a bump and ends as `NO_WAY` or `TOO_MANY_WAYS`.
 
-`test/test_room_walk/` checks each rule on the virtual robot, `test/test_mapping_*` and `test/test_map_tiles/` test the parts in made-up rooms, and `simulation/room_run.py` walks the simulated robot through furnished ones with the same code.
+`test/test_room_walk/` checks each rule on the virtual robot, `test/test_mapping_*` and `test/test_map_tiles/` test the parts in made-up rooms, `test/test_vl53l5cx/` runs ST's driver against a stand-in for the sensor, and `simulation/room_run.py` walks the simulated robot through furnished ones with the same code.
 `pio run -e esp32-wroom-camera-mapping-bench` builds a firmware that only prints what the library costs on the chip.
 
 ## Status LED
