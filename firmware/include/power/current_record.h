@@ -7,10 +7,10 @@
 #include <optional>
 
 /**
- * Every reading of the servos' currents from one clearing to the next, over any number of runs: the sides' sums, which
- * are read all the time an alarm lasts and never without one, the legs' own currents and their flags. Once full it
- * keeps what it has and counts the rest. Written by tasks that may interrupt each other, on the control loop's core;
- * read and cleared only while the servos are off.
+ * The readings of the servos' currents from one clearing to the next, over any number of runs: the sides' sums during
+ * an alarm, all the time it lasts, the legs' own currents and their flags. Once full it keeps what it has and counts
+ * the rest. Written by tasks that may interrupt each other, on the control loop's core; read and cleared only while the
+ * servos are off.
  */
 class CurrentRecord {
   public:

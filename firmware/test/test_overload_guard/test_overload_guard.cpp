@@ -576,6 +576,56 @@ void test_a_sensor_without_an_answer_is_recorded_as_such() {
     for (size_t i = 0; i < sim.record.size(); i++) TEST_ASSERT_EQUAL(CurrentRecord::NO_ANSWER, entries[i].value);
 }
 
+void test_the_load_is_the_highest_total_read_since_the_last_look() {
+    Sim sim;
+    sim.load = [](int64_t at) {
+        return at < 1000000 ? sides(5000, 4000) : at < 1100000 ? sides(8000, 7000) : sides(2000, 1000);
+    };
+    TEST_ASSERT_FALSE(sim.watch.sensors.takeLoad().has_value());
+    sim.run(900000);
+    TEST_ASSERT_EQUAL(9000, sim.watch.sensors.takeLoad()->highestMa);
+    sim.run(1500000);
+    TEST_ASSERT_EQUAL(15000, sim.watch.sensors.takeLoad()->highestMa);
+    TEST_ASSERT_FALSE(sim.watch.sensors.takeLoad().has_value());
+    sim.run(1520000);
+    TEST_ASSERT_EQUAL(3000, sim.watch.sensors.takeLoad()->highestMa);
+}
+
+void test_the_load_is_known_during_an_alarm_and_unknown_without_a_sensor() {
+    Sim sim;
+    sim.load = [](int64_t) { return sides(10500, 6000); };
+    sim.run(200000);
+    TEST_ASSERT_TRUE(sim.watch.guard.alarming());
+    TEST_ASSERT_EQUAL(16500, sim.watch.sensors.takeLoad()->highestMa);
+    Sim other;
+    other.load = [](int64_t) { return sides(5000, 6000); };
+    bus().absent = {SENSORS[1]};
+    other.run(40000);
+    TEST_ASSERT_FALSE(other.watch.sensors.takeLoad().has_value());
+}
+
+void test_a_leg_nears_its_lasting_limit_half_way_to_the_cut() {
+    Sim sim;
+    sim.load = [](int64_t) { return Legs {5500, 1000, 1000, 1000, 1000, 1000}; };
+    sim.run(3 * 119000);
+    TEST_ASSERT_FALSE(sim.watch.sensors.takeLoad()->legLasts);
+    sim.run(8 * 119000);
+    TEST_ASSERT_TRUE(sim.watch.sensors.takeLoad()->legLasts);
+    TEST_ASSERT_FALSE(sim.cutAt.has_value());
+}
+
+// The sums read by the clock hold neither the proofs of an alarm that comes meanwhile nor another task's transfer long.
+void test_an_alarm_that_comes_while_the_sums_are_read_gets_its_proofs_in_time() {
+    for (int64_t at = 17 * 6000; at < 17 * 7000 + 3000; at += 50) {
+        Sim sim;
+        sim.transferUs = 125;
+        sim.load = [at](int64_t now) { return now < at ? sides(4000, 4000) : sides(10000, 5000); };
+        sim.run(at + 20000);
+        TEST_ASSERT_TRUE(sim.alarmAt.has_value());
+        TEST_ASSERT_FALSE(sim.cutAt.has_value());
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_a_harmless_alarm_keeps_the_supply_for_as_long_as_it_lasts);
@@ -605,5 +655,9 @@ int main() {
     RUN_TEST(test_old_currents_are_none);
     RUN_TEST(test_the_record_holds_every_reading_with_its_time);
     RUN_TEST(test_a_sensor_without_an_answer_is_recorded_as_such);
+    RUN_TEST(test_the_load_is_the_highest_total_read_since_the_last_look);
+    RUN_TEST(test_the_load_is_known_during_an_alarm_and_unknown_without_a_sensor);
+    RUN_TEST(test_a_leg_nears_its_lasting_limit_half_way_to_the_cut);
+    RUN_TEST(test_an_alarm_that_comes_while_the_sums_are_read_gets_its_proofs_in_time);
     return UNITY_END();
 }

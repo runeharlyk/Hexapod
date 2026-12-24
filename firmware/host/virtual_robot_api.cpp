@@ -126,6 +126,10 @@ API void setImu(float roll, float pitch, float yaw, float gx, float gy, float gz
     instance().setImu({{roll, pitch, yaw}, {gx, gy, gz}, {wx, wy, wz}});
 }
 
+// What the current sensors show from now to the next tick: the servos' highest total in mA, and whether a leg nears its
+// lasting limit. From the first call on the walk keeps the currents down, as on the robot that measures them.
+API void showLoad(int highestMa, int legLasts) { ServoController::showLoad({highestMa, legLasts != 0}); }
+
 // One 5 ms control tick.
 API void tick() { instance().tick(); }
 

@@ -543,6 +543,7 @@ class MotionService {
                 slewStride(dt);
                 // Before the ramp: it clears the 2 mm deadband in one tick, closing the window.
                 updateAutoGait();
+                if constexpr (NEW_LEGS) limitStepRate(dt);
                 _commandRamp.step(gait_state, target_gait_state, dt, GAIT_COMMAND_TAU_S);
                 stepFeet(dt);
                 noteFeetOffCrab();
@@ -741,6 +742,9 @@ class MotionService {
     HeadingHold _headingHold;     // control task
     float _headingTurn = 0;       // control task: the turn stick the hold adds to the client's walk
 
+    // Control task: of WALK, RUN and SPRINT, each kept from one walk to the next.
+    std::array<StepRateLimit, 3> _stepRates {};
+
     // What the other tasks post for the control task to take. A goal is asked for on an adapter task and walked by the
     // control task; whoever ends it early, on any task, asks the control task to through the inbox.
     MotionInbox _inbox;
@@ -933,7 +937,7 @@ class MotionService {
         const float rx = c.holdHeading ? c.rx + _headingTurn : c.rx;
         WalkTarget w {};
         if (NEW_LEGS) {
-            w = newLegWalkTarget(newLegGait(gait_state.gait_type), c.lx, c.ly, rx, c.s);
+            w = newLegWalkTarget(newLegGait(gait_state.gait_type), c.lx, c.ly, rx, slowing(c.s, stepRateShare()));
         } else if (p.climb) {
             // AUTO climbs on WAVE, the gait that stands on the most feet; no goal climbs (takeGoalStyle).
             _walkSpeed01 = 0.f;
@@ -969,6 +973,21 @@ class MotionService {
         target_gait_state.step_y = held ? 0.f : w.stepY;
         target_gait_state.step_angle = held ? 0.f : w.stepAngle;
         target_gait_state.phase_rate = held ? 0.f : w.phaseRate;
+    }
+
+    // Control task: the share of its step rate the gait walked now may take, 1 where nothing measures the currents.
+    float stepRateShare() const {
+        return NEW_LEGS && _servoController->limitsLoad() ? _stepRates[stepRateOf(gait_state.gait_type)].share() : 1.f;
+    }
+    static size_t stepRateOf(GaitType gait) { return static_cast<size_t>(gait) - static_cast<size_t>(GaitType::WALK); }
+
+    // Control task, WALK, on the new robot.
+    void limitStepRate(float dt) {
+        const std::optional<ServoLoad> load = _servoController->takeLoad();
+        if (!_servoController->limitsLoad() || !gaitIsCommanded(gait_state)) return;
+        const float before = stepRateShare();
+        _stepRates[stepRateOf(gait_state.gait_type)].stepped(load, 2.f * gait_state.phase_rate * dt, dt);
+        if (stepRateShare() != before) applyWalkTarget();
     }
 
     // Control task, IDLE, after the tick's modes and the centring before them: the joints dragged while the robot

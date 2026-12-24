@@ -8,6 +8,7 @@
 #include <kinematics.h>
 #include <leg_clearance.h>
 #include <message_types.h>
+#include <power/step_rate_limit.h>
 #include <servo_travel.h>
 
 // Stick -> walk command for the classic gaits, from the stroke geometry the generator measured (gait_envelope.h), one
@@ -408,13 +409,34 @@ inline WalkTarget classicWalkTarget(GaitType gait, float lx, float ly, float rx,
     return walkAtShares(gait, share, lx, ly, rx, s1, h, fd, stride, stance);
 }
 
+// What slows a walk of the new robot, as shares of its gait's own.
+struct Slowing {
+    float stroke, stepRate;
+};
+
+// The speed input shortens the stroke, but sets the step rate in the build that measures the currents, where a slower
+// step is what draws less, and never one below StepRateLimit::LEAST.
+#if CURRENT_LOG
+constexpr bool SPEED_SETS_STEP_RATE = true;
+#else
+constexpr bool SPEED_SETS_STEP_RATE = false;
+#endif
+inline Slowing slowing(float s, float limitedRate, bool speedSetsStepRate = SPEED_SETS_STEP_RATE) {
+    const float speed = speedFraction(s);
+    if (!speedSetsStepRate) return {speed, limitedRate};
+    return {speed > 0.0f ? 1.0f : 0.0f, std::min(limitedRate, std::max(speed, StepRateLimit::LEAST))};
+}
+
 // The walk of a gait of the new robot: the stick shortens the stroke and leaves the cadence, as it was tuned. The axes'
 // strokes sum to one full stroke at the most, so no foot moves farther than along one axis.
-inline WalkTarget newLegWalkTarget(const new_leg_gaits::Gait& gait, float lx, float ly, float rx, float s) {
+inline WalkTarget newLegWalkTarget(const new_leg_gaits::Gait& gait, float lx, float ly, float rx, Slowing slow) {
     float share[3];
-    gait_speed_detail::stickShares(lx, ly, rx, s, share);
-    return {std::copysign(share[1] * gait.stroke, lx), std::copysign(share[0] * gait.stroke, ly),
-            -std::copysign(share[2] * gait.turnStroke, rx), gait.cadence};
+    gait_speed_detail::stickShares(lx, ly, rx, 1.0f, share);
+    const float stroke = slow.stroke * gait.stroke;
+    return {std::copysign(share[1] * stroke, lx), std::copysign(share[0] * stroke, ly),
+            -std::copysign(share[2] * slow.stroke * gait.turnStroke, rx),
+            // None with a centred stick, for the gait to stop as GaitCommandRamp stops it and a goal foresees it.
+            stroke * (share[0] + share[1] + share[2]) > 0.0f ? slow.stepRate * gait.cadence : 0.0f};
 }
 
 // classicWalkTarget at the climb's one posture (gait_climb.h), in the default stance.

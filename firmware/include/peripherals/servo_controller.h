@@ -19,6 +19,7 @@
 #include <power/leg_supplies.h>
 #include <power/overload_alarm.h>
 #include <power/servo_supply.h>
+#include <power/step_rate_limit.h>
 #include <power/supply_claim.h>
 #include <utils/math_utils.h>
 #include <kinematics.h>
@@ -118,6 +119,18 @@ class ServoController {
 
     // Control task: whether the servos lost their power since the last call, for the motion to leave its mode.
     bool takeLoss() { return std::exchange(_lost, false); }
+
+    // Control task: whether the walk has to keep the servos' currents down, which it cannot where nothing measures them
+    // and must not where they are being measured.
+#if CURRENT_LOG
+    static constexpr bool limitsLoad() { return false; }
+#else
+    static constexpr bool limitsLoad() { return SWITCHED; }
+#endif
+    std::optional<ServoLoad> takeLoad() {
+        if constexpr (SWITCHED) return overload_alarm::takeLoad();
+        return std::nullopt;
+    }
 
     // Any task: whether the servos may have power.
     bool powered() const { return is_active.load(); }

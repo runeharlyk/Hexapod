@@ -193,6 +193,61 @@ void test_a_gait_chosen_while_walking_waits_for_the_stop_and_takes_its_own_feet(
     TEST_ASSERT_FLOAT_WITHIN(0.6f, -(new_leg_gaits::RUN.height + new_legs::STANCE[0][2]), robot.bodyState().zm);
 }
 
+// What the current sensors show on every tick.
+void walkUnder(VirtualRobot &robot, float seconds, int milliamps) {
+    const CommandMsg forward = stickOf(0, 1, 0);
+    for (int t = 0; t < seconds * 200; ++t) {
+        ServoController::showLoad({milliamps, false});
+        run(robot, 0.005f, t % 4 == 0 ? &forward : nullptr);
+    }
+}
+
+float stepRate(VirtualRobot &robot, GaitType gait) { return robot.gaitCommand().phase_rate / newLegGait(gait).cadence; }
+
+void test_measured_currents_set_the_step_rate_and_leave_the_stroke() {
+    for (const GaitType gait : GAITS) {
+        VirtualRobot &robot = standingRobot(gait);
+        const CommandMsg centred = stickOf(0, 0, 0);
+        ServoController::showLoad({0, false});
+        run(robot, 3.5f, &centred);
+        walkUnder(robot, 0.2f, 8000);
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.4f, stepRate(robot, gait));
+        walkUnder(robot, 6, 8000);
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 1, stepRate(robot, gait));
+        walkUnder(robot, 0.35f, 18000);
+        TEST_ASSERT_LESS_THAN_FLOAT(0.9f, stepRate(robot, gait));
+        // Between two commands too, 0.2 s apart from the app.
+        const float before = stepRate(robot, gait);
+        for (int t = 0; t < 70 && stepRate(robot, gait) == before; ++t) {
+            ServoController::showLoad({18000, false});
+            run(robot, 0.005f);
+        }
+        TEST_ASSERT_LESS_THAN_FLOAT(before - 0.1f, stepRate(robot, gait));
+        TEST_ASSERT_FLOAT_WITHIN(0.1f, newLegGait(gait).stroke, robot.gaitState().step_y);
+    }
+}
+
+void test_a_walk_starts_at_the_step_rate_its_gait_had_reached() {
+    VirtualRobot &robot = standingRobot(GaitType::WALK);
+    const CommandMsg forward = stickOf(0, 1, 0), centred = stickOf(0, 0, 0);
+    walkUnder(robot, 8, 5000);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 1, stepRate(robot, GaitType::WALK));
+    run(robot, 3, &centred);
+    robot.setMode(MOTION_STATE::DEACTIVATED);
+    run(robot, 1);
+    robot.setMode(MOTION_STATE::STAND);
+    run(robot, 2);
+    robot.setMode(MOTION_STATE::WALK);
+    run(robot, 3.5f, &centred);
+    run(robot, 0.05f, &forward);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 1, stepRate(robot, GaitType::WALK));
+    run(robot, 3, &centred);
+    TEST_ASSERT_TRUE(robot.setGait(GaitType::RUN));
+    run(robot, 3.5f, &centred);
+    run(robot, 0.05f, &forward);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.4f, stepRate(robot, GaitType::RUN));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_every_direction_stays_in_reach_in_travel_and_clear);
@@ -201,5 +256,7 @@ int main(int, char **) {
     RUN_TEST(test_three_feet_stand_while_the_robot_steps_to_a_gaits_feet_and_back);
     RUN_TEST(test_a_lost_link_stops_the_walk_in_its_own_posture);
     RUN_TEST(test_a_gait_chosen_while_walking_waits_for_the_stop_and_takes_its_own_feet);
+    RUN_TEST(test_measured_currents_set_the_step_rate_and_leave_the_stroke);
+    RUN_TEST(test_a_walk_starts_at_the_step_rate_its_gait_had_reached);
     return UNITY_END();
 }

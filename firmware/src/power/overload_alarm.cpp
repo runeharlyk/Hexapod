@@ -228,6 +228,10 @@ std::optional<LegSupplies::SixLegs> milliamps() {
     return locked([] { return watched.sensors.milliamps(now()); });
 }
 
+std::optional<ServoLoad> takeLoad() {
+    return locked([] { return watched.sensors.takeLoad(); });
+}
+
 } // namespace overload_alarm
 
 #endif

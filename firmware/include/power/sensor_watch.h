@@ -2,9 +2,12 @@
 
 #include <peripherals/drivers/ina3221.h>
 #include <power/servo_supply.h>
+#include <power/step_rate_limit.h>
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 /**
  * What is read of the current sensors whether an alarm is up or not, one transfer every INTERVAL_US: six legs' currents
@@ -13,6 +16,8 @@
  * A leg may not go on drawing more than its three servos can, which the overload alarm does not see below LIMITS: three
  * stalled MG92Bs take 3.75 A, a servo reversed at speed twice its stall for a moment. So the limit has to be passed for
  * READINGS in a row, over a second. A sensor that lost its settings raises no alarm, nor does a silent one.
+ *
+ * Both sides' sums are read beside that, for the walk to slow down before the alarm (step_rate_limit.h).
  */
 class SensorWatch {
   public:
@@ -63,6 +68,21 @@ class SensorWatch {
         return found == Ina3221::Check::RIGHT ? ServoBlock::NONE : ServoBlock::CURRENT_SENSOR;
     }
 
+    // A side's sum, which counts with the other's of the same moment.
+    void sumRead(int side, std::optional<int> milliamps, int64_t now) {
+        _sums[side] = milliamps;
+        _sumAt[side] = now;
+        if (!_sums[0] || !_sums[1] || now - _sumAt[1 - side] > SAME_MOMENT_US) return;
+        _highestMa = std::max(_highestMa.value_or(0), *_sums[0] + *_sums[1]);
+    }
+
+    // What was read since the last call, none without both sums.
+    std::optional<ServoLoad> takeLoad() {
+        const std::optional<int> highest = std::exchange(_highestMa, std::nullopt);
+        if (!highest) return std::nullopt;
+        return ServoLoad {*highest, *std::max_element(_over.begin(), _over.end()) >= READINGS / 2};
+    }
+
     // None before all six were read, or when one's reading is old.
     std::optional<SixLegs> milliamps(int64_t now) const {
         for (int leg = 0; leg < 6; leg++)
@@ -72,6 +92,7 @@ class SensorWatch {
 
   private:
     static constexpr int TURNS = 7;
+    static constexpr int64_t SAME_MOMENT_US = 1000;
 
     bool stale(int leg, int64_t now) const { return !_readAt[leg] || now - *_readAt[leg] > STALE_US; }
     ServoBlock missed(int side) { return ++_misses[side] >= MISSES ? ServoBlock::CURRENT_SENSOR : ServoBlock::NONE; }
@@ -82,4 +103,7 @@ class SensorWatch {
     SixLegs _milliamps {};
     std::array<int, 6> _over {};
     std::array<std::optional<int64_t>, 6> _readAt {};
+    std::optional<int> _sums[2] = {};
+    int64_t _sumAt[2] = {};
+    std::optional<int> _highestMa;
 };

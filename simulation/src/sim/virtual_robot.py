@@ -82,6 +82,7 @@ def native_library(board: str = FIRST_ROBOT) -> ctypes.CDLL:
     lib.setMode.argtypes = lib.setGait.argtypes = lib.setStance.argtypes = [ctypes.c_int]
     lib.command.argtypes = [*floats(9), ctypes.c_int, ctypes.c_int]
     lib.setImu.argtypes = floats(9)
+    lib.showLoad.argtypes = [ctypes.c_int, ctypes.c_int]
     lib.servosDriven.restype = lib.resetOdometry.restype = lib.setGait.restype = ctypes.c_bool
     lib.servoAngles.restype = ctypes.POINTER(ctypes.c_float)
     lib.servoWrites.restype = lib.jointWrites.restype = ctypes.c_uint
@@ -132,6 +133,11 @@ class VirtualRobot:
         """The IMU as Peripherals reports it: roll, pitch and yaw in radians, world up in the body frame, and
         body rates in rad/s."""
         self._lib.setImu(*rpy_rad, *gravity_up, *gyro_rad)
+
+    def show_load(self, highest_ma: int, leg_lasts: bool = False) -> None:
+        """What the current sensors show from now to the next tick: the servos' highest total, and whether a leg nears its
+        lasting limit. From the first call on the walk keeps the currents down (firmware/include/power/step_rate_limit.h)."""
+        self._lib.showLoad(highest_ma, int(leg_lasts))
 
     def tick(self) -> None:
         self._lib.tick()

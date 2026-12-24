@@ -459,6 +459,8 @@ So a bus that hangs, a task that does not run and a sensor that does not answer 
   Rounds follow each other until the pin has been high for a round of conversions, 0.46 ms: reading the flags clears them, and the datasheet does not say whether the pin follows.
 - The readings are the `overload` task's (core 1, priority 20, 3 KB stack in internal RAM, `SensorReader`).
   By the clock, every 17 ms and during an alarm between two rounds, it also reads one leg's current or one of the sensors' settings (`SensorWatch`).
+  Behind that, outside an alarm, it reads both sides' sums for the step rate limit: two transfers under one hold of the bus, 0.24 ms, that leave the sensors' flags, limits and conversions as they are.
+  An alarm that comes meanwhile waits for one transfer at the most.
   It cuts when a leg passes 5 A in ten readings running, over a second (three stalled servos take 3.75 A), when a setting is not what was written, and when a sensor misses three readings running.
   A leg's current older than 0.3 s counts as none.
 - Simulated with a servo board's write before every round, the proofs keep a harmless alarm alive up to 0.17 ms a transfer (`test/test_overload_guard/`).
@@ -517,6 +519,13 @@ The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to
 
 - **Swing:** the feet follow the tuner's own path: straight and even on the floor, and in the air a curve that leaves and meets the floor at the floor's speed.
 - **Speed:** a stick scales the stroke at the gait's own cadence, and the speed slider gives 60 % of the full stroke at its default and all of it at its end.
+  In `main-board-measure` the slider sets the step rate at the full stroke instead, 60 % at its default and never under 40 % (`slowing`).
+- **Step rate limit:** the robot slows its steps before its currents reach the overload alarm (`StepRateLimit` in `include/power/step_rate_limit.h`).
+  Step rate is what counts: in MuJoCo a sprint of 20.1 A peaked at 17.8 A with 40 % of its stroke and at 13.1 A with 40 % of its step rate.
+  Each gait starts at 40 % of its rate after a boot and rises once a half cycle by 2 % for every ampere the highest total read in it left under 17 A.
+  A total over 17 A, or a leg over 5 A in five readings running, takes 15 % off and holds it there for 20 s.
+  The rate reached is kept from one walk to the next, for each gait on its own.
+  It cannot answer a peak that is under way, so the alarm remains the protection; `main-board-measure` and robots without current sensors walk without it.
 - **Posture:** each gait walks on feet and a height of its own, so in `WALK` the height, feet distance, step height, stride and climb of a command change nothing, and the app hides them.
 - **Heading hold:** `RUN` and `SPRINT` veer, most of all sideways, and the feet's own yaw does not show it: with the simulated IMU the hold cut a sideways run's 18 degrees in 5 s to 1, and without one it cannot, which is the main board's case until its IMU has a driver.
 - **Between gaits:** the robot steps to the gait's feet before it walks, on a duty of at least `WALK`'s, since `RUN` has moments with no foot on the floor.
