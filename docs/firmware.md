@@ -33,6 +33,7 @@ Paths are relative to `firmware/` unless they start at the repository root.
 | Shared I2C bus | `include/peripherals/i2c_bus.h` |
 | I2C scan | `include/peripherals/i2c_scan.h` |
 | I2C error counts and bus recovery | `include/peripherals/i2c_health.h` |
+| Board description: pins, addresses, servo channels, fitted parts | `include/board.h` |
 | Servo board write backoff and restart | `include/peripherals/servo_board.h` |
 | Status LED | `include/peripherals/status_led.h`, `include/peripherals/status_led_pattern.h` |
 | Transport base and protobuf dispatch | `include/communication/comm_base.hpp`, `include/communication/proto_helpers.h` |
@@ -400,8 +401,14 @@ So after a failure with SDA low and SCL high the bus releases its pins, gives up
 Only the core that opened the bus recovers it, as starting the bus binds its interrupt to the core that starts it: a failure on the other core leaves the once-a-second slot to the owner core's next transfer, which finds the same held SDA.
 A held SCL is clock stretching or a device without power clamping the lines, which pulses cannot free.
 
+`I2CBus` has two instances: `instance()` on port 0, the servo boards' and the motion sensors', and `camera()` on port 1.
+On the present board the camera's driver opens port 1 itself and `camera()` stays closed.
+A board whose sensors share the camera's pins sets `cameraSharesBus` in `include/board.h`: `camera()` then opens the bus and the camera's driver uses it.
+That bus is not recovered from a held SDA, since a recovery deletes the driver's bus and the driver refuses that while the camera's device is on it.
+Its errors are counted but not yet part of the analytics, and an I2C scan covers `instance()` alone.
+
 Each PCA9685 is a `ServoBoard` with its own write backoff, so a board that stops answering neither stalls the control loop nor stops the other board's writes.
-After three failed writes in a row a board is tried every 500 ms, and on every tick again once it answers.
+After three failed writes in a row a board is tried every 500 ms, and on each of its turns again once it answers.
 A board that answers again without auto-increment in MODE1 lost power, so it is started again: asleep, prescale set, the current pose written into its channels, and woken only if the servos were active.
 A board that did not answer at boot is started the same way when it first answers.
 
@@ -484,7 +491,7 @@ The robot cannot measure its servos' supply: a supply that is cut while the boar
 
 ## Status LED
 
-The board's WS2812 on `WS2812_PIN` (GPIO 48) shows the motion mode and whether a client is connected.
+The board's WS2812 (GPIO 48) shows the motion mode and whether a client is connected.
 
 | Mode | Colour |
 | --- | --- |
@@ -569,6 +576,10 @@ Per-tick telemetry (`include/telemetry/telemetry.h`) is recorded by the control 
 Each `TickSample` also carries the tick's servo write: the 18 pulses written or meant to be written (`pwm`, in PCA9685 counts), the time the write took (`servo_write_us`) and each board's result (`servo_write_right`, `servo_write_left`).
 A board's result is `OK`, `FAILED` for a write it did not acknowledge, `SKIPPED` for one left out while the board backs off, which never reached the bus, `RESTARTED` for one it took after being started again, and `NONE` for a tick that wrote nothing: a mode that drives no servo, a `WALK_NN` tick on which the policy produced no angles, or a tick on which a servo calibration signal took over the pulses.
 A joint dragged in `IDLE` is its board's write of the tick: written to its one channel, backed off and started again as the motion's writes are, and reported for that board, the other board reporting `NONE`; `pwm` reports that servo's pulse alone, the other 17 as 0.
+The motion's pose goes to one board a tick, in turn, so a board is written every 10 ms and the other reports `NONE`: the servos take a pulse only every 20 ms, and the tick keeps the bus time of the second write.
+A pose therefore reaches one side a tick after the other at worst.
+The first pose after an activation goes to both boards on its own tick, and when the motion stops driving the servos, as on entering `IDLE`, the next tick writes the board the last pose had not reached.
+Switching the servos off, by `DEACTIVATED` or on the servo page, puts both boards to sleep at once.
 The centring writes both boards and is reported too.
 `link_lost` is set from the tick the dead-man stop zeroed the command until a command arrives or a goal takes the walk, so the tick it rises on is the tick the stop fired.
 `simulation/report_recording.py` lists the failed writes and the dead-man stops of a recording.
@@ -673,7 +684,7 @@ The service task, the bus workers and the transport tasks are not watched: none 
 The timeout has to exceed the longest stall of a tick that is not hung:
 
 - An I2C transfer waits at most 50 ms for the bus lock and 20 ms for the transfer (`include/peripherals/i2c_bus.h`).
-  A tick that reads the IMU and the magnetometer and writes both boards makes about seven transfers, 140 ms when each times out on a held bus; a board that has failed three times in a row is then skipped.
+  A tick that reads the IMU and the magnetometer and writes both boards, as the first pose after an activation does, makes about seven transfers, 140 ms when each times out on a held bus; a board that has failed three times in a row is then skipped.
   The worst tick wakes both boards and restarts both on their first write, some 31 transfers: about 2.2 s if every one of them also waits out the lock.
 - Entering or leaving `DEACTIVATED` sleeps 5 ms per board.
 - The control task reads and writes no flash: animation clips are loaded by the adapter tasks, and the control task takes the clip lock without waiting.
@@ -730,7 +741,7 @@ Delete the generated file before rebuilding, and check that the option arrived w
 
 ## Build configuration
 
-- `platformio.ini` (repository root): the board environment, pins and hardware flags such as `USE_CAMERA`, the partition table, and the build scripts.
+- `platformio.ini` (repository root): the board environment, the board it builds for (`HEXAPOD_BOARD`, a name in `include/board.h`) and hardware flags such as `USE_CAMERA`, the partition table, and the build scripts.
 - `features.ini`: feature flags (`USE_SERIAL_LINK`, `USE_POLICY`, `USE_MPU6050`, `USE_MAG`, `USE_ESPNOW`, `ESPNOW_WIFI_CHANNEL`, `EMBED_WEBAPP`) and the debug-only `DEBUG_HANG_CONTROL_S` (Task watchdog); `include/feature_flags.h` supplies the defaults and `FT_ENABLED`.
 - `factory_settings.ini`: factory defaults for settings.
 - `sdkconfig.defaults` (repository root): ESP-IDF options (1 kHz FreeRTOS tick for the 5 ms loop, PSRAM, BLE and WiFi memory placement, rollback, core dumps, the task watchdog's panic).

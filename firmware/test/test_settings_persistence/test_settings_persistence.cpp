@@ -175,12 +175,12 @@ void test_an_unloadable_file_is_kept_over_an_older_backup() {
     write(FILE_PATH, unloadable);
     {
         Robot robot;
-        TEST_ASSERT_EQUAL(SDA_PIN, robot.settings().sda);
+        TEST_ASSERT_EQUAL(board::BOARD.servoBus.sda, robot.settings().sda);
     }
     TEST_ASSERT_TRUE(contents(BACKUP_PATH) == unloadable);
     Robot restarted;
-    TEST_ASSERT_EQUAL(SDA_PIN, restarted.settings().sda);
-    TEST_ASSERT_EQUAL(SCL_PIN, restarted.settings().scl);
+    TEST_ASSERT_EQUAL(board::BOARD.servoBus.sda, restarted.settings().sda);
+    TEST_ASSERT_EQUAL(board::BOARD.servoBus.scl, restarted.settings().scl);
     TEST_ASSERT_TRUE(contents(BACKUP_PATH) == unloadable);
 }
 

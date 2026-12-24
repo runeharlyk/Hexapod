@@ -13,11 +13,13 @@
 #include <atomic>
 #include <cstdio>
 
+#include <board.h>
 #include <communication/webserver.h>
+#include <peripherals/i2c_bus.h>
 #include <settings/camera_settings.h>
 #include <template/stateful_service.h>
 
-// ESP32-S3-EYE pin map, JPEG in PSRAM, streamed as MJPEG over HTTP. Init is non-fatal.
+// JPEG in PSRAM, streamed as MJPEG over HTTP. Init is non-fatal.
 namespace camera_service {
 
 inline const char *TAG = "Camera";
@@ -76,20 +78,28 @@ inline bool init(StatefulService<CameraSettings> &stored) {
     camera_config_t config = {};
     config.pin_pwdn = -1;
     config.pin_reset = -1;
-    config.pin_xclk = 15;
-    config.pin_sccb_sda = 4;
-    config.pin_sccb_scl = 5;
-    config.pin_d7 = 16;
-    config.pin_d6 = 17;
-    config.pin_d5 = 18;
-    config.pin_d4 = 12;
-    config.pin_d3 = 10;
-    config.pin_d2 = 8;
-    config.pin_d1 = 9;
-    config.pin_d0 = 11;
-    config.pin_vsync = 6;
-    config.pin_href = 7;
-    config.pin_pclk = 13;
+    constexpr board::I2cPins bus = board::BOARD.cameraBus;
+    if (board::BOARD.cameraSharesBus) {
+        if (!I2CBus::camera().isInitialized())
+            I2CBus::camera().begin(static_cast<gpio_num_t>(bus.sda), static_cast<gpio_num_t>(bus.scl), 400000);
+        config.pin_sccb_sda = config.pin_sccb_scl = -1; // esp32-camera then uses the open bus of sccb_i2c_port
+    } else {
+        config.pin_sccb_sda = bus.sda;
+        config.pin_sccb_scl = bus.scl;
+    }
+    constexpr const board::CameraPins &pins = board::BOARD.camera;
+    config.pin_xclk = pins.xclk;
+    config.pin_d7 = pins.data[7];
+    config.pin_d6 = pins.data[6];
+    config.pin_d5 = pins.data[5];
+    config.pin_d4 = pins.data[4];
+    config.pin_d3 = pins.data[3];
+    config.pin_d2 = pins.data[2];
+    config.pin_d1 = pins.data[1];
+    config.pin_d0 = pins.data[0];
+    config.pin_vsync = pins.vsync;
+    config.pin_href = pins.href;
+    config.pin_pclk = pins.pclk;
     config.xclk_freq_hz = 20000000;
     config.ledc_timer = LEDC_TIMER_0;
     config.ledc_channel = LEDC_CHANNEL_0;
@@ -100,7 +110,7 @@ inline bool init(StatefulService<CameraSettings> &stored) {
     config.fb_count = 2;
     config.fb_location = CAMERA_FB_IN_PSRAM;
     config.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
-    config.sccb_i2c_port = 1; // main peripheral bus owns I2C_NUM_0; keep SCCB on port 1
+    config.sccb_i2c_port = I2CBus::CAMERA_PORT;
 
     xSemaphoreTake(sensorMutex, portMAX_DELAY);
     const esp_err_t err = esp_camera_init(&config);

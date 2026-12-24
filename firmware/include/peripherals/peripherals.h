@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 
+#include <board.h>
 #include <feature_flags.h>
 #include <message_types.h>
 #include <peripherals/i2c_bus.h>
@@ -20,13 +21,6 @@
 #include <peripherals/drivers/hmc5883.h>
 #endif
 
-#ifndef SDA_PIN
-#define SDA_PIN 47
-#endif
-#ifndef SCL_PIN
-#define SCL_PIN 21
-#endif
-
 class Peripherals {
   public:
     void begin() {
@@ -38,7 +32,7 @@ class Peripherals {
                                      (uint32_t)cfg.frequency);
         }
 #if FT_ENABLED(USE_MPU6050)
-        _imuReady = _imu.begin();
+        _imuReady = board::BOARD.mpu6050 && _imu.begin();
         if (!_imuReady)
             ESP_LOGW(TAG, "MPU6050 init failed");
         else
@@ -54,7 +48,7 @@ class Peripherals {
         }
 #endif
 #if FT_ENABLED(USE_MAG)
-        _magReady = _mag.begin();
+        _magReady = board::BOARD.hmc5883 && _mag.begin();
         if (!_magReady)
             ESP_LOGW(TAG, "HMC5883 init failed");
         else
