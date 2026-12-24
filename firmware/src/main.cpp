@@ -22,6 +22,9 @@
 #include <event_bus.h>
 #include <message_types.h>
 #include <utils/timing.h>
+#if MAPPING_BENCH
+#include <mapping/bench.h>
+#endif
 
 static const char *TAG = "main";
 
@@ -304,6 +307,15 @@ static void serviceLoop(void *) {
 
 extern "C" void app_main() {
     ESP_LOGI(TAG, "Booting %s (ESP-IDF)", APP_NAME);
+#if MAPPING_BENCH
+    for (;;) {
+        mapping::bench::run(esp_timer_get_time, [](auto... line) {
+            std::printf(line...);
+            std::printf("\n");
+        });
+        vTaskDelay(pdMS_TO_TICKS(5000));
+    }
+#endif
     esp_log_level_set("NimBLE", ESP_LOG_WARN); // NimBLE logs every notify at INFO, a flood
     initNvs();
 
