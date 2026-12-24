@@ -93,6 +93,8 @@ class ServoController {
         _right = _left = socket_message_ServoWrite_SERVO_WRITE_OK;
     }
     void updateServoState() {}
+    // The robot's controller writes one board a tick; this stand-in gives every servo its angle at once.
+    void finishPose() {}
     // As the robot's controller does: a tick that sends nothing reports no write, and one that does reports it
     // succeeded on each board it wrote, which this stand-in never fails.
     void startTick() { _right = _left = socket_message_ServoWrite_SERVO_WRITE_NONE; }

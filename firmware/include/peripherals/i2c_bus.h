@@ -39,12 +39,23 @@ class I2CBus {
     };
 
   public:
+    static constexpr i2c_port_t CAMERA_PORT = I2C_NUM_1;
+
+    // The bus of the servo boards and the motion sensors, the control loop's.
     static I2CBus& instance() {
-        static I2CBus inst;
+        static I2CBus inst(I2C_NUM_0, true);
         return inst;
     }
 
-    esp_err_t begin(gpio_num_t sda, gpio_num_t scl, uint32_t freq = 100000, i2c_port_t port = I2C_NUM_0) {
+    // The bus on the camera's pins, for a board whose sensors share them (board.h); on any other board the camera's
+    // driver holds this port itself, and the bus stays closed. A recovery deletes the driver's bus and opens it again,
+    // which the driver refuses while the camera's device is on it, so this one is never recovered.
+    static I2CBus& camera() {
+        static I2CBus inst(CAMERA_PORT, false);
+        return inst;
+    }
+
+    esp_err_t begin(gpio_num_t sda, gpio_num_t scl, uint32_t freq = 100000) {
         Lock lock(_mutex);
         if (!lock.held()) return ESP_ERR_TIMEOUT;
 
@@ -52,13 +63,12 @@ class I2CBus {
             end();
         }
 
-        _port = port;
         _sda = sda;
         _scl = scl;
         _freq = freq;
 
         i2c_master_bus_config_t bus_cfg = {};
-        bus_cfg.i2c_port = port;
+        bus_cfg.i2c_port = _port;
         bus_cfg.sda_io_num = sda;
         bus_cfg.scl_io_num = scl;
         bus_cfg.clk_source = I2C_CLK_SRC_DEFAULT;
@@ -156,7 +166,8 @@ class I2CBus {
     }
 
   private:
-    I2CBus() : _mutex(xSemaphoreCreateRecursiveMutex()) {}
+    I2CBus(i2c_port_t port, bool recovers)
+        : _mutex(xSemaphoreCreateRecursiveMutex()), _port(port), _recovers(recovers) {}
     ~I2CBus() {
         end();
         vSemaphoreDelete(_mutex);
@@ -165,7 +176,8 @@ class I2CBus {
     I2CBus& operator=(const I2CBus&) = delete;
 
     SemaphoreHandle_t _mutex;
-    i2c_port_t _port = I2C_NUM_0;
+    const i2c_port_t _port;
+    const bool _recovers;
     gpio_num_t _sda = GPIO_NUM_NC;
     gpio_num_t _scl = GPIO_NUM_NC;
     uint32_t _freq = 100000;
@@ -207,7 +219,7 @@ class I2CBus {
         const bool sclLow = gpio_get_level(_scl) == 0;
         _errors.count(addr, i2c_health::classify(err == ESP_ERR_TIMEOUT, elapsedUs, TRANSFER_TIMEOUT_MS,
                                                  portTICK_PERIOD_MS, sdaLow, sclLow));
-        if (_recovery.due(sdaLow, sclLow, esp_timer_get_time(), xPortGetCoreID())) recover();
+        if (_recovers && _recovery.due(sdaLow, sclLow, esp_timer_get_time(), xPortGetCoreID())) recover();
     }
 
     struct BusPins {
@@ -227,7 +239,6 @@ class I2CBus {
     void recover() {
         const gpio_num_t sda = _sda, scl = _scl;
         const uint32_t freq = _freq;
-        const i2c_port_t port = _port;
         end();
         BusPins pins {sda, scl};
         pins.sda(true);
@@ -236,7 +247,7 @@ class I2CBus {
         gpio_set_direction(scl, GPIO_MODE_INPUT_OUTPUT_OD);
         const int pulses = i2c_health::clockOut(pins);
         ESP_LOGW(TAG, "SDA was held low; clocked the bus free with %d pulse(s)", pulses);
-        if (begin(sda, scl, freq, port) != ESP_OK) ESP_LOGE(TAG, "The bus did not start again after a recovery");
+        if (begin(sda, scl, freq) != ESP_OK) ESP_LOGE(TAG, "The bus did not start again after a recovery");
     }
 
     esp_err_t ensureDevice(uint8_t addr, i2c_master_dev_handle_t& out) {
