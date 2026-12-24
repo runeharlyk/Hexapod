@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <deque>
 #include <imu_frame.h>
 #include <peripherals/drivers/lsm6dsv16x.h>
