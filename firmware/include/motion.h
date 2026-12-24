@@ -634,11 +634,11 @@ class MotionService {
 
     // Adapter task: the reply to a goal, 202 when the control task is to walk it from its next tick. A malformed goal
     // or style is 400, a robot that is neither standing nor walking 409, and so is a style judged in a stance another
-    // client changed meanwhile; a style whose speed envelope is empty 422: TUNED and the new robot's gaits, which have
-    // none, a gait of other legs, AUTO in the crab, or
-    // a posture none of whose cells walks the goal's axes, and a goal while the handheld drives 423. The style's
-    // posture is clamped as the sliders' is, in the stance selected, and its sticks are the goal's. A goal accepted
-    // while another runs replaces it. `takeovers` is MotionInbox::postGoal's.
+    // client changed meanwhile; a style whose speed envelope is empty 422: TUNED, which has none, a gait of
+    // other legs, one of the new robot's other than WALK, AUTO in the crab, or a posture none of whose cells walks the
+    // goal's axes, and a goal while the handheld drives 423. The style's posture is clamped as the sliders' is, in the
+    // stance selected, and its sticks are the goal's. A goal accepted while another runs replaces it. `takeovers` is
+    // MotionInbox::postGoal's.
     int startGoal(const Goal &goal, const CommandMsg &style, GaitType gait, GoalOwner owner,
                   std::optional<uint32_t> takeovers = std::nullopt) {
         CommandMsg s = style;
