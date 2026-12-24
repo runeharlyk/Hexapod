@@ -585,6 +585,6 @@ message Message {
     api.APSettings ap_settings = 313;                  // observable settings: pushed on every write
     api.MDNSSettings mdns_settings = 314;              // observable settings: pushed on every write
     api.CameraSettings camera_settings = 315;          // observable settings: pushed on every write
-    PowerStatus power_status = 320;  // observable status: pushed on change, figures once a second at the most
+    PowerStatus power_status = 322;  // observable status: pushed on change, figures once a second at the most
   }
 }

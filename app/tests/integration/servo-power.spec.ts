@@ -17,7 +17,7 @@ test('the controller says why the robot sat down', async ({ page }) => {
   await serveStockRobot(page, robot)
   await page.goto(`${base}/controller`)
   await expect(page.getByRole('combobox', { name: 'Stance', exact: true })).toBeVisible()
-  await expect.poll(() => robot.received.some(({ subNotif }) => subNotif?.tag === 320)).toBe(true)
+  await expect.poll(() => robot.received.some(({ subNotif }) => subNotif?.tag === 322)).toBe(true)
 
   robot.set(PowerStatus, {
     ...POWERED,

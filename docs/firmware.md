@@ -442,7 +442,7 @@ While the servos run the sensors measure currents alone, so a leg whose voltage 
 - a low battery: under 6.9 V at the start, or under 6.5 V for 3 s, latched until the next start.
 
 When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
-Whoever holds the controller is told why: `PowerStatus` (`Message` 320, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice.
+Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice.
 A reason is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
 On the robot in use the message stays zero and the app shows nothing.
 A low battery on battery power then ends in deep sleep, half a second after its reason went out, without a wake-up source; the switch or the reset button starts the robot again.
