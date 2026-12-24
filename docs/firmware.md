@@ -488,6 +488,12 @@ Only a reset of the whole chip, the reset button's or a power loss's, lets the r
 - `status` reads the battery, the reasons, the legs' currents and the alarm line, and `scan` the addresses on both buses.
 - `restart`, `crash` and `hang` show whether the 6 V falls whenever the processor stops.
 
+**Measuring the servos' currents** on the walking robot has its own build too, `pio run -e main-board-measure`: the normal firmware, whose `overload` task keeps every reading it makes (`include/power/current_record.h`).
+Its sensors call from 8.5 A a side instead of 9.5, so no total from 17 A on goes unrecorded; the cuts are the normal build's.
+The record lies in 2 MB of PSRAM, enough for over a minute of a lasting alarm, spans any number of runs, and once full counts what it could not keep.
+With the servos off, `simulation/main_board_currents.py save <file>` fetches it as a CSV file, prints each run's highest total, longest time above 17 A and 19 A, highest leg and end, and clears it.
+An overload cut without an overload in the record is marked as a timing cut: the readings came too late, so the run says nothing about the gait.
+
 ## Legs (main board)
 
 `include/leg_design.h` holds the geometry, joint travel, servo signs, centre angles, stand and link radii of the main board's robot, which `newLegs` in `include/board.h` puts in the place of the first robot's.

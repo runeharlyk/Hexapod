@@ -12,6 +12,7 @@
 
 #include <board.h>
 #include <peripherals/i2c_bus.h>
+#include <power/current_log.h>
 #include <power/leg_supplies.h>
 #include <power/sensor_reader.h>
 
@@ -129,6 +130,11 @@ struct Machine {
         });
     }
     void cut() { servo_supply::cut(); }
+    void note(const OverloadGuard::Reading &reading, int64_t startedAt, std::optional<int> value) {
+#if CURRENT_LOG
+        current_log::record.reading(reading, startedAt, value);
+#endif
+    }
 };
 
 // Its own stack is internal, as a task's that must not wait for the PSRAM.
@@ -156,6 +162,9 @@ void readerLoop(void *starter) {
 namespace overload_alarm {
 
 bool begin() {
+#if CURRENT_LOG
+    current_log::begin();
+#endif
     uint32_t started = 0;
     if (xTaskCreatePinnedToCore(readerLoop, "overload", 3072, xTaskGetCurrentTaskHandle(), PRIORITY, nullptr, CORE) !=
         pdPASS)
@@ -175,6 +184,9 @@ void watch() {
 }
 
 bool raise() {
+#if CURRENT_LOG
+    current_log::record.on(now());
+#endif
     return locked([] {
         if (watched.guard.watching()) servo_supply::raise();
         return watched.guard.watching();
@@ -197,6 +209,9 @@ bool enableOutputs() {
 }
 
 void release() {
+#if CURRENT_LOG
+    current_log::record.ended(now(), cause());
+#endif
     locked([] {
         watched.sensors.restart(now());
         watched.guard.release();

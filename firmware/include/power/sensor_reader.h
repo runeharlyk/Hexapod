@@ -16,7 +16,7 @@ struct OverloadWatch {
 /**
  * The task that reads the current sensors, whenever the guard asks for a proof and by the clock (sensor_watch.h), so a
  * lasting alarm does not keep the slower checks from running. The machine is its clock, its lock, its timer and its way
- * to cut: overload_alarm.cpp's on the robot, a simulated one in the host tests.
+ * to cut, and is told every reading: overload_alarm.cpp's on the robot, a simulated one in the host tests.
  */
 template <typename Machine>
 class SensorReader {
@@ -62,11 +62,13 @@ class SensorReader {
                 _machine.locked([&](OverloadWatch& watch) {
                     watch.guard.sumRead(reading->index, startedAt, milliamps, _machine.now());
                 });
+                _machine.note(*reading, startedAt, milliamps);
             } else {
                 const std::optional<int> milliamps = _legs.milliamps(reading->index);
                 _machine.locked([&](OverloadWatch& watch) {
                     watch.guard.legRead(reading->index, startedAt, milliamps, _machine.now());
                 });
+                _machine.note(*reading, startedAt, milliamps);
             }
         }
     }
@@ -76,6 +78,7 @@ class SensorReader {
         const Ina3221::Flags flags = _legs.side(side).flags();
         const auto over = flags.settings == Ina3221::Check::RIGHT ? std::optional(flags.over) : std::nullopt;
         _machine.locked([&](OverloadWatch& watch) { watch.guard.flagsRead(side, startedAt, over, _machine.now()); });
+        _machine.note({OverloadGuard::Reading::FLAGS, side}, startedAt, over);
         return flags.settings;
     }
 
@@ -87,8 +90,10 @@ class SensorReader {
             starting = watch.guard.starting();
         });
         if (turn.what == SensorWatch::Turn::LEG) {
+            const int64_t startedAt = _machine.now();
             const std::optional<int> milliamps = _legs.milliamps(turn.leg);
             judge([&](SensorWatch& sensors) { return sensors.legRead(turn.leg, milliamps, _machine.now()); });
+            _machine.note({OverloadGuard::Reading::LEG, turn.leg}, startedAt, milliamps);
         } else if (!starting) { // the settings change meanwhile (LegSupplies::check)
             // The mask's comes with its flags, which the guard must not miss.
             const Ina3221::Check found = Ina3221::isMask(turn.setting)

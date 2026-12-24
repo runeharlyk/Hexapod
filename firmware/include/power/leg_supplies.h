@@ -19,8 +19,13 @@
  */
 class LegSupplies {
   public:
-    static constexpr Ina3221::Limits LIMITS {.sum = OverloadGuard::SIDE_LIMIT_MA,
-                                             .channel = OverloadGuard::LEG_LIMIT_MA};
+#if CURRENT_LOG
+    // Sooner than the guard needs, so no total from 17 A on goes unrecorded (current_record.h).
+    static constexpr int SIDE_ALARM_MA = 8500;
+#else
+    static constexpr int SIDE_ALARM_MA = OverloadGuard::SIDE_LIMIT_MA;
+#endif
+    static constexpr Ina3221::Limits LIMITS {.sum = SIDE_ALARM_MA, .channel = OverloadGuard::LEG_LIMIT_MA};
     // What the servos may get, around the supplies' 6.0 V.
     static constexpr int MIN_MV = 5500;
     static constexpr int MAX_MV = 6600;

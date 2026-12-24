@@ -20,6 +20,7 @@
 #include <communication/webserver.h>
 #include <peripherals/status_led.h>
 #include <power/bench.h>
+#include <power/current_log.h>
 #include <power/flash_writes.h>
 #include <power/power_service.h>
 #include <camera_service.h>
@@ -155,6 +156,9 @@ static void setupServer() {
     ota_service::registerRoutes(server);
 #if BENCH_COMMANDS
     bench::registerRoutes(server);
+#endif
+#if CURRENT_LOG
+    current_log::registerRoutes(server);
 #endif
 #if USE_CAMERA
     camera_service::registerRoutes(server);

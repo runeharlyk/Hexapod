@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <power/current_record.h>
 #include <power/sensor_reader.h>
 #include <utility>
 
@@ -43,6 +44,7 @@ struct Sim {
 
     std::optional<int64_t> alarmAt, cutAt;
     int rounds = 0;
+    CurrentRecord record; // the measuring build's
 
     Sim() {
         begun = host_clock::nowUs();
@@ -63,6 +65,9 @@ struct Sim {
         act(watch);
     }
     void cut() { cutAt = now(); }
+    void note(const OverloadGuard::Reading& reading, int64_t startedAt, std::optional<int> value) {
+        record.reading(reading, startedAt, value);
+    }
 
     void run(int64_t until) {
         while (now() < until) {
@@ -520,6 +525,57 @@ void test_old_currents_are_none() {
     TEST_ASSERT_FALSE(rounds.watch.milliamps(rounds.now).has_value());
 }
 
+// A total of 18 A for 2 ms, a leg of 7.6 A for 0.4 ms, and nothing in between.
+void test_the_record_holds_every_reading_with_its_time() {
+    using What = CurrentRecord::What;
+    Sim sim;
+    CurrentRecord::Entry entries[2000];
+    sim.record.keepIn(entries, 2000);
+    sim.load = [](int64_t at) {
+        if (at >= 20000 && at < 22000) return sides(9900, 8100);
+        if (at >= 40000 && at < 40400) return Legs {0, 0, 0, 0, 7600, 0};
+        return sides(600, 300);
+    };
+    sim.run(60000);
+    TEST_ASSERT_FALSE(sim.cutAt.has_value());
+
+    int rights = 0, lefts = 0;
+    int64_t lastAt = 0, longestGap = 0;
+    bool legSeen = false, flagSeen = false, quietLegSeen = false;
+    for (size_t i = 0; i < sim.record.size(); i++) {
+        const CurrentRecord::Entry& entry = entries[i];
+        const int64_t at = entry.atUs;
+        if (entry.what == What::SUM && at < 30000) {
+            TEST_ASSERT_GREATER_OR_EQUAL(20000, at);
+            if (entry.value == (entry.index == 0 ? 9900 : 8100)) {
+                (entry.index == 0 ? rights : lefts)++;
+                if (lastAt) longestGap = std::max(longestGap, at - lastAt);
+                lastAt = at;
+            }
+        }
+        legSeen |= entry.what == What::LEG && entry.index == 4 && entry.value == 7600 && at > 40000 && at < 41000;
+        flagSeen |= entry.what == What::OVER && entry.index == 1 && entry.value == 0b010 && at > 40000 && at < 41000;
+        quietLegSeen |= entry.what == What::LEG && entry.value == 200;
+    }
+    TEST_ASSERT_GREATER_OR_EQUAL(2, rights);
+    TEST_ASSERT_GREATER_OR_EQUAL(2, lefts);
+    TEST_ASSERT_LESS_OR_EQUAL(700, longestGap);
+    TEST_ASSERT_TRUE(flagSeen);
+    TEST_ASSERT_TRUE(quietLegSeen);
+    TEST_ASSERT_TRUE(legSeen);
+}
+
+void test_a_sensor_without_an_answer_is_recorded_as_such() {
+    Sim sim;
+    CurrentRecord::Entry entries[100];
+    sim.record.keepIn(entries, 100);
+    bus().absent = {SENSORS[0], SENSORS[1]};
+    sim.load = [](int64_t) { return sides(10000, 0); };
+    sim.run(2000);
+    TEST_ASSERT_GREATER_THAN(0, sim.record.size());
+    for (size_t i = 0; i < sim.record.size(); i++) TEST_ASSERT_EQUAL(CurrentRecord::NO_ANSWER, entries[i].value);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_a_harmless_alarm_keeps_the_supply_for_as_long_as_it_lasts);
@@ -547,5 +603,7 @@ int main() {
     RUN_TEST(test_a_leg_over_5_a_for_a_second_is_cut_and_no_other_load_is);
     RUN_TEST(test_peaks_and_readings_far_apart_do_not_add_up);
     RUN_TEST(test_old_currents_are_none);
+    RUN_TEST(test_the_record_holds_every_reading_with_its_time);
+    RUN_TEST(test_a_sensor_without_an_answer_is_recorded_as_such);
     return UNITY_END();
 }

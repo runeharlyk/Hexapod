@@ -123,4 +123,4 @@ jobs:
       # The new robot's board exists only as a drawing, so nothing else would notice that its build broke.
       # Last, as PlatformIO deletes the build folder when the first build's generated sources change its file list.
       - name: Build main-board
-        run: pio run -e main-board -e main-board-bench
+        run: pio run -e main-board -e main-board-bench -e main-board-measure

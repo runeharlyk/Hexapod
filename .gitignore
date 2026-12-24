@@ -4,6 +4,7 @@ sdkconfig.esp32-wroom-camera
 sdkconfig.esp32-wroom-camera-hang
 sdkconfig.main-board
 sdkconfig.main-board-bench
+sdkconfig.main-board-measure
 # nanopb output, regenerated from platform_shared/*.proto by pre_build.py
 firmware/src/platform_shared/
 .vscode/.browse.c_cpp.db*
