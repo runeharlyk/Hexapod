@@ -218,6 +218,43 @@ void test_a_place_in_doubt_is_proved_before_the_map_is_drawn_again() {
     TEST_ASSERT_FALSE(walk.localizer->sure() && walk.error().x > 0.1f);
 }
 
+void test_a_robot_that_looks_to_and_fro_does_not_make_the_map_creep() {
+    constexpr float RATE = 0.4f, ASIDE = 30 * DEG;
+    for (unsigned seed = 1; seed <= SEEDS; seed++) {
+        Walk walk(lidar_room::furnished(), {-1.0f, -0.5f, 0}, seed);
+        walk.speed = 0;
+        walk.begin();
+        walk.turnRate = RATE;
+        float worst = 0;
+        for (int i = 0; i < 3000; i++) { // five minutes
+            walk.scan();
+            if (std::fabs(walk.body.yaw) > ASIDE) walk.turnRate = std::copysign(RATE, -walk.body.yaw);
+            worst = std::max(worst, std::hypot(walk.error().x, walk.error().y));
+        }
+        std::printf("to and fro for 5 min, noise %u: worst %.3f m off\n", seed, worst);
+        TEST_ASSERT_LESS_THAN_FLOAT(0.04f, worst);
+    }
+}
+
+// Not only when all of a scan is drawn: one cell never seen closes a goal.
+void test_a_turning_robot_draws_at_once_what_it_sees_for_the_first_time() {
+    Walk walk(lidar_room::furnished(), {-1.0f, 0, 0});
+    walk.speed = 0;
+    const lidar_room::Box screen {0.5f, 0.3f, 0.6f, 1.3f};
+    walk.rig.lidar.room.push_back(screen);
+    walk.begin();
+    const Cell cell = Grid::cellAt(inverse(walk.firstScan) * Point {1.2f, 1.1f});
+    const Point table {1.5f, 1.3f};
+    TEST_ASSERT_EQUAL(0, walk.localizer->map().value(cell));
+    TEST_ASSERT_EQUAL(0, occupiedAround(walk, table, 0.3f));
+    walk.rig.lidar.room.pop_back();
+    walk.turnRate = 0.4f;
+    walk.scans(5);
+    TEST_ASSERT_EQUAL(1, walk.localizer->map().writes());
+    TEST_ASSERT_TRUE(walk.localizer->map().free(cell));
+    TEST_ASSERT_GREATER_THAN(3, occupiedAround(walk, table, 0.3f));
+}
+
 // The feet walk on against something that holds the body: at 0.2 m/s the odometry leaves the room in 20 s.
 void test_a_robot_held_in_place_does_not_drag_the_map_along() {
     Walk walk(lidar_room::furnished(), {-1.0f, 0, 0});
@@ -343,6 +380,8 @@ int main() {
     RUN_TEST(test_a_person_who_leaves_leaves_no_wall);
     RUN_TEST(test_a_robot_set_down_elsewhere_is_lost_and_then_found);
     RUN_TEST(test_a_place_in_doubt_is_proved_before_the_map_is_drawn_again);
+    RUN_TEST(test_a_robot_that_looks_to_and_fro_does_not_make_the_map_creep);
+    RUN_TEST(test_a_turning_robot_draws_at_once_what_it_sees_for_the_first_time);
     RUN_TEST(test_a_robot_held_in_place_does_not_drag_the_map_along);
     RUN_TEST(test_a_robot_carried_slowly_keeps_its_place_and_its_map);
     RUN_TEST(test_a_robot_turned_slowly_by_hand_is_followed_by_the_scans);

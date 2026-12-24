@@ -44,14 +44,54 @@ class OccupancyMap {
     /** Writes a scan made with the robot at `robot`. Each cell changes once, however many beams cross it. */
     void write(const Scan& scan, const Pose& robot) {
         _written.reset();
-        const Point lidar = robot * scan.lidar;
-        const Cell from = Grid::cellAt(lidar);
+        const Cell from = Grid::cellAt(robot * scan.lidar);
         if (!Grid::contains(from)) return;
+        atReturns(scan, robot, [this](Cell c) { change(c, HIT); });
+        alongBeams(scan, robot, from, [this](Cell c) { change(c, -MISS); });
+        _writes++;
+    }
+
+    /**
+     * Takes from a scan only what it shows of cells never seen. A return beside something known is most likely that
+     * thing, seen a little off.
+     */
+    void fillIn(const Scan& scan, const Pose& robot) {
+        _written.reset();
+        const Cell from = Grid::cellAt(robot * scan.lidar);
+        if (!Grid::contains(from)) return;
+        atReturns(scan, robot, [this](Cell c) {
+            if (value(c) == 0 && !besideKnown(c)) change(c, HIT);
+        });
+        alongBeams(scan, robot, from, [this](Cell c) {
+            if (value(c) == 0) change(c, -MISS);
+        });
+    }
+
+  private:
+    template <typename Visit>
+    static void atReturns(const Scan& scan, const Pose& robot, Visit visit) {
         for (size_t i = 0; i < scan.count; i++) {
             if (!scan.points[i].solid) continue;
             const Cell hit = Grid::cellAt(robot * scan.points[i].at);
-            if (Grid::contains(hit)) change(hit, HIT);
+            if (Grid::contains(hit)) visit(hit);
         }
+    }
+
+    // Whether a cell next to it was occupied before the scan being written.
+    bool besideKnown(Cell c) const {
+        for (int row = -1; row <= 1; row++) {
+            for (int column = -1; column <= 1; column++) {
+                const Cell next {c.column + column, c.row + row};
+                if (Grid::contains(next) && occupied(next) && !_written[Grid::index(next)]) return true;
+            }
+        }
+        return false;
+    }
+
+    // Every cell a beam passed through.
+    template <typename Visit>
+    static void alongBeams(const Scan& scan, const Pose& robot, Cell from, Visit visit) {
+        const Point lidar = robot * scan.lidar;
         for (size_t i = 0; i < scan.count; i++) {
             const ScanPoint& point = scan.points[i];
             const Point end = robot * point.at;
@@ -60,14 +100,12 @@ class OccupancyMap {
             Grid::line(from, to, [&](Cell c) {
                 // The cell it ends in may hold what the beam met.
                 if (!Grid::contains(c) || c == to) return false;
-                change(c, -MISS);
+                visit(c);
                 return true;
             });
         }
-        _writes++;
     }
 
-  private:
     void change(Cell c, int by) {
         const size_t i = Grid::index(c);
         if (_written[i]) return;

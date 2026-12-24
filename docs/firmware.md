@@ -446,6 +446,7 @@ All but `mapping_service.h` is headers without ESP-IDF, so the host tests and th
 - `localizer.h` with `scan_matcher.h` corrects the odometry's pose by each scan.
   What a scan does not show, such as the way along a bare corridor, stays as the odometry tells.
   While the scans keep pulling the pose away from the odometry, which is a robot that is carried or held, the odometry counts less and nothing is drawn.
+  Once the robot has turned itself on the spot, all of a scan is drawn only every 10 s or after 5 cm, and the scans in between add only what was never seen: drawn as often as otherwise, a robot that looks to and fro makes its map and its place creep.
   After the robot was blind, in a mode that neither stands nor walks or without scans, its place counts as in doubt: nothing is drawn and no goal taken until five scans in a row agree with the map, and where they do not the place is lost.
 - `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
 - `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else and 0.50 m to a drop; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
