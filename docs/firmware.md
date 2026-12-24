@@ -547,7 +547,9 @@ The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to
   Each gait starts at 40 % of its rate after a boot and rises once a half cycle by 2 % for every ampere the highest total read in it left under 17 A.
   A total over 17 A, or a leg over 5 A in five readings running, takes 15 % off and holds it there for 20 s.
   The rate reached is kept from one walk to the next, for each gait on its own.
-  In MuJoCo `WALK` and `RUN` from rest to a full stick for 20 s stay under the alarm's 19 A with every servo assumed, but a sideways goal in `WALK` peaks at 19.7 A with the stiffest and strongest of them (full torque within 1 degree, 1.25 A stall), so a cut is possible there.
+  In MuJoCo `WALK` from rest to a full stick for 20 s stays under the alarm's 19 A with every servo assumed.
+  With the stiffest and strongest of them (full torque within 1 degree, 1.25 A stall) `RUN` and a sideways goal in `WALK` pass it for up to 2 ms, at 19.2 and 19.3 A, in 8 of 100 phases tried between the two servo chips and the control tick, so a cut is possible there.
+  With all servos' pulses starting at once that goal passes it in 88 of the 100, at up to 19.7 A for up to 7 ms.
   It cannot answer a peak that is under way, so the alarm remains the protection; `main-board-measure` and robots without current sensors walk without it.
 - **Goals:** only `WALK` walks them, at the rate the limit allows, and a goal's clock runs at that rate too.
   In MuJoCo goals of 0.1 to 1 m, 10 to 90 degrees and two arcs ended in one pass at 5 and 20 ms between pulses, within 8 mm on the odometry and 35 mm in truth (49 with the stiffest and strongest servo assumed), as slip is not measured.
