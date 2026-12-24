@@ -187,8 +187,9 @@ def load_test(robot):
 
 def test_the_load_test_passes_a_robot_the_lidar_costs_nothing_and_leaves_the_robot_alone():
     robot = FakeRobot()
-    phases, verdict, reasons = load_test(robot)
+    phases, verdict, reasons, checked = load_test(robot)
     assert (verdict, reasons) == ("PASS", [])
+    assert [(c.value, c.limit) for c in checked[:3]] == [(60_000, 20_480), (30_000, 8_192), (0, 1)]
     assert [p.lidar for p in phases] == [False, True, False, True]
     assert [p.scans > 0 for p in phases] == [False, True, False, True]
     assert all(p.busy_us == 900 * p.ticks for p in phases)
@@ -196,14 +197,14 @@ def test_the_load_test_passes_a_robot_the_lidar_costs_nothing_and_leaves_the_rob
 
 
 @pytest.mark.parametrize("robot, verdict, reason", [
-    (dict(overruns_with_lidar=20), "FAIL", "overruns rose"),
+    (dict(overruns_with_lidar=20), "FAIL", "overruns more"),
     (dict(dma_with_lidar=4_000), "FAIL", "largest DMA block"),
     (dict(scans_with_lidar=False), "INVALID", "no scans came"),
     (dict(mode=pb.DEACTIVATED), "INVALID", "STAND"),
     (dict(camera=False), "INVALID", "camera"),
 ])
 def test_the_load_test_names_what_is_wrong(robot, verdict, reason):
-    _, given, reasons = load_test(FakeRobot(**robot))
+    _, given, reasons, _ = load_test(FakeRobot(**robot))
     assert given == verdict
     assert len(reasons) == 1 and reason in reasons[0]
 

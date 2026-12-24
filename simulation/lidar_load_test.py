@@ -153,14 +153,47 @@ async def measure(robot: Robot, camera: Camera, lidar: bool, seconds: float) -> 
     )
 
 
-def judge(phases: list[Phase], with_camera: bool = True) -> tuple[str, list[str]]:
-    """PASS, FAIL or INVALID, and the reasons."""
+@dataclass
+class Check:
+    """One measured figure beside its limit, so that a result close to it shows."""
+    name: str
+    value: float
+    limit: float
+    at_least: bool  # else at most
+
+    @property
+    def ok(self) -> bool:
+        return self.value >= self.limit if self.at_least else self.value <= self.limit
+
+    def __str__(self) -> str:
+        return f"{self.name}: {self.value:.6g}, {'at least' if self.at_least else 'at most'} {self.limit:.6g}"
+
+
+def total(phases: list[Phase], name: str) -> float:
+    return sum(getattr(p, name) for p in phases)
+
+
+def checks(phases: list[Phase]) -> list[Check]:
     off = [p for p in phases if not p.lidar]
     on = [p for p in phases if p.lidar]
+    rate_off, rate_on = (total(of, "overruns") / total(of, "ticks") for of in (off, on))
+    noise = math.sqrt(sum(total(of, "overruns") / total(of, "ticks") ** 2 for of in (off, on)))
+    return [
+        Check("bytes of internal RAM free with scans", min(p.free_internal for p in on), MIN_FREE_INTERNAL, True),
+        Check("bytes in the largest DMA block with scans", min(p.dma_block for p in on), MIN_DMA_BLOCK, True),
+        # Over 1 per 1000, a rise that chance alone can make is allowed too.
+        Check("overruns more per 1000 ticks with scans", 1000 * (rate_on - rate_off),
+              1000 * max(MAX_EXTRA_OVERRUN_RATE, 3 * noise), False),
+        Check("revolutions a second", (total(on, "revolutions") + total(on, "missed_scans")) / total(on, "seconds"),
+              MIN_SCAN_HZ, True),
+        Check("% of the lidar's packets damaged (the data wire's length and ground)",
+              100 * total(on, "bad_packets") / max(total(on, "packets"), 1), 100 * MAX_BAD_PACKET_SHARE, False),
+    ]
 
-    def total(of: list[Phase], name: str) -> float:
-        return sum(getattr(p, name) for p in of)
 
+def judge(phases: list[Phase], with_camera: bool = True) -> tuple[str, list[str], list[Check]]:
+    """PASS, FAIL or INVALID, the reasons, and for a valid run every figure beside its limit."""
+    on = [p for p in phases if p.lidar]
     invalid = []
     modes = {mode for p in phases for mode in p.modes}
     servo_modes = {pb.ModesEnum.Name(mode) for mode in SERVO_MODES}
@@ -176,26 +209,11 @@ def judge(phases: list[Phase], with_camera: bool = True) -> tuple[str, list[str]
     elif total(on, "missed_scans") > MAX_MISSED_SHARE * (total(on, "scans") + total(on, "missed_scans")):
         invalid.append("the link dropped too many scans: move the robot closer to the access point")
     if invalid:
-        return "INVALID", invalid
+        return "INVALID", invalid, []
 
-    failed = []
-    if min(p.free_internal for p in on) < MIN_FREE_INTERNAL:
-        failed.append(f"less than {MIN_FREE_INTERNAL} bytes of internal RAM free with scans")
-    if min(p.dma_block for p in on) < MIN_DMA_BLOCK:
-        failed.append(f"the largest DMA block is under {MIN_DMA_BLOCK} bytes with scans")
-    rate_off = total(off, "overruns") / total(off, "ticks")
-    rate_on = total(on, "overruns") / total(on, "ticks")
-    noise = math.sqrt(total(off, "overruns") / total(off, "ticks") ** 2 + total(on, "overruns") / total(on, "ticks") ** 2)
-    allowed = max(MAX_EXTRA_OVERRUN_RATE, 3 * noise)
-    if rate_on - rate_off > allowed:
-        failed.append(f"overruns rose by {1000 * (rate_on - rate_off):.2f} per 1000 ticks, over the {1000 * allowed:.2f} "
-                      "that chance or the limit allows")
-    scan_hz = (total(on, "revolutions") + total(on, "missed_scans")) / total(on, "seconds")
-    if scan_hz < MIN_SCAN_HZ:
-        failed.append(f"only {scan_hz:.1f} revolutions a second, under {MIN_SCAN_HZ:g}")
-    if total(on, "bad_packets") > MAX_BAD_PACKET_SHARE * total(on, "packets"):
-        failed.append("more than 1 % of the lidar's packets arrived damaged: shorten the data wire or check its ground")
-    return ("FAIL", failed) if failed else ("PASS", [])
+    checked = checks(phases)
+    failed = [str(check) for check in checked if not check.ok]
+    return "FAIL" if failed else "PASS", failed, checked
 
 
 def report(phases: list[Phase]) -> str:
@@ -253,10 +271,13 @@ def main() -> int:
     except (OSError, TimeoutError, websockets.WebSocketException) as error:
         print(f"INVALID: the link to the robot failed: {error or type(error).__name__}")
         return 2
-    verdict, reasons = judge(phases, not args.no_camera)
+    verdict, reasons, checked = judge(phases, not args.no_camera)
     out = Path(args.out or f"lidar-load-{datetime.now():%Y%m%d-%H%M%S}.json")
-    out.write_text(json.dumps({"verdict": verdict, "reasons": reasons, "phases": [asdict(p) for p in phases]}, indent=1))
+    out.write_text(json.dumps({"verdict": verdict, "reasons": reasons, "checks": [asdict(c) for c in checked],
+                               "phases": [asdict(p) for p in phases]}, indent=1))
     print(report(phases))
+    if checked:
+        print("\nagainst the limits:" + "".join(f"\n  {'ok  ' if c.ok else 'FAIL'} {c}" for c in checked))
     print(f"\n{verdict}" + "".join(f"\n  - {reason}" for reason in reasons))
     print(f"figures in {out}")
     return {"PASS": 0, "FAIL": 1, "INVALID": 2}[verdict]
