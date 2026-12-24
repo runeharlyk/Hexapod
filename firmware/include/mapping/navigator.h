@@ -89,6 +89,7 @@ class Navigator {
   public:
     static constexpr float LONGEST_WALK_M = 1.0f;
     static constexpr float SHORTEST_WALK_M = 0.04f;
+    static constexpr float TURNING_SPEED = 1.0f; // of the gait's top: a turn stays on floor the robot knows
     static constexpr float REACHED_M = 0.08f;
     static constexpr float TURN_FIRST_RAD = 6 * PI / 180; // off its way by more, it turns before it walks
     // The way walked between a scan's first return and the robot at rest, and some to spare.
@@ -118,6 +119,7 @@ class Navigator {
     static constexpr float LONGER_M = 0.5f, NEARER_M = 0.05f;
     static constexpr int VAIN_MOVES = 4, MOST_NEW_WAYS = 10;
 
+    /** `speed` is that of its walks, as a share of the gait's top speed. */
     Navigator(const Footprint& footprint, float speed) : _footprint(footprint), _speed(speed) {}
 
     /** Heads for a new goal. The move under way, if any, is the caller's to end; so it is when stop() is called. */
@@ -329,7 +331,7 @@ class Navigator {
     MotionRequest turn(float angle, int64_t nowUs, const Pose& robot) {
         Goal goal;
         goal.kind = GoalKind::TURN;
-        goal.speed = _speed;
+        goal.speed = TURNING_SPEED;
         goal.angle = angle;
         return begin(goal, nowUs, robot);
     }
@@ -362,12 +364,13 @@ class Navigator {
         const float way = std::hypot(there.x, there.y);
         const float bearing = std::atan2(-there.x, there.y); // counter-clockwise from the front
         Goal goal;
-        goal.speed = _speed;
         if (std::fabs(bearing) > TURN_FIRST_RAD) {
             goal.kind = GoalKind::TURN;
+            goal.speed = TURNING_SPEED;
             goal.angle = bearing;
         } else {
             goal.kind = GoalKind::FORWARD;
+            goal.speed = _speed;
             goal.distance = std::min(way, LONGEST_WALK_M);
         }
         return goal;

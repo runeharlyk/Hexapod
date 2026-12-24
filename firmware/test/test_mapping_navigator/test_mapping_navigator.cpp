@@ -11,10 +11,11 @@ namespace {
 
 constexpr float DEG = PI / 180;
 constexpr int64_t SCAN_US = 100000;
+constexpr float WALKING_SPEED = 0.6f;
 
 /** The robot and its motion, moved by the test. */
 struct Play {
-    Navigator navigator {Footprint {}, 1.0f};
+    Navigator navigator {Footprint {}, WALKING_SPEED};
     Pose robot;
     GoalState motion = GoalState::IDLE;
     bool placeKnown = true;
@@ -53,13 +54,14 @@ struct Play {
 void setUp() {}
 void tearDown() {}
 
-void test_it_turns_to_the_way_and_walks_it_in_pieces() {
+void test_it_turns_to_the_way_at_full_speed_and_walks_it_in_pieces_at_its_own() {
     Play play;
     play.way = {{2.5f, 0}}; // at its right
     MotionRequest request = play.go({2.5f, 0});
     TEST_ASSERT_TRUE(request.start.has_value());
     TEST_ASSERT_EQUAL(int(GoalKind::TURN), int(request.start->kind));
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, -90 * DEG, request.start->angle); // clockwise
+    TEST_ASSERT_EQUAL_FLOAT(1, request.start->speed);
     play.motion = GoalState::RUNNING;
     TEST_ASSERT_FALSE(play.look().start.has_value());
     play.robot.yaw = -90 * DEG;
@@ -70,6 +72,7 @@ void test_it_turns_to_the_way_and_walks_it_in_pieces() {
         TEST_ASSERT_TRUE(request.start.has_value());
         TEST_ASSERT_EQUAL(int(GoalKind::FORWARD), int(request.start->kind));
         TEST_ASSERT_FLOAT_WITHIN(1e-3f, expected, request.start->distance);
+        TEST_ASSERT_EQUAL_FLOAT(WALKING_SPEED, request.start->speed);
         play.motion = GoalState::RUNNING;
         play.look();
         play.robot.x += expected;
@@ -425,7 +428,7 @@ void test_a_stopped_journey_says_why_and_a_new_goal_starts_afresh() {
 
 int main() {
     UNITY_BEGIN();
-    RUN_TEST(test_it_turns_to_the_way_and_walks_it_in_pieces);
+    RUN_TEST(test_it_turns_to_the_way_at_full_speed_and_walks_it_in_pieces_at_its_own);
     RUN_TEST(test_something_ahead_ends_the_walk_and_a_new_way_is_sought);
     RUN_TEST(test_before_a_thing_on_the_ground_it_backs_off_over_the_floor_it_came_by);
     RUN_TEST(test_what_lies_past_the_walks_end_does_not_stop_it);
