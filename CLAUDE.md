@@ -20,7 +20,10 @@ Replay, the speed model and the Python `Robot`'s simulation run no port: `src/si
 
 ### Firmware (run from repo root)
 ```sh
-pio run                         # build the only env, esp32-wroom-camera (ESP32-S3 WROOM cam)
+pio run                         # build the default env, esp32-wroom-camera (ESP32-S3 WROOM cam)
+pio run -e main-board           # build for the new robot's board, which exists only as a drawing
+pio run -e main-board-bench     # the same with the commands of its first power-on (simulation/main_board_bench.py)
+pio run -e main-board-measure   # the same with a record of the servos' currents (simulation/main_board_currents.py)
 pio run -t upload               # build + flash firmware
 pio run -t uploadfs             # build + flash the LittleFS filesystem image (firmware/data -> /config etc.)
 pio test -e native              # host unit tests for the gait/kinematics math (firmware/test/)
@@ -83,6 +86,7 @@ Read it before changing the firmware; what follows is only what an agent needs o
 - `MOTION_STATE` crosses the wire as its `ModesEnum` value and `GaitType` as its position, so firmware and app must be deployed together when those enums change.
   `MOTION_STATE`'s values are explicit because the proto reserves POSE's 2 (`firmware/include/motion_state_wire.h`, the app's `modeToWire`/`modeFromWire` in `app/src/lib/motion.ts`); never reuse 2 or close the gap.
   `simulation/tests/test_wire_golden.py` fails on any renumbered enum value or field until `simulation/gen_wire_golden.py` regenerates `platform_shared/wire_golden.json`.
+- The new robot's legs (`-e main-board`) are in `firmware/include/leg_design.h`; take a joint's travel, sign and centre angle through `jointTravel()`, `factoryDirection()` and `factoryCentreAngle()`, never from the first robot's constants.
 - Never hand-edit `firmware/include/gait_tuned.h` (from `simulation/export_gait.py`), `firmware/include/gait_envelope.h` (from `simulation/export_envelope.py`) or `firmware/include/policy/hexapod_policy.h` (from `simulation/export_policy.py`); regenerate them.
   The same holds for `firmware/include/gait_climb.h` (from `simulation/export_climb.py`).
 - Internal DMA RAM is the binding limit: measure with `logHeap()`, not `esp_get_free_heap_size()`, and delete the generated `sdkconfig.esp32-wroom-camera` after editing `sdkconfig.defaults`, or the change is silently ignored.

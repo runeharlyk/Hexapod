@@ -13,6 +13,8 @@
 
 class I2CScan {
   public:
+    explicit I2CScan(I2CBus& bus = I2CBus::instance()) : bus_(bus) {}
+
     // 0x00-0x07 and 0x78-0x7F are reserved by the I2C specification.
     static constexpr uint8_t FIRST = 0x08;
     static constexpr uint8_t LAST = 0x77;
@@ -55,7 +57,7 @@ class I2CScan {
         if (state == State::ABANDONED) state_.store(State::IDLE, std::memory_order_release);
         if (state != State::RUNNING) return;
         for (int i = 0; i < budget; i++) {
-            switch (I2CBus::instance().tryProbe(next_)) {
+            switch (bus_.tryProbe(next_)) {
                 case i2c_health::Probe::BUSY: return end(State::BUS_BUSY);
                 case i2c_health::Probe::FAULT: return end(State::BUS_FAULT);
                 case i2c_health::Probe::PRESENT: found_.addresses[found_.count++] = next_; break;
@@ -92,6 +94,7 @@ class I2CScan {
             state_.store(State::IDLE, std::memory_order_release);
     }
 
+    I2CBus& bus_;
     std::atomic<State> state_ {State::IDLE};
     uint8_t next_ = FIRST;
     Found found_;

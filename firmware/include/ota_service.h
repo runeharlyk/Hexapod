@@ -14,7 +14,6 @@
 #include <cstring>
 #include <functional>
 #include <memory>
-#include <atomic>
 #include <string>
 
 #include <after_reply.h>
@@ -22,6 +21,7 @@
 #include <ota_image.h>
 #include <message_types.h>
 #include <communication/webserver.h>
+#include <power/supply_claim.h>
 #include <platform_shared/message.pb.h>
 
 /*
@@ -37,7 +37,11 @@
  */
 namespace ota_service {
 
-inline std::atomic<bool> inProgress {false};
+// An update holds the servos' supply too (supply_claim.h), since an overload alarm would cut it at any load while the
+// flash is written: on a board that has one an update waits for the servos to be off, where any other switches them off
+// itself.
+inline bool inProgress() { return supplyClaim.heldBy(SupplyUser::UPDATE); }
+inline void ended() { supplyClaim.giveBack(SupplyUser::UPDATE); }
 
 // Frees internal RAM for the download task. Its 8 KB stack must be internal, as flash writes turn off
 // the cache PSRAM is reached through, and once the camera is up the robot has about 5 KB left.
@@ -64,21 +68,21 @@ inline void rebootSoon() { after_reply::schedule(AfterReply::RESTART); }
 inline esp_err_t upload(httpd_req_t *req) {
     static const char *TAG = "ota";
 
-    if (inProgress.exchange(true)) return WebServer::sendError(req, 409, "update already running");
+    if (const char *refusal = supplyClaim.takeForUpdate()) return WebServer::sendError(req, 409, refusal);
 
     const int total = req->content_len;
     if (total <= 0) {
-        inProgress = false;
+        ended();
         return WebServer::sendError(req, 400, "empty body");
     }
 
     const esp_partition_t *target = esp_ota_get_next_update_partition(nullptr);
     if (!target) {
-        inProgress = false;
+        ended();
         return WebServer::sendError(req, 500, "no OTA partition");
     }
     if ((int)target->size < total) {
-        inProgress = false;
+        ended();
         return WebServer::sendError(req, 400, "image larger than the OTA partition");
     }
 
@@ -87,7 +91,7 @@ inline esp_err_t upload(httpd_req_t *req) {
     esp_ota_handle_t handle = 0;
     esp_err_t err = esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle);
     if (err != ESP_OK) {
-        inProgress = false;
+        ended();
         publish(socket_message_OtaState_OTA_ERROR, 0, esp_err_to_name(err));
         return WebServer::sendError(req, 500, "esp_ota_begin failed");
     }
@@ -107,21 +111,21 @@ inline esp_err_t upload(httpd_req_t *req) {
         if (chunk == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < MAX_CONSECUTIVE_RECV_TIMEOUTS) continue;
         if (chunk == HTTPD_SOCK_ERR_TIMEOUT) {
             esp_ota_abort(handle);
-            inProgress = false;
+            ended();
             publish(socket_message_OtaState_OTA_ERROR, 0, "upload timed out");
             return WebServer::sendError(req, 408, "upload timed out");
         }
         timeouts = 0;
         if (chunk <= 0) {
             esp_ota_abort(handle);
-            inProgress = false;
+            ended();
             publish(socket_message_OtaState_OTA_ERROR, 0, "upload aborted");
             return WebServer::sendError(req, 400, "recv failed");
         }
         err = esp_ota_write(handle, buf, chunk);
         if (err != ESP_OK) {
             esp_ota_abort(handle);
-            inProgress = false;
+            ended();
             publish(socket_message_OtaState_OTA_ERROR, 0, esp_err_to_name(err));
             return WebServer::sendError(req, 500, "flash write failed");
         }
@@ -130,7 +134,7 @@ inline esp_err_t upload(httpd_req_t *req) {
             memcpy(head + received, buf, take);
             if (received + take == (int)sizeof(head) && !ota_image::isAppImage(head, sizeof(head))) {
                 esp_ota_abort(handle);
-                inProgress = false;
+                ended();
                 publish(socket_message_OtaState_OTA_ERROR, 0, "not an app image");
                 return WebServer::sendError(req, 400, "not an app image (a factory image goes through the flasher)");
             }
@@ -146,7 +150,7 @@ inline esp_err_t upload(httpd_req_t *req) {
 
     err = esp_ota_end(handle);
     if (err != ESP_OK) {
-        inProgress = false;
+        ended();
         // ESP_ERR_OTA_VALIDATE_FAILED means the bytes arrived but are not a valid image for this chip.
         publish(socket_message_OtaState_OTA_ERROR, 0, esp_err_to_name(err));
         return WebServer::sendError(req, 400, "image validation failed");
@@ -154,7 +158,7 @@ inline esp_err_t upload(httpd_req_t *req) {
 
     err = esp_ota_set_boot_partition(target);
     if (err != ESP_OK) {
-        inProgress = false;
+        ended();
         publish(socket_message_OtaState_OTA_ERROR, 0, esp_err_to_name(err));
         return WebServer::sendError(req, 500, "could not set boot partition");
     }
@@ -192,7 +196,7 @@ inline void downloadTask(void *arg) {
     if (err != ESP_OK || handle == nullptr) {
         ESP_LOGE(TAG, "esp_https_ota_begin failed: %s", esp_err_to_name(err));
         publish(socket_message_OtaState_OTA_ERROR, 0, esp_err_to_name(err));
-        inProgress = false;
+        ended();
         vTaskDelete(nullptr);
         return;
     }
@@ -204,7 +208,7 @@ inline void downloadTask(void *arg) {
         ESP_LOGE(TAG, "download is not an app image: %s", esp_err_to_name(err));
         esp_https_ota_abort(handle);
         publish(socket_message_OtaState_OTA_ERROR, 0, "not an app image");
-        inProgress = false;
+        ended();
         vTaskDelete(nullptr);
         return;
     }
@@ -227,7 +231,7 @@ inline void downloadTask(void *arg) {
         ESP_LOGE(TAG, "download failed: %s", esp_err_to_name(err));
         esp_https_ota_abort(handle);
         publish(socket_message_OtaState_OTA_ERROR, 0, err == ESP_OK ? "truncated download" : esp_err_to_name(err));
-        inProgress = false;
+        ended();
         vTaskDelete(nullptr);
         return;
     }
@@ -236,7 +240,7 @@ inline void downloadTask(void *arg) {
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "esp_https_ota_finish failed: %s", esp_err_to_name(err));
         publish(socket_message_OtaState_OTA_ERROR, 0, esp_err_to_name(err));
-        inProgress = false;
+        ended();
         vTaskDelete(nullptr);
         return;
     }
@@ -244,7 +248,6 @@ inline void downloadTask(void *arg) {
     ESP_LOGI(TAG, "download complete, rebooting");
     publish(socket_message_OtaState_OTA_FINISHED, 100);
     rebootSoon();
-    inProgress = false;
     vTaskDelete(nullptr);
 }
 
@@ -272,9 +275,9 @@ inline esp_err_t download(httpd_req_t *req) {
         return WebServer::sendError(req, 400, "download_url must be an https URL");
     }
 
-    if (inProgress.exchange(true)) {
+    if (const char *refusal = supplyClaim.takeForUpdate()) {
         cJSON_Delete(body);
-        return WebServer::sendError(req, 409, "update already running");
+        return WebServer::sendError(req, 409, refusal);
     }
 
     stopMotion();
@@ -285,7 +288,7 @@ inline esp_err_t download(httpd_req_t *req) {
     if (freeInternalRam) freeInternalRam();
     if (xTaskCreate(downloadTask, "ota_download", 8192, args, 4, nullptr) != pdPASS) {
         delete args;
-        inProgress = false;
+        ended();
         return WebServer::sendError(req, 500, "could not start update task");
     }
 

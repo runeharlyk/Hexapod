@@ -87,7 +87,8 @@ const PAGES: SettingsPage[] = [
     edited: '320',
     invalid: '700',
     sent: overTheWire(ServoSettings, {
-      servos: STOCK.servos.map((servo, id) => (id === 3 ? { ...servo, centerPwm: 320 } : servo))
+      servos: STOCK.servos.map((servo, id) => (id === 3 ? { ...servo, centerPwm: 320 } : servo)),
+      robot: ''
     }),
     saved: 'Servo calibration saved.',
     refused: 'the robot refused the servo calibration',

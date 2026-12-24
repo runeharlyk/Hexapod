@@ -17,6 +17,7 @@
 #include <controller_input.h>
 #include <after_reply.h>
 #include <ota_service.h>
+#include <power/flash_writes.h>
 #include <system_command.h>
 #include <filesystem.h>
 #include <file_transfer.h>
@@ -33,7 +34,15 @@ static const char *TAG = "main";
 static uint32_t eraseCoreDump(socket_message_CoreDumpReport &report) {
     char running[65];
     runningElfSha256(running);
-    return coreDump.erase(robot.resting(), running, report);
+    return coreDump.erase(robot.resting() && flash_writes::mayWrite(), running, report);
+}
+
+// Answers a request that writes a file; false when it must not run now.
+static bool mayWriteFiles(socket_message_CorrelationResponse &res) {
+    if (flash_writes::mayWrite()) return true;
+    res.status_code = 409;
+    strncpy(res.error_message, "Files are written only while the robot stands still", sizeof(res.error_message) - 1);
+    return false;
 }
 
 static void replyOta(socket_message_CorrelationResponse &res, const OtaReply &reply) {
@@ -46,7 +55,9 @@ static const char *goalRefusal(uint32_t status) {
     switch (status) {
         case 400: return "A malformed goal or style";
         case 409: return "Only a standing or walking robot takes a goal, and not while updating";
-        case 422: return "No goal walks in this style: TUNED, or no speed at its posture";
+        case 422:
+            if (!GAITS_FIT_LEGS) return "No gait was made for this robot's legs yet";
+            return "No goal walks in this style: TUNED, or no speed at its posture";
         case 423: return "The handheld controller is driving";
         default: return "";
     }
@@ -114,6 +125,7 @@ static ImuCalibrationRun calibrateImuOnCore1(ImuCalibration &result, imu_calibra
 // .json names), so erasing NVS alone leaves WiFi credentials and servo calibration in place after a
 // factory reset. True when no file is left; a missing directory holds none.
 static bool eraseConfigDirectory() {
+    flash_writes::drop();
     DIR *dir = opendir(FS_CONFIG_DIRECTORY);
     if (!dir) return true;
     bool erased = true;
@@ -156,7 +168,7 @@ void registerHandlers(CommAdapterBase &c) {
         if (!mode) return;
         if (!FT_ENABLED(USE_POLICY) && *mode == MOTION_STATE::WALK_NN) return;
         // The robot stays deactivated while a new firmware is written (ota_service::stopMotion).
-        if (ota_service::inProgress) return;
+        if (ota_service::inProgress()) return;
         EventBus<ModeMsg>::publish({*mode});
     });
     c.on<socket_message_GaitData>([](const socket_message_GaitData &g, int) {
@@ -320,7 +332,12 @@ void registerHandlers(CommAdapterBase &c) {
                 StateUpdateResult r = servoSettingsService.update(
                     [&req](ServoSettings &s) { return ServoSettings_update(req.request.servo_settings_update, s); },
                     "correlation");
-                if (r == StateUpdateResult::ERROR) res.status_code = 400;
+                if (r == StateUpdateResult::ERROR) {
+                    res.status_code = 400;
+                    if (!ServoSettings_ofThisRobot(req.request.servo_settings_update))
+                        strncpy(res.error_message, "This calibration belongs to another robot",
+                                sizeof(res.error_message) - 1);
+                }
                 res.which_response = socket_message_CorrelationResponse_servo_settings_tag;
                 settings_topics::readRedacted(servoSettingsService, res.response.servo_settings);
                 break;
@@ -430,6 +447,7 @@ void registerHandlers(CommAdapterBase &c) {
                 const api_FileWriteChunk &w = req.request.file_write_chunk;
                 std::string full;
                 res.which_response = socket_message_CorrelationResponse_empty_tag;
+                if (!mayWriteFiles(res)) break;
                 res.status_code =
                     file_transfer::resolve(w.path, full)
                         ? file_transfer::write(full.c_str(), w.offset, w.total_size, w.content.bytes, w.content.size)
@@ -452,6 +470,7 @@ void registerHandlers(CommAdapterBase &c) {
             case socket_message_CorrelationRequest_file_delete_tag: {
                 std::string full;
                 res.which_response = socket_message_CorrelationResponse_empty_tag;
+                if (!mayWriteFiles(res)) break;
                 res.status_code =
                     file_transfer::resolve(req.request.file_delete.path, full) && unlink(full.c_str()) == 0 ? 200 : 400;
                 break;
@@ -467,6 +486,7 @@ void registerHandlers(CommAdapterBase &c) {
             }
             case socket_message_CorrelationRequest_file_mkdir_tag: {
                 res.which_response = socket_message_CorrelationResponse_empty_tag;
+                if (!mayWriteFiles(res)) break;
                 res.status_code = file_transfer::mkdir(req.request.file_mkdir.path);
                 break;
             }
@@ -505,7 +525,7 @@ void registerHandlers(CommAdapterBase &c) {
                 res.which_response = socket_message_CorrelationResponse_goal_status_tag;
                 if ((unsigned)m.kind > (unsigned)socket_message_GoalKind_GOAL_ARC) {
                     res.status_code = 400;
-                } else if (ota_service::inProgress) {
+                } else if (ota_service::inProgress()) {
                     // The robot stays deactivated while a new firmware is written.
                     res.status_code = 409;
                 } else {
@@ -525,6 +545,13 @@ void registerHandlers(CommAdapterBase &c) {
             }
             case socket_message_CorrelationRequest_task_stats_request_tag: {
                 res.which_response = socket_message_CorrelationResponse_task_stats_tag;
+                // The snapshot masks interrupts for longer than the overload alarm can wait (power/overload_guard.h).
+                if (supplyInUse()) {
+                    res.status_code = 409;
+                    strncpy(res.error_message, "The task table is not read while the servos have power",
+                            sizeof(res.error_message) - 1);
+                    break;
+                }
                 res.status_code = taskStats.fill(res.response.task_stats);
                 if (res.status_code != 200)
                     strncpy(res.error_message, "No room for the task snapshot", sizeof(res.error_message) - 1);

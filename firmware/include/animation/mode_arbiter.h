@@ -11,6 +11,7 @@
 // - An explicit WALK_NN while the crab stance is in force, or the feet still stand on or step from it, is refused: the
 //   standing mode is restated as APPLIED, so the client that asked learns the answer. The policy was trained on the
 //   default stance alone, and takes its feet in one tick.
+// - An explicit WALK or WALK_NN on legs no gait was made for is refused in the same way.
 // - A borrow (a play asking for ANIMATE) from a mode that is not actuated is refused: the loaded play
 //   is cancelled and the standing mode is restated as APPLIED, so the client that asked for the play
 //   learns the answer. A DEACTIVATED handled while the clip loaded therefore wins over the play.
@@ -53,6 +54,7 @@ struct ModeArbiterInput {
     bool busy; // AnimationRunner::busy(): playing, a play pending, or a pose away from stance; or an ease out of IDLE
     bool idleHeld = false; // IDLE holds servos at a pose no motion set: written there, or ANIMATE's
     bool crab = false;     // the crab stance is in force, or the feet still stand on or step from it
+    bool walks = true;     // the gaits were made for these legs
 };
 
 struct ModeArbiterDecision {
@@ -92,7 +94,8 @@ inline ModeArbiterDecision decideMode(const ModeArbiterInput &in) {
         }
         return d;
     }
-    if (in.requested == MOTION_STATE::WALK_NN && in.crab) {
+    const bool walk = in.requested == MOTION_STATE::WALK || in.requested == MOTION_STATE::WALK_NN;
+    if ((in.requested == MOTION_STATE::WALK_NN && in.crab) || (walk && !in.walks)) {
         d.action = D::RESTATE;
         return d;
     }

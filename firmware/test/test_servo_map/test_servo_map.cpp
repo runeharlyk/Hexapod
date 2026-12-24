@@ -121,6 +121,7 @@ void test_a_raw_pulse_reaches_the_servo_the_gait_drives() {
     ServoController& controller = started();
     controller.servoEvent({0, 400});
     controller.servoEvent({9, 405});
+    controller.startTick();
     TEST_ASSERT_EQUAL_INT(400, offCount(RIGHT_BOARD, 8));
     TEST_ASSERT_EQUAL_INT(405, offCount(LEFT_BOARD, 8));
 }
@@ -134,6 +135,7 @@ void test_a_raw_pulse_holds_a_coxa_within_the_safe_pulses() {
     controller.servoEvent({3, 300});
     controller.servoEvent({1, 600});
     controller.servoEvent({11, 80});
+    controller.startTick();
     TEST_ASSERT_EQUAL_INT(SAFE_PULSE_MAX, offCount(RIGHT_BOARD, 8));
     TEST_ASSERT_EQUAL_INT(SAFE_PULSE_MIN, offCount(LEFT_BOARD, 8));
     TEST_ASSERT_EQUAL_INT(300, offCount(RIGHT_BOARD, 2));

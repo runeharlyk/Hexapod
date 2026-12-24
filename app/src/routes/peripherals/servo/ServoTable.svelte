@@ -16,6 +16,7 @@
   // The calibration crosses the link as float32, which reads back as 2.200000047683716 for a stored 2.2; the fields show
   // the shortest decimal of the same float32, which the robot stores unchanged.
   const shown = (calibration: ServoSettings): ServoSettings => ({
+    ...calibration,
     servos: calibration.servos.map(servo => ({
       ...servo,
       centerPwm: shortestFloat32(servo.centerPwm),

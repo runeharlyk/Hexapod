@@ -9,6 +9,7 @@
 #include <servo_angles_wire.h>
 #include <settings/settings_topics.h>
 #include <communication/webserver.h>
+#include <power/power_status.h>
 #include <www_mount.hpp>
 #include <event_bus.h>
 #include <message_types.h>
@@ -186,6 +187,10 @@ static constexpr Topic TOPICS[] = {
      [](SnapshotSink &sink) { settings_topics::snapshot(mdnsService, sink); }},
     {MessageTraits<api_CameraSettings>::tag, TopicKind::STATE,
      [](SnapshotSink &sink) { settings_topics::snapshot(cameraSettingsService, sink); }},
+    {MessageTraits<socket_message_PowerStatus>::tag, TopicKind::STATE,
+     [](SnapshotSink &sink) {
+         sink.put(latestOr<socket_message_PowerStatus, PowerStatusBus>(socket_message_PowerStatus_init_zero));
+     }},
 };
 static_assert(servesEveryTopic(TOPICS), "TOPICS serves every topic of TOPIC_KINDS, a snapshot for each state");
 
@@ -244,6 +249,7 @@ void setupComm() {
     observeStatus<api_APStatus>();
     observeStatus<socket_message_AnimationStatus>();
     observeStatus<socket_message_GoalStatus, GoalStatusBus>();
+    observeStatus<socket_message_PowerStatus, PowerStatusBus>();
 
     // Every stored change to a settings group is pushed, whichever client or task made it.
     settings_topics::pushOnChange(servoSettingsService, [](const api_ServoSettings &s) { emitAll(s); });

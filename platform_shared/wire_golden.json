@@ -73,6 +73,23 @@
    "OTA_FINISHED": 2,
    "OTA_ERROR": 3
   },
+  "socket_message.ServoBlock": {
+   "SERVO_BLOCK_NONE": 0,
+   "SERVO_BLOCK_CHECKING": 1,
+   "SERVO_BLOCK_NO_PACK": 2,
+   "SERVO_BLOCK_USB": 3,
+   "SERVO_BLOCK_CHARGER": 4,
+   "SERVO_BLOCK_BATTERY_LOW": 5,
+   "SERVO_BLOCK_UPDATING": 6,
+   "SERVO_BLOCK_SERVO_BOARD": 7,
+   "SERVO_BLOCK_SUPPLY": 8,
+   "SERVO_BLOCK_CURRENT_SENSOR": 9,
+   "SERVO_BLOCK_OVERLOAD": 10,
+   "SERVO_BLOCK_BENCH": 11,
+   "SERVO_BLOCK_UNWATCHED": 12,
+   "SERVO_BLOCK_LEG_LOAD": 13,
+   "SERVO_BLOCK_LEG_OVERLOAD": 14
+  },
   "socket_message.ServoWrite": {
    "SERVO_WRITE_NONE": 0,
    "SERVO_WRITE_OK": 1,
@@ -271,7 +288,8 @@
    "name": "5 string"
   },
   "api.ServoSettings": {
-   "servos": "1 repeated api.Servo"
+   "servos": "1 repeated api.Servo",
+   "robot": "2 string"
   },
   "api.WifiNetwork": {
    "ssid": "1 string",
@@ -552,7 +570,8 @@
    "wifi_settings": "312 api.WifiSettings",
    "ap_settings": "313 api.APSettings",
    "mdns_settings": "314 api.MDNSSettings",
-   "camera_settings": "315 api.CameraSettings"
+   "camera_settings": "315 api.CameraSettings",
+   "power_status": "320 socket_message.PowerStatus"
   },
   "socket_message.ModeData": {
    "mode": "1 socket_message.ModesEnum",
@@ -586,6 +605,14 @@
   "socket_message.PoseData": {
    "body": "1 animation.BodyPose",
    "legs": "2 repeated animation.LegTarget"
+  },
+  "socket_message.PowerStatus": {
+   "switched": "1 bool",
+   "blocked": "2 socket_message.ServoBlock",
+   "last_off": "3 socket_message.ServoBlock",
+   "offs": "4 uint32",
+   "battery_volts": "5 float",
+   "leg_milliamps": "6 repeated sint32"
   },
   "socket_message.ServoCentreRequest": {},
   "socket_message.ServoPWMData": {

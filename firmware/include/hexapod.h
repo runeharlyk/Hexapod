@@ -40,6 +40,7 @@ class Hexapod {
         } else {
             _servoController.finishPose();
         }
+        _servoController.endTick();
         _motionService.logMail();
     }
 
@@ -50,6 +51,8 @@ class Hexapod {
     void setJoint(int servo, float degrees) { _motionService.setJoint(servo, degrees); }
     bool requestGait(GaitType gait) { return _motionService.requestGait(gait); }
     void requestStance(Stance stance) { _motionService.requestStance(stance); }
+    void sitDown() { _motionService.requestSitDown(); }
+    const ServoController &servos() const { return _servoController; }
     int centreServos() { return _motionService.requestCentreServos(); }
     void validateAnimation(const char *name, socket_message_AnimationReport &r) {
         _motionService.validateAnimation(name, r);

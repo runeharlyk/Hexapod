@@ -514,6 +514,35 @@ message AnimationEntry {
 }
 message AnimationList { repeated AnimationEntry entries = 1; }
 
+// Why a robot that switches its servos' supply keeps them without power (firmware/include/power/servo_supply.h).
+enum ServoBlock {
+  SERVO_BLOCK_NONE = 0;
+  SERVO_BLOCK_CHECKING = 1;        // no battery pack proven yet
+  SERVO_BLOCK_NO_PACK = 2;
+  SERVO_BLOCK_USB = 3;             // plugged in
+  SERVO_BLOCK_CHARGER = 4;         // does not answer, so USB could not be seen
+  SERVO_BLOCK_BATTERY_LOW = 5;     // until the next start
+  SERVO_BLOCK_UPDATING = 6;        // new firmware is written
+  SERVO_BLOCK_SERVO_BOARD = 7;     // does not answer
+  SERVO_BLOCK_SUPPLY = 8;          // a leg's supply did not come up
+  SERVO_BLOCK_CURRENT_SENSOR = 9;  // does not answer
+  SERVO_BLOCK_OVERLOAD = 10;       // the servos drew too much current
+  SERVO_BLOCK_BENCH = 11;          // a test command holds the supply
+  SERVO_BLOCK_UNWATCHED = 12;      // the battery's or the overload's watch did not start
+  SERVO_BLOCK_LEG_LOAD = 13;       // a leg draws current before its servos get pulses
+  SERVO_BLOCK_LEG_OVERLOAD = 14;   // a leg drew more than its servos can
+}
+
+// The power of a robot that switches its servos' supply; another robot's stays all zero.
+message PowerStatus {
+  bool switched = 1;        // whether this robot switches its servos' supply
+  ServoBlock blocked = 2;   // why the servos may not be switched on now
+  ServoBlock last_off = 3;  // why the robot last refused them power or took it, NONE once they are on again
+  uint32 offs = 4;          // times it did so since boot: a rise is news, the same reason twice included
+  float battery_volts = 5;
+  repeated sint32 leg_milliamps = 6;  // in leg order, empty while not measured
+}
+
 message Message {
   // RSSIData, which nothing ever sent, and the system command, now a correlation request.
   reserved 120, 260;
@@ -552,5 +581,6 @@ message Message {
     api.APSettings ap_settings = 313;                  // observable settings: pushed on every write
     api.MDNSSettings mdns_settings = 314;              // observable settings: pushed on every write
     api.CameraSettings camera_settings = 315;          // observable settings: pushed on every write
+    PowerStatus power_status = 320;  // observable status: pushed on change, figures once a second at the most
   }
 }

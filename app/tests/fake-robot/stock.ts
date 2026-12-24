@@ -14,6 +14,7 @@ import {
   ModeData,
   ModesEnum,
   OtaStatusData,
+  PowerStatus,
   StanceData,
   StanceEnum,
   StaticSystemInformation,
@@ -225,6 +226,9 @@ const servoIsValid = (servo: Servo, id: number) => {
   )
 }
 
+// firmware/src/request_handlers.cpp, the servo settings update.
+const ANOTHER_ROBOT_REFUSAL = 'This calibration belongs to another robot'
+
 // firmware/src/request_handlers.cpp, the camera settings update.
 const CAMERA_RANGE_REFUSAL = "a camera setting is out of the sensor's range"
 
@@ -405,6 +409,8 @@ export class StockRobot extends FakeRobot {
     switch (key) {
       case 'servoSettings': {
         const servos = request.servoSettingsUpdate!
+        if (servos.robot !== held.servoSettings.robot)
+          return { statusCode: 400, errorMessage: ANOTHER_ROBOT_REFUSAL, [key]: this.shown(key) }
         if (!servos.servos.every(servoIsValid)) return { statusCode: 400, [key]: this.shown(key) }
         this.hold(key, servos)
         break
@@ -469,7 +475,8 @@ export const stockRobot = () => {
     apStatus: STOCK.apStatus,
     otaStatus: OtaStatusData.create(),
     animationStatus: AnimationStatus.create(),
-    goalStatus: GoalStatus.create()
+    goalStatus: GoalStatus.create(),
+    powerStatus: PowerStatus.create()
   })
   robot.respond('featuresDataRequest', () => ({ featuresDataResponse: STOCK.features }))
   robot.respond('i2cScanDataRequest', () => ({

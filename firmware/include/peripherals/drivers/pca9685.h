@@ -1,5 +1,6 @@
 #pragma once
 
+#include <board.h>
 #include <peripherals/i2c_bus.h>
 #include <algorithm>
 #include <cmath>
@@ -73,10 +74,24 @@ class PCA9685Driver {
                 b[3] = val >> 8;
             }
         }
-        return I2CBus::instance().writeReg(_addr, REG_LED0_ON_L, buf, length * 4) == ESP_OK ? 0 : 1;
+        for (uint8_t from = 0; from < length; from += CHANNELS_PER_TRANSFER) {
+            const uint8_t count = std::min<uint8_t>(length - from, CHANNELS_PER_TRANSFER);
+            if (I2CBus::instance().writeReg(_addr, REG_LED0_ON_L + 4 * from, buf + 4 * from, 4 * count) != ESP_OK)
+                return 1;
+        }
+        return 0;
     }
 
     bool isInitialized() const { return _initialized; }
+
+    // Read back from the chip, since begin() and wakeup() do not check their writes: awake, counting up its registers
+    // and at the prescale of the rate asked for.
+    bool runsAt(uint32_t oscillatorHz, float pwmHz) {
+        uint8_t mode = 0, scale = 0;
+        return I2CBus::instance().readReg(_addr, REG_MODE1, &mode, 1) == ESP_OK && !(mode & MODE1_SLEEP) &&
+               (mode & MODE1_AI) && I2CBus::instance().readReg(_addr, REG_PRESCALE, &scale, 1) == ESP_OK &&
+               scale == prescale(oscillatorHz, pwmHz);
+    }
 
     // begin() sets auto-increment, which the chip clears at power-on: a chip that answers without it has
     // lost power since. A failed read says nothing either way.
@@ -86,6 +101,8 @@ class PCA9685Driver {
     }
 
   private:
+    static constexpr uint8_t CHANNELS_PER_TRANSFER = board::BOARD.channelsPerTransfer;
+
     static constexpr uint8_t REG_MODE1 = 0x00;
     static constexpr uint8_t REG_MODE2 = 0x01;
     static constexpr uint8_t REG_PRESCALE = 0xFE;

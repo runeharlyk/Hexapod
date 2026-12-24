@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <mutex>
 #include <ota_image.h>
+#include <power/supply_claim.h>
 
 // The app slot an update is written to: esp_ota_* on the robot (ota_flash.h), a fake in the host tests.
 class OtaFlash {
@@ -30,8 +31,9 @@ struct OtaReply {
 // One firmware update over the protobuf link at a time, owned by the client that started it. The
 // image goes into the slot the robot does not run from, in order; the boot partition changes only
 // when all of it arrived and validated, so an update that fails at any point leaves the robot booting
-// what it runs now. `busy` is shared with the HTTP update path (ota_service.h), so the two cannot
-// write the slot at once. Called from the adapter tasks and, for the timeout, from the service task.
+// what it runs now. The claim is shared with the HTTP update path (ota_service.h), so the two cannot
+// write the slot at once, and with the servos. Called from the adapter tasks and, for the timeout, from the service
+// task.
 class OtaSession {
   public:
     static constexpr uint32_t TIMEOUT_MS = 30000;
@@ -44,11 +46,11 @@ class OtaSession {
         bool operator==(const Client& other) const { return adapter == other.adapter && id == other.id; }
     };
 
-    OtaSession(OtaFlash& flash, std::atomic<bool>& busy) : flash_(flash), busy_(busy) {}
+    OtaSession(OtaFlash& flash, SupplyClaim& claim) : flash_(flash), claim_(claim) {}
 
     OtaReply start(uint32_t size, Client client, uint32_t nowMs) {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (busy_.exchange(true)) return {409, "An update is already running"};
+        if (const char* refusal = claim_.takeForUpdate()) return {409, refusal};
         const uint32_t capacity = flash_.capacity();
         if (capacity == 0) return release({507, "This partition table has no slot for updates"});
         if (size == 0 || size > capacity) return release({413, "The image does not fit the update slot"});
@@ -84,7 +86,7 @@ class OtaSession {
         running_ = false;
         if (!flash_.end()) return release({422, "The robot rejected the image"});
         if (!flash_.activate()) return release({500, "Could not select the new image"});
-        // The slot stays claimed: the robot restarts into the new image next.
+        // The claim stays: the robot restarts into the new image next.
         return OK;
     }
 
@@ -102,7 +104,7 @@ class OtaSession {
     bool owns(Client client) const { return running_ && client == client_; }
 
     OtaReply release(OtaReply reply) {
-        busy_ = false;
+        claim_.giveBack(SupplyUser::UPDATE);
         return reply;
     }
 
@@ -113,7 +115,7 @@ class OtaSession {
     }
 
     OtaFlash& flash_;
-    std::atomic<bool>& busy_;
+    SupplyClaim& claim_;
     std::mutex mutex_;
     std::atomic<bool> running_ {false};
     Client client_ {nullptr, -1};

@@ -62,6 +62,8 @@ class VirtualRobot {
     // As request_handlers.cpp's handler of the servo page's switch: the boards woken or put to sleep, whatever the
     // mode.
     void servoSwitch(bool on) { EventBus<ServoStateMsg>::publish({on}); }
+    // As the power task asks on a board that switches the servos' supply (power_service.cpp).
+    void sitDown() { _robot.sitDown(); }
 
     void tick() {
         host_clock::advance(TICK_US);

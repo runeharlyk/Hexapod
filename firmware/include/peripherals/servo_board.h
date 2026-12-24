@@ -64,6 +64,14 @@ class ServoBoard {
         return Write::FAILED;
     }
 
+    // Started afresh and awake with every channel off, checked on the chip: for a board whose servos get their supply
+    // only after it, so a doubt is a failure rather than a retry.
+    bool startLimp(int64_t nowUs) {
+        const bool ok = begin(nowUs) && wakeup(nowUs) == Write::OK && _pca.runsAt(_oscillatorHz, _pwmHz);
+        _backoff.record(ok, nowUs);
+        return ok;
+    }
+
     void sleep() {
         _awake = false;
         _wakePending = false;
@@ -80,9 +88,6 @@ class ServoBoard {
     Write writeChannel(const uint16_t* pwm, uint8_t count, uint8_t channel, int64_t nowUs) {
         return attempt(pwm, count, nowUs, [&] { return _pca.setPWM(channel, 0, pwm[channel]) == 0; });
     }
-
-    // A single channel, as the calibration page sets it; not backed off, since a person drives it.
-    void setPWM(uint8_t channel, uint16_t value) { _pca.setPWM(channel, 0, value); }
 
     uint8_t address() const { return _addr; }
     bool answering() const { return !_backoff.backingOff(); }

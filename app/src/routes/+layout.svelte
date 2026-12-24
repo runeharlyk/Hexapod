@@ -15,9 +15,11 @@
     goalState,
     mode,
     modeState,
+    powerState,
     reportFailure,
     stanceState
   } from '#lib/robot/state.ts'
+  import { onServosOff } from '#lib/robot/power.ts'
   import { notifications } from '#lib/components/toasts/notifications.ts'
   import { dataBroker } from '#lib/transport/databroker.ts'
   import { serial } from '#lib/transport/serial-adapter.ts'
@@ -81,7 +83,8 @@
       ),
       reportFailure(modeState, 'live state', message =>
         notifications.error(`Robot state: ${message}`, 10000)
-      )
+      ),
+      onServosOff(powerState, reason => notifications.error(`Servos off: ${reason}`, 15000))
     ]
   })
 

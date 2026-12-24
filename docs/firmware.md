@@ -1,7 +1,7 @@
 # Firmware
 
 The firmware runs the hexapod on an ESP32-S3 (WROOM module with camera and octal PSRAM).
-It is C++20 on ESP-IDF 6.1, built with PlatformIO through the pioarduino platform; `platformio.ini` defines one board environment, `esp32-wroom-camera`, and a host `native` environment for unit tests.
+It is C++20 on ESP-IDF 6.1, built with PlatformIO through the pioarduino platform; `platformio.ini` defines the robot's environment, `esp32-wroom-camera`, a host `native` environment for unit tests, and `main-board` for the new robot's board, which exists only as a drawing ([Servo supply](#servo-supply-main-board)).
 The firmware is the source of truth for gait and mode: the app and the handheld controller only send commands and display what the robot reports.
 
 This document describes the architecture as the code implements it.
@@ -34,7 +34,9 @@ Paths are relative to `firmware/` unless they start at the repository root.
 | I2C scan | `include/peripherals/i2c_scan.h` |
 | I2C error counts and bus recovery | `include/peripherals/i2c_health.h` |
 | Board description: pins, addresses, servo channels, fitted parts | `include/board.h` |
+| Legs: geometry, joint travel, stand, link radii; signs and centre angles | `include/kinematics.h`, `include/gait_speed.h`, `include/leg_clearance.h`, `include/settings/servo_factory.h`; the main board's robot: `include/leg_design.h` |
 | Servo board write backoff and restart | `include/peripherals/servo_board.h` |
+| Servo supply, overload alarm, battery and pack check of the main board, and what the app is told of them | `include/power/`, `src/power/`, `include/peripherals/drivers/bq25887.h`, `include/peripherals/drivers/ina3221.h` |
 | Status LED | `include/peripherals/status_led.h`, `include/peripherals/status_led_pattern.h` |
 | Transport base and protobuf dispatch | `include/communication/comm_base.hpp`, `include/communication/proto_helpers.h` |
 | WebSocket transport | `include/communication/websocket.h`, `src/communication/websocket.cpp`, `include/communication/ws_frame.h`, `include/communication/stall_tracker.h` |
@@ -402,6 +404,111 @@ After three failed writes in a row a board is tried every 500 ms, and on each of
 A board that answers again without auto-increment in MODE1 lost power, so it is started again: asleep, prescale set, the current pose written into its channels, and woken only if the servos were active.
 A board that did not answer at boot is started the same way when it first answers.
 
+## Servo supply (main board)
+
+The main board switches the servos' 6 V supplies and both PCA9685s' outputs with one pin each (`power` in `include/board.h`), and watches its battery and its charger.
+The robot in use has none of this, and none of it runs there.
+No main board exists yet: the order below is tested on the host (`test/test_servo_power/`, `test/test_overload_guard/`, `test/test_power_policy/`), and every voltage and time in it is a proposal.
+
+**Switching on** is one call of the control task, `ServoController::activate()`, which every mode and the servo page's switch go through:
+
+1. Refuse if the power task blocks the servos, or if an update or a test command has the supply.
+   One claim decides that in one step (`SupplyClaim`), since an update starts on another task; the servos hold it until their supply is off.
+2. Start both servo boards afresh, awake with every channel off, and read back that they run.
+3. Set both sensors to raise the overload alarm (below), read that back, and watch it.
+   Until step 6 any alarm cuts at once, since the servos have no pulses that explain one, and so does a timer after 200 ms, whatever the bus does.
+4. Raise the supplies and wait until no leg draws more than 100 mA: without pulses three servos take some 30 mA, and the sensor's offset is under 5 mA.
+   So a fault in a leg that is too small for the alarm keeps the servos off.
+5. Wait until the sensors read 5.5 to 6.6 V at all six legs.
+   They measure voltages beside the currents then, so the alarm goes on and only sees an overload in twice the time.
+   Then currents alone again, read back, and once more no leg above 100 mA, since a leg without its voltage draws none.
+6. The first tick whose pulses reached every board it wrote turns the outputs on (`endTick`).
+
+Each wait takes 50 ms at the most, during which the control loop stands still and the servos are limp.
+Supply and outputs go on only while nothing has cut, decided under the same lock as the cuts, so none is undone.
+The servo page's pulses arrive on another task and wait for the next tick, which writes them as it writes the motion's.
+
+A failure in any step switches off again: outputs, then supplies, then the boards, so the first two need no bus.
+So does a servo board that stops answering for three writes while the servos run, because one side would hold its last pulses while the other walks on.
+The motion then goes to `DEACTIVATED` and reports it, and nothing raises the supplies again but a new mode or the servo page's switch.
+While the servos run the sensors measure currents alone, so a leg whose voltage collapses then goes unseen.
+
+**What blocks the servos** is decided by `PowerPolicy` in the `power` task (core 0, priority 3, 4 KB stack in PSRAM, every 100 ms):
+
+- no pack proven: the charger stops charging and loads the battery's net for 1 s, which only a pack holds above 1 V (`PackCheck`), at the start and each time USB is plugged in or out;
+- USB plugged in, or five polls of the charger without an answer, one a second;
+- a low battery: under 6.9 V at the start, or under 6.5 V for 3 s, latched until the next start.
+
+When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
+Whoever holds the controller is told why: `PowerStatus` (`Message` 320, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice.
+A reason is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
+On the robot in use the message stays zero and the app shows nothing.
+A low battery on battery power then ends in deep sleep, half a second after its reason went out, without a wake-up source; the switch or the reset button starts the robot again.
+
+**The overload alarm** cuts the servos before the battery's protector cuts everything, the processor too, 2.4 ms after the pack passes 21.3 A.
+Each side's INA3221 (`LegSupplies`) pulls GPIO3 low while its three legs together draw more than 9.5 A or one leg more than 7.5 A.
+From that edge on, a hardware timer cuts the supplies after 1.2 ms unless readings prove both sides together under 19 A and every leg under 7.5 A (`OverloadGuard`).
+The legs count apart because a leg's reading ends at 8.19 A and the sum is made of the clipped readings.
+So a bus that hangs, a task that does not run and a sensor that does not answer all end in the cut.
+
+- A round of proof is four transfers of some 0.12 ms: each side's flags of its legs over their limit, and each side's sum.
+  A flag stands until it is read, so a flagged leg's own current is read too.
+  Each proof has its own date, the oldest is renewed next, and the cut comes 1.2 ms after the oldest one's reading began.
+  Rounds follow each other until the pin has been high for a round of conversions, 0.46 ms: reading the flags clears them, and the datasheet does not say whether the pin follows.
+- The readings are the `overload` task's (core 1, priority 20, 3 KB stack in internal RAM, `SensorReader`).
+  By the clock, every 17 ms and during an alarm between two rounds, it also reads one leg's current or one of the sensors' settings (`SensorWatch`).
+  It cuts when a leg passes 5 A in ten readings running, over a second (three stalled servos take 3.75 A), when a setting is not what was written, and when a sensor misses three readings running.
+  A leg's current older than 0.3 s counts as none.
+- Simulated with a servo board's write before every round, the proofs keep a harmless alarm alive up to 0.17 ms a transfer (`test/test_overload_guard/`).
+  A peak that is over within 0.3 ms passes when no alarm was up before it; during a lasting alarm the margin is smaller.
+- No transfer on the servos' bus may take longer than 0.3 ms, or a proof that waits for it comes too late: a servo board's write goes out two channels at a time, 0.23 ms each (`channelsPerTransfer`), and a driver for this board's IMU must split its reads.
+  60 us between two rounds let another task have the bus.
+- Both interrupts, and all they call and touch, lie in internal RAM, since a flash write stops every task on both cores; no proof is possible meanwhile, so an alarm that lasts through one cuts.
+  `sdkconfig.defaults.main-board` puts the timer's driver there, for this environment alone.
+- Interrupts masked on core 1 delay the cut, and there is 0.2 ms to spare.
+  So while the servos have power the board refuses the [task table](#task-table), whose snapshot masks them for an estimated 2 to 4 ms, and repeats its last figure for the largest free block, whose search walks the heap.
+- After a cut the motion goes to `DEACTIVATED`, as after any other loss of the servos.
+
+**Flash writes** wait on this board until no servo has been asked to move for a second, or none has power (`ServoController::still`, `include/power/flash_writes.h`), since no proof is possible while the flash is written and a side above 9.5 A at that moment would cost a walking robot its servos.
+A changed setting is in force at once and only its file waits; power lost before then leaves the old one.
+Writing, deleting and creating files, an animation's upload among them, are refused with 409 while the robot moves, erasing a core dump as on any robot unless it rests, and an update with 409 while the servos have power, which also stay off as long as one runs.
+
+Whether the interrupts and the proofs come in time beside WiFi, the camera and the flash, only a board can show.
+
+**Restarts.**
+A restart by software, a panic's included, resets the processors and leaves the pins as they are (`esp_restart_noos` in the IDF).
+So the supplies are cut by a shutdown handler, by a deep-sleep hook, and before a panic writes its core dump (`__wrap_esp_panic_handler`).
+Only a reset of the whole chip, the reset button's or a power loss's, lets the resistors on the board do it.
+
+**The first power-on** has its own build, `pio run -e main-board-bench` (`include/power/bench.h`): the same firmware with commands that anyone on its network can give, so it is not for a robot that walks.
+`simulation/main_board_bench.py` sends them over WiFi, since USB blocks the servos.
+
+- `v6 <seconds>` switches the 6 V on with the outputs held off and without asking for six voltages (`BenchSupply`).
+  It refuses for the same reasons as the normal order, but has no time limit on its start; it has the overload alarm set and watched before the supply rises, and ends by itself; the robot does not switch its servos on meanwhile.
+- `status` reads the battery, the reasons, the legs' currents and the alarm line, and `scan` the addresses on both buses.
+- `restart`, `crash` and `hang` show whether the 6 V falls whenever the processor stops.
+
+**Measuring the servos' currents** on the walking robot has its own build too, `pio run -e main-board-measure`: the normal firmware, whose `overload` task keeps every reading it makes (`include/power/current_record.h`).
+Its sensors call from 8.5 A a side instead of 9.5, so no total from 17 A on goes unrecorded; the cuts are the normal build's.
+The record lies in 2 MB of PSRAM, enough for over a minute of a lasting alarm, spans any number of runs, and once full counts what it could not keep.
+With the servos off, `simulation/main_board_currents.py save <file>` fetches it as a CSV file, prints each run's highest total, longest time above 17 A and 19 A, highest leg and end, and clears it.
+An overload cut without an overload in the record is marked as a timing cut: the readings came too late, so the run says nothing about the gait.
+
+## Legs (main board)
+
+`include/leg_design.h` holds the geometry, joint travel, servo signs, centre angles, stand and link radii of the main board's robot, which `newLegs` in `include/board.h` puts in the place of the first robot's.
+They are the CAD's figures, and `test/test_new_legs/` checks the inverse kinematics against the feet the CAD places in two poses.
+Only the built robot can show the rest:
+
+- **Signs:** (+, -, +) for coxa, femur and tibia follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise, which no document states.
+  Move each joint alone, with the legs off the ground, before the first stand.
+- **Travel:** the femur's and the tibia's mechanical travel is wider than a servo's, so on this robot every joint's pulse, and not a coxa's alone, is held within the servos' safe span.
+  Two neighbouring coxas turned towards each other meet between 35 and 40 degrees, and a single joint dragged in the app is not checked for it.
+- **Walking:** the speed envelope, the climb posture, TUNED and WALK_NN's policy were made for the first robot's legs.
+  Until this robot has its own (`GAITS_FIT_LEGS`), WALK and WALK_NN are refused with the mode restated, a goal is answered 422, and the robot stands, poses and animates.
+
+A servo calibration carries the name of the robot it was made on (`ServoSettings.robot`, empty on the first robot), and a robot refuses another's: on the wrong legs it would turn joints the wrong way.
+
 ## Status LED
 
 The board's WS2812 (GPIO 48) shows the motion mode and whether a client is connected.
@@ -618,7 +725,7 @@ A board that does not answer at boot is not started then; in `DEACTIVATED` no ti
 ### Checking it on the robot
 
 `DEBUG_HANG_CONTROL_S` in `features.ini` (0 by default) builds a control task that suspends itself that many seconds after boot: blocked for good while the idle task runs, as in a deadlock.
-The `esp32-wroom-camera-hang` env in `platformio.ini` builds the robot's firmware with it set to 20, so no file is edited; it is built only by name, and CI builds `esp32-wroom-camera` alone.
+The `esp32-wroom-camera-hang` env in `platformio.ini` builds the robot's firmware with it set to 20, so no file is edited; it is built only by name, and CI does not build it.
 `docs/hardware-acceptance.md` (Session checklist, section 4) has these steps as commands that run on the owner's machine.
 
 1. Flash it over the UART port (`pio run -e esp32-wroom-camera-hang -t upload --upload-port <COMx>`) and open the console (`pio device monitor -e esp32-wroom-camera-hang -p <COMx>`).
@@ -655,6 +762,7 @@ Delete the generated file before rebuilding, and check that the option arrived w
 - `features.ini`: feature flags (`USE_SERIAL_LINK`, `USE_POLICY`, `USE_MPU6050`, `USE_MAG`, `USE_ESPNOW`, `ESPNOW_WIFI_CHANNEL`, `EMBED_WEBAPP`) and the debug-only `DEBUG_HANG_CONTROL_S` (Task watchdog); `include/feature_flags.h` supplies the defaults and `FT_ENABLED`.
 - `factory_settings.ini`: factory defaults for settings.
 - `sdkconfig.defaults` (repository root): ESP-IDF options (1 kHz FreeRTOS tick for the 5 ms loop, PSRAM, BLE and WiFi memory placement, rollback, core dumps, the task watchdog's panic).
+- `sdkconfig.defaults.main-board`: what the main board adds to them, the overload timer in internal RAM.
 
 Every build runs `scripts/pre_build.py` (nanopb generation), `scripts/pack_animations.py` (root `animations/*.json` into `data/animations/*.pb` for the filesystem image) and `scripts/build_app.py` (bakes the web app into `include/WWWData.h` when `EMBED_WEBAPP=1`), and afterwards `scripts/merge_factory.py`, which writes `firmware.factory.bin` (bootloader, partition table, OTA data and app from offset 0) for flashing a blank board.
 The release workflow publishes that image, and the GitHub Pages site serves it through the ESP Web Tools page in `flasher/` (repository root).

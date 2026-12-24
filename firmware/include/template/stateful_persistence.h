@@ -3,6 +3,7 @@
 #include <template/stateful_service.h>
 #include <template/state_result.h>
 #include <filesystem.h>
+#include <power/flash_writes.h>
 #include <pb_encode.h>
 #include <pb_decode.h>
 #include <cstdio>
@@ -28,7 +29,7 @@ class FSPersistencePB {
           _msgDescriptor(msgDescriptor),
           _maxSize(maxSize),
           _defaultState(defaultState) {
-        _statefulService->addUpdateHandler([this](const std::string &) { writeToFS(); });
+        _statefulService->addUpdateHandler([this](const std::string &) { save(); });
     }
 
     // A file that exists but cannot be loaded (a schema change, a torn write) is kept as `.bak`
@@ -43,7 +44,7 @@ class FSPersistencePB {
             FileSystem::replaceFile(_filePath, backup.c_str());
         }
         applyDefaults();
-        writeToFS();
+        save();
     }
 
     // Written beside the file and renamed over it, so a reset mid-write leaves the old settings.
@@ -79,6 +80,10 @@ class FSPersistencePB {
     }
 
   private:
+    void save() {
+        flash_writes::save(this, [this] { writeToFS(); });
+    }
+
     // A file that decodes but fails validation would otherwise leave the state zero-initialised, so it
     // counts as unloadable like an unreadable one.
     bool loadFromFS() {

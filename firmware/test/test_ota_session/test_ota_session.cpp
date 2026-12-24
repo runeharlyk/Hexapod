@@ -53,8 +53,8 @@ void tearDown() {}
 
 void test_an_update_in_order_activates_the_image() {
     FakeFlash flash;
-    std::atomic<bool> busy {false};
-    OtaSession session(flash, busy);
+    SupplyClaim claim;
+    OtaSession session(flash, claim);
     const auto image = appImage(1000);
 
     TEST_ASSERT_EQUAL(200, session.start(1000, ALICE, 0).status);
@@ -64,13 +64,13 @@ void test_an_update_in_order_activates_the_image() {
     TEST_ASSERT_TRUE(flash.activated);
     TEST_ASSERT_TRUE(flash.image == image);
     // The robot restarts into the new image; no second update may start meanwhile.
-    TEST_ASSERT_TRUE(busy);
+    TEST_ASSERT_TRUE(claim.heldBy(SupplyUser::UPDATE));
 }
 
 void test_a_chunk_out_of_order_aborts_and_keeps_the_running_firmware() {
     FakeFlash flash;
-    std::atomic<bool> busy {false};
-    OtaSession session(flash, busy);
+    SupplyClaim claim;
+    OtaSession session(flash, claim);
     const auto image = appImage(1024);
 
     session.start(1024, ALICE, 0);
@@ -78,14 +78,14 @@ void test_a_chunk_out_of_order_aborts_and_keeps_the_running_firmware() {
     TEST_ASSERT_EQUAL(400, session.chunk(2, image.data(), 512, ALICE, 0).status);
     TEST_ASSERT_TRUE(flash.aborted);
     TEST_ASSERT_FALSE(flash.activated);
-    TEST_ASSERT_FALSE(busy);
+    TEST_ASSERT_TRUE(claim.heldBy(SupplyUser::NOBODY));
     TEST_ASSERT_EQUAL(409, session.finish(ALICE).status);
 }
 
 void test_more_data_than_announced_or_too_little_is_refused() {
     FakeFlash flash;
-    std::atomic<bool> busy {false};
-    OtaSession session(flash, busy);
+    SupplyClaim claim;
+    OtaSession session(flash, claim);
     const auto image = appImage(600);
 
     session.start(512, ALICE, 0);
@@ -99,8 +99,8 @@ void test_more_data_than_announced_or_too_little_is_refused() {
 
 void test_a_factory_image_is_refused_at_its_first_chunk() {
     FakeFlash flash;
-    std::atomic<bool> busy {false};
-    OtaSession session(flash, busy);
+    SupplyClaim claim;
+    OtaSession session(flash, claim);
     auto image = appImage(512);
     image[32] = 0x50; // the bootloader's descriptor, as firmware.factory.bin starts with
 
@@ -112,21 +112,21 @@ void test_a_factory_image_is_refused_at_its_first_chunk() {
 void test_an_image_the_robot_rejects_is_not_activated() {
     FakeFlash flash;
     flash.validates = false;
-    std::atomic<bool> busy {false};
-    OtaSession session(flash, busy);
+    SupplyClaim claim;
+    OtaSession session(flash, claim);
     const auto image = appImage(512);
 
     session.start(512, ALICE, 0);
     session.chunk(0, image.data(), 512, ALICE, 0);
     TEST_ASSERT_EQUAL(422, session.finish(ALICE).status);
     TEST_ASSERT_FALSE(flash.activated);
-    TEST_ASSERT_FALSE(busy);
+    TEST_ASSERT_TRUE(claim.heldBy(SupplyUser::NOBODY));
 }
 
 void test_only_the_starting_client_drives_an_update() {
     FakeFlash flash;
-    std::atomic<bool> busy {false};
-    OtaSession session(flash, busy);
+    SupplyClaim claim;
+    OtaSession session(flash, claim);
     const auto image = appImage(512);
 
     session.start(512, ALICE, 0);
@@ -138,33 +138,46 @@ void test_only_the_starting_client_drives_an_update() {
 
 void test_an_update_over_http_blocks_one_over_the_link() {
     FakeFlash flash;
-    std::atomic<bool> busy {true}; // ota_service's upload holds the slot
-    OtaSession session(flash, busy);
+    SupplyClaim claim;
+    claim.take(SupplyUser::UPDATE); // ota_service's upload holds the slot
+    OtaSession session(flash, claim);
     TEST_ASSERT_EQUAL(409, session.start(512, ALICE, 0).status);
     TEST_ASSERT_FALSE(flash.begun);
-    TEST_ASSERT_TRUE(busy);
+    TEST_ASSERT_TRUE(claim.heldBy(SupplyUser::UPDATE));
+}
+
+void test_an_update_waits_for_the_servos_to_be_off_and_leaves_their_claim_alone() {
+    for (const SupplyUser user : {SupplyUser::ROBOT, SupplyUser::BENCH}) {
+        FakeFlash flash;
+        SupplyClaim claim;
+        claim.take(user);
+        OtaSession session(flash, claim);
+        TEST_ASSERT_EQUAL(409, session.start(512, ALICE, 0).status);
+        TEST_ASSERT_FALSE(flash.begun);
+        TEST_ASSERT_TRUE(claim.heldBy(user));
+    }
 }
 
 void test_a_silent_update_expires_and_frees_the_slot() {
     FakeFlash flash;
-    std::atomic<bool> busy {false};
-    OtaSession session(flash, busy);
+    SupplyClaim claim;
+    OtaSession session(flash, claim);
     session.start(512, ALICE, 1000);
     session.expire(1000 + OtaSession::TIMEOUT_MS);
     TEST_ASSERT_TRUE(session.running());
     session.expire(1001 + OtaSession::TIMEOUT_MS);
     TEST_ASSERT_FALSE(session.running());
     TEST_ASSERT_TRUE(flash.aborted);
-    TEST_ASSERT_FALSE(busy);
+    TEST_ASSERT_TRUE(claim.heldBy(SupplyUser::NOBODY));
 }
 
 void test_an_image_larger_than_the_slot_is_refused_up_front() {
     FakeFlash flash;
-    std::atomic<bool> busy {false};
-    OtaSession session(flash, busy);
+    SupplyClaim claim;
+    OtaSession session(flash, claim);
     TEST_ASSERT_EQUAL(413, session.start(flash.slot + 1, ALICE, 0).status);
     TEST_ASSERT_FALSE(flash.begun);
-    TEST_ASSERT_FALSE(busy);
+    TEST_ASSERT_TRUE(claim.heldBy(SupplyUser::NOBODY));
 }
 
 // The app reads a 501 as firmware too old for the request (request_handlers.cpp answers an unknown request with it), so
@@ -172,12 +185,12 @@ void test_an_image_larger_than_the_slot_is_refused_up_front() {
 void test_a_partition_table_without_an_update_slot_is_not_a_501() {
     FakeFlash flash;
     flash.slot = 0;
-    std::atomic<bool> busy {false};
-    OtaSession session(flash, busy);
+    SupplyClaim claim;
+    OtaSession session(flash, claim);
     const OtaReply reply = session.start(512, ALICE, 0);
     TEST_ASSERT_EQUAL(507, reply.status);
     TEST_ASSERT_EQUAL_STRING("This partition table has no slot for updates", reply.reason);
-    TEST_ASSERT_FALSE(busy);
+    TEST_ASSERT_TRUE(claim.heldBy(SupplyUser::NOBODY));
 }
 
 int main() {
@@ -189,6 +202,7 @@ int main() {
     RUN_TEST(test_an_image_the_robot_rejects_is_not_activated);
     RUN_TEST(test_only_the_starting_client_drives_an_update);
     RUN_TEST(test_an_update_over_http_blocks_one_over_the_link);
+    RUN_TEST(test_an_update_waits_for_the_servos_to_be_off_and_leaves_their_claim_alone);
     RUN_TEST(test_a_silent_update_expires_and_frees_the_slot);
     RUN_TEST(test_an_image_larger_than_the_slot_is_refused_up_front);
     RUN_TEST(test_a_partition_table_without_an_update_slot_is_not_a_501);

@@ -127,6 +127,15 @@ class I2CBus {
         });
     }
 
+    // Runs `transfers` with no other task's in between; false when the bus could not be had.
+    template <typename Transfers>
+    bool together(Transfers&& transfers) {
+        Lock lock(_mutex);
+        if (!lock.held()) return false;
+        transfers();
+        return true;
+    }
+
     bool probe(uint8_t addr) {
         Lock lock(_mutex);
         if (!lock.held()) return false;

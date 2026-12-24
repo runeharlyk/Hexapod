@@ -46,6 +46,8 @@ message Servo {
 
 message ServoSettings {
     repeated Servo servos = 1; // max 18 servos
+    // The robot it was made on, which alone takes it; empty on the first robot.
+    string robot = 2;
 }
 
 message WifiNetwork {

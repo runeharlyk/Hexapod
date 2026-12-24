@@ -33,7 +33,7 @@ describe('a request while no link is up', () => {
   })
 
   it('waits out a link blip for a settings write', async () => {
-    const write = broker.request({ servoSettingsUpdate: { servos: [] } })
+    const write = broker.request({ servoSettingsUpdate: { servos: [], robot: '' } })
     await vi.advanceTimersByTimeAsync(SETTING_GRACE_MS - 1)
     await link.connect()
 

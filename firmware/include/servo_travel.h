@@ -35,10 +35,6 @@ constexpr uint16_t SERVO_SAFE_PULSE_MIN =
     (servo_travel_detail::countsTimesMillion(SERVO_SAFE_PULSE_MIN_US) + 999999) / 1000000;
 constexpr uint16_t SERVO_SAFE_PULSE_MAX = servo_travel_detail::countsTimesMillion(SERVO_SAFE_PULSE_MAX_US) / 1000000;
 
-struct JointTravel {
-    float min, max; // degrees
-};
-
 // The angles of leg `leg`'s coxa whose pulses lie within the safe span, through ServoController::toPwm's
 // pwm = (angle + centerAngle) * direction * conversion + centerPwm, and within the leg's JOINT_LIMIT_DEG. Each side
 // apart: a calibrated centre off the nominal 1.5 ms leaves the coxa more travel one way than the other.
@@ -46,17 +42,17 @@ constexpr JointTravel coxaTravel(int leg, float centerPwm, float conversion, flo
     const float scale = direction * conversion;
     const float a = (SERVO_SAFE_PULSE_MIN - centerPwm) / scale - centerAngle;
     const float b = (SERVO_SAFE_PULSE_MAX - centerPwm) / scale - centerAngle;
-    const float limit = JOINT_LIMIT_DEG[leg][0];
-    return {std::max(std::min(a, b), -limit), std::min(std::max(a, b), limit)};
+    const JointTravel limit = jointTravel(leg, 0);
+    return {std::max(std::min(a, b), limit.min), std::min(std::max(a, b), limit.max)};
 }
 
 // At the factory calibration, the centre at 306 counts and 2 counts per degree, the safe pulses span -101.5 to +103
 // deg, so every coxa turns its leg's full JOINT_LIMIT_DEG.
 constexpr bool factoryCoxasTurnTheirLimits() {
     for (int leg = 0; leg < 6; ++leg) {
-        const JointTravel travel =
-            coxaTravel(leg, FACTORY_CENTER_PWM, FACTORY_CONVERSION, FACTORY_DIRECTION[leg * 3], FACTORY_CENTER_ANGLE);
-        if (travel.min != -JOINT_LIMIT_DEG[leg][0] || travel.max != JOINT_LIMIT_DEG[leg][0]) return false;
+        const JointTravel travel = coxaTravel(leg, FACTORY_CENTER_PWM, FACTORY_CONVERSION, factoryDirection(leg * 3),
+                                              factoryCentreAngle(leg * 3));
+        if (travel.min != jointTravel(leg, 0).min || travel.max != jointTravel(leg, 0).max) return false;
     }
     return true;
 }
@@ -72,7 +68,7 @@ inline int shortCoxaSides(const JointTravel (&travel)[6], char *out, size_t size
     out[0] = '\0';
     for (int leg = 0; leg < 6; leg++)
         for (const float side : {travel[leg].min, travel[leg].max}) {
-            if (std::fabs(side) >= JOINT_LIMIT_DEG[leg][0]) continue;
+            if (std::fabs(side) >= jointTravel(leg, 0).max) continue;
             ++sides;
             if (used < size) used += std::snprintf(out + used, size - used, " servo %d %+.1f", leg * 3, side);
         }
@@ -86,7 +82,10 @@ enum class CoxaTravel : uint8_t { SERVO, TRAINED };
 // pulses, and within TRAINED_COXA_LIMIT_DEG too for the trained travel; a femur or tibia within JOINT_LIMIT_DEG.
 inline float jointWithinTravel(float angleDeg, int servo, JointTravel coxa, CoxaTravel travel) {
     const int joint = servo % 3;
-    if (joint != 0) return CLIP(angleDeg, -JOINT_LIMIT_DEG[servo / 3][joint], JOINT_LIMIT_DEG[servo / 3][joint]);
+    if (joint != 0) {
+        const JointTravel limit = jointTravel(servo);
+        return CLIP(angleDeg, limit.min, limit.max);
+    }
     if (travel == CoxaTravel::TRAINED) {
         coxa.min = std::max(coxa.min, -TRAINED_COXA_LIMIT_DEG);
         coxa.max = std::min(coxa.max, TRAINED_COXA_LIMIT_DEG);

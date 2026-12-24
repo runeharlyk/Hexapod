@@ -8,6 +8,7 @@ import {
   Message,
   ModeData,
   OtaStatusData,
+  PowerStatus,
   StanceData,
   SubscribeNotification,
   type MessageFns
@@ -68,6 +69,7 @@ const BOOT_VALUES: Record<string, unknown> = {
   otaStatus: OtaStatusData.create(),
   animationStatus: AnimationStatus.create(),
   goalStatus: GoalStatus.create(),
+  powerStatus: PowerStatus.create(),
   servoSettings: ServoSettings.create(),
   peripheralSettings: PeripheralSettings.create(),
   wifiSettings: WifiSettings.create(),

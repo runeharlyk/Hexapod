@@ -9,6 +9,7 @@
 #include <esp_app_desc.h>
 #include <esp_timer.h>
 #include <driver/temperature_sensor.h>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -66,12 +67,20 @@ void robotId(char out[13]) {
     snprintf(out, 13, "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 }
 
+// The search walks the whole heap with interrupts masked, for a time nobody has measured and the overload alarm cannot
+// spare (power/overload_guard.h): a board that has one keeps the last figure while its servos have power.
+static size_t largestInternalBlock() {
+    static std::atomic<size_t> last {0};
+    if (!supplyInUse()) last = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+    return last;
+}
+
 void fillAnalytics(socket_message_AnalyticsData &a) {
     // Internal RAM only, like total_heap: PSRAM would swamp the figure and hide internal exhaustion.
     a.free_heap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     a.min_free_heap = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
     a.total_heap = heap_caps_get_total_size(MALLOC_CAP_INTERNAL);
-    a.max_alloc_heap = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+    a.max_alloc_heap = largestInternalBlock();
     a.psram_size = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
     a.free_psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
     a.uptime = esp_timer_get_time() / 1000000;

@@ -2,14 +2,18 @@
   import { MotorOutline } from '#lib/components/icons/index.ts'
   import Field from '#lib/components/layout/Field.svelte'
   import Section from '#lib/components/layout/Section.svelte'
+  import { onServosOff } from '#lib/robot/power.ts'
+  import { powerState } from '#lib/robot/state.ts'
   import { throttler as Throttler } from '#lib/utilities/index.ts'
   import { dataBroker } from '#lib/transport/databroker.ts'
   import { ServoPWMData, ServoStateData } from '#lib/platform_shared/message.ts'
   import { COXA_SAFE_PULSE, JOINT_NAMES, LEG_NAMES, servoJoint } from '#lib/calibration/leg-pose.ts'
+  import ServoPower from './ServoPower.svelte'
   import { centreServos } from '#lib/servo-centre.ts'
   import { notifications } from '#lib/components/toasts/notifications.ts'
 
   let active = $state(false)
+  $effect(() => onServosOff(powerState, () => (active = false)))
 
   let { pwm = $bindable(), servoId = $bindable() } = $props()
 
@@ -90,5 +94,6 @@
         onchange={e => (e.currentTarget.checked ? activateServo() : deactivateServo())}
       />
     </Field>
+    <ServoPower />
   </div>
 </Section>

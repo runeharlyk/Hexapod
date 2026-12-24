@@ -179,6 +179,19 @@ test("a second client's change shows in untouched fields and as a note on a chan
   await expect(page.getByText('changed on the robot')).toHaveCount(1)
 })
 
+test('a saved calibration keeps the name of the robot it belongs to', async ({ page }) => {
+  const { robot } = await serveStockRobot(page)
+  robot.hold('servoSettings', { ...robot.held.servoSettings, robot: 'main-board' })
+  await page.goto(`${base}/peripherals/servo`)
+  const centre = page.getByLabel('Servo 3 centre PWM')
+  await expect(centre).toHaveValue('308')
+  await centre.fill('320')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+
+  await expect(page.getByText('Servo calibration saved.')).toBeVisible()
+  expect(robot.held.servoSettings.robot).toBe('main-board')
+})
+
 test('a save after a push keeps the stored password', async ({ page }) => {
   const { robot } = await serveStockRobot(page)
   await page.goto(`${base}/wifi/sta`)

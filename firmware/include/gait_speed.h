@@ -240,8 +240,11 @@ inline float bodyHeightMm(float h) { return h * 50.0f; }
 inline float feetScale(float fd) { return 0.75f + (std::clamp(fd, -1.0f, 1.0f) + 1.0f) * 0.25f; }
 
 // The neutral stance, the one fd = 0 stands on and the envelope's feet scale multiplies.
+namespace legs_in_use {
 constexpr float DEFAULT_STANCE[6][4] = {{122, 152, -66, 1},  {171, 0, -66, 1},  {122, -152, -66, 1},
                                         {-122, 152, -66, 1}, {-171, 0, -66, 1}, {-122, -152, -66, 1}};
+} // namespace legs_in_use
+inline constexpr const float (&DEFAULT_STANCE)[6][4] = NEW_LEGS ? new_legs::STANCE : legs_in_use::DEFAULT_STANCE;
 
 // A stance's resting feet at a feet scale. The default stance is DEFAULT_STANCE with x and y scaled. The crab puts each
 // foot on the line through its coxa mount across the body, the lateral x axis, outward, at the reach from the mount the
@@ -273,7 +276,7 @@ inline bool standFeasible(Kinematics& kin, float h, float fd, Stance stance) {
     float angles[18];
     kin.inverseKinematics(body, angles);
     for (int j = 0; j < 18; ++j)
-        if (std::fabs(angles[j]) > JOINT_LIMIT_DEG[j / 3][j % 3]) return false;
+        if (angles[j] < jointTravel(j).min || angles[j] > jointTravel(j).max) return false;
     return legsClear(angles);
 }
 

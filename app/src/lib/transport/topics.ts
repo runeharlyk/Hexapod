@@ -5,6 +5,7 @@ import {
   GoalStatus,
   ModeData,
   OtaStatusData,
+  PowerStatus,
   StanceData,
   type MessageFns
 } from '#lib/platform_shared/message.ts'
@@ -48,6 +49,7 @@ export const STATE_TOPICS = [
   OtaStatusData,
   AnimationStatus,
   GoalStatus,
+  PowerStatus,
   ...SETTINGS_TOPICS
 ] as const
 

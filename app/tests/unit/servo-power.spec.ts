@@ -1,0 +1,84 @@
+// The notice that the robot refused its servos power or took it (src/lib/robot/power.ts), over the real DataBroker and
+// the fake robot.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DataBroker } from '#lib/transport/databroker.ts'
+import { describeBlock, onServosOff } from '#lib/robot/power.ts'
+import { robotState } from '#lib/robot/state.ts'
+import { PowerStatus, ServoBlock } from '#lib/platform_shared/message.ts'
+import { FakeRobot, fakeLink } from '../fake-robot/transport'
+
+const settle = () => vi.advanceTimersByTimeAsync(0)
+
+describe('the notice that the servos are off', () => {
+  let robot: FakeRobot
+  let link: ReturnType<typeof fakeLink>
+  let broker: DataBroker
+  let told: string[]
+  let stop: () => void
+
+  const report = (offs: number, lastOff: ServoBlock, batteryVolts = 7.4) =>
+    robot.set(PowerStatus, PowerStatus.create({ switched: true, offs, lastOff, batteryVolts }))
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    robot = new FakeRobot()
+    link = fakeLink(robot)
+    broker = new DataBroker()
+    broker.addTransport(link)
+    told = []
+    stop = onServosOff(robotState(broker).powerState, reason => told.push(reason))
+  })
+
+  afterEach(() => {
+    stop()
+    vi.useRealTimers()
+  })
+
+  it('comes each time, the same reason twice included, and not with a new figure', async () => {
+    await link.connect()
+    await settle()
+    report(1, ServoBlock.SERVO_BLOCK_OVERLOAD)
+    report(1, ServoBlock.SERVO_BLOCK_OVERLOAD, 7.1)
+    report(2, ServoBlock.SERVO_BLOCK_OVERLOAD)
+    report(3, ServoBlock.SERVO_BLOCK_BATTERY_LOW)
+    await settle()
+    expect(told).toEqual([
+      'the servos drew too much current',
+      'the servos drew too much current',
+      'the battery is low; charge it and restart the robot'
+    ])
+  })
+
+  it('leaves out what happened before the robot was first heard', async () => {
+    report(4, ServoBlock.SERVO_BLOCK_USB)
+    await link.connect()
+    await settle()
+    expect(told).toEqual([])
+  })
+
+  it('comes on the reconnect for a cut while the link was down, and not for a robot that restarted', async () => {
+    report(4, ServoBlock.SERVO_BLOCK_USB)
+    await link.connect()
+    await settle()
+    await link.disconnect()
+    report(5, ServoBlock.SERVO_BLOCK_OVERLOAD)
+    await link.connect()
+    await settle()
+    expect(told).toEqual(['the servos drew too much current'])
+
+    await link.disconnect()
+    report(1, ServoBlock.SERVO_BLOCK_SUPPLY)
+    await link.connect()
+    await settle()
+    expect(told).toHaveLength(1)
+  })
+
+  it('has words for every reason the robot knows', () => {
+    const reasons = Object.values(ServoBlock).filter(
+      (block): block is ServoBlock =>
+        typeof block === 'number' && block > ServoBlock.SERVO_BLOCK_NONE
+    )
+    expect(reasons).toHaveLength(14)
+    for (const block of reasons) expect(describeBlock(block)).not.toContain('does not know')
+  })
+})

@@ -10,6 +10,7 @@
 // output() and coxaTravelOf().
 
 #include <cmath>
+#include <utility>
 #include <kinematics.h>
 #include <message_types.h>
 #include <platform_shared/message.pb.h>
@@ -22,6 +23,8 @@ class ServoController {
 
     struct Output {
         bool awake = false;       // activated, so the PCA9685s run
+        bool refuse = false;      // set by a test: the servos stay without power, as on a board that switches it
+        bool lost = false;        // set by a test: they lost it
         unsigned writes = 0;      // poses sent since boot
         uint32_t driven = 0;      // a bit per servo written since the boards were activated; the rest are limp
         unsigned jointWrites = 0; // single joints written, in IDLE
@@ -32,6 +35,12 @@ class ServoController {
     };
 
     static const Output &output() { return state(); }
+    static void refusePower(bool refuse) { state().refuse = refuse; }
+    static void losePower() {
+        state().awake = false;
+        state().driven = 0;
+        state().lost = true;
+    }
     static void reset() { state() = {}; }
 
     // As the robot's controller does: a calibration published on ServoSettingsBus is applied when the bus delivers it,
@@ -50,19 +59,23 @@ class ServoController {
     }
     static JointTravel coxaTravelOf(int leg) { return state().coxa[leg]; }
     // As the robot's controller does: the boards wake with every channel off, so every servo is limp until written.
-    void activate() {
-        if (state().awake) return;
+    bool activate() {
+        if (state().refuse) return false;
+        if (state().awake) return true;
         state().awake = true;
         state().driven = 0;
+        return true;
     }
+    bool takeLoss() { return std::exchange(state().lost, false); }
+    void endTick() {}
     uint32_t driven() const { return state().driven; }
     void deactivate() {
         state().awake = false;
         state().driven = 0;
     }
     // At the factory centres, which this stand-in keeps whatever calibration arrives, as it takes only each coxa's
-    // travel from one: every coxa and femur at 0, every tibia at -90.
-    float centreAngle(int servo) const { return servo % 3 == 2 ? -90.0f : 0.0f; }
+    // travel from one: on the legs in use every coxa and femur at 0, every tibia at -90.
+    float centreAngle(int servo) const { return 0.0f - factoryCentreAngle(servo) - (servo % 3 == 2 ? 90.0f : 0.0f); }
     // As the robot's controller holds a joint: a coxa within its calibration's travel, at the factory one its leg's
     // full JOINT_LIMIT_DEG.
     static float withinTravel(int servo, float angleDeg, CoxaTravel travel = CoxaTravel::SERVO) {
@@ -105,8 +118,8 @@ class ServoController {
 
   private:
     static constexpr JointTravel factoryCoxa(int leg) {
-        return coxaTravel(leg, FACTORY_CENTER_PWM, FACTORY_CONVERSION, FACTORY_DIRECTION[leg * 3],
-                          FACTORY_CENTER_ANGLE);
+        return coxaTravel(leg, FACTORY_CENTER_PWM, FACTORY_CONVERSION, factoryDirection(leg * 3),
+                          factoryCentreAngle(leg * 3));
     }
 
     ServoSettingsBus::Handle _calibrationSub;
