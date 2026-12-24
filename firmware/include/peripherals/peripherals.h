@@ -4,6 +4,7 @@
 #include <platform_shared/message.pb.h>
 #include <algorithm>
 #include <atomic>
+#include <type_traits>
 
 #include <board.h>
 #include <feature_flags.h>
@@ -14,6 +15,7 @@
 #include <peripherals/imu_calibration.h>
 
 #if FT_ENABLED(USE_MPU6050)
+#include <peripherals/drivers/lsm6dsv16x.h>
 #include <peripherals/drivers/mpu6050.h>
 #endif
 
@@ -32,11 +34,11 @@ class Peripherals {
                                      (uint32_t)cfg.frequency);
         }
 #if FT_ENABLED(USE_MPU6050)
-        _imuReady = board::BOARD.mpu6050 && _imu.begin();
+        _imuReady = _imu.begin();
         if (!_imuReady)
-            ESP_LOGW(TAG, "MPU6050 init failed");
+            ESP_LOGW(TAG, "%s init failed", ImuDriver::NAME);
         else
-            ESP_LOGI(TAG, "MPU6050 ready");
+            ESP_LOGI(TAG, "%s ready", ImuDriver::NAME);
         ImuCalibration calibration;
         if (_imuReady && ImuCalibrationBus::peek(calibration) && calibration.accel_offsets_count == 3) {
             const int16_t accel[3] = {(int16_t)calibration.accel_offsets[0], (int16_t)calibration.accel_offsets[1],
@@ -44,7 +46,7 @@ class Peripherals {
             const int16_t gyro[3] = {(int16_t)calibration.gyro_offsets[0], (int16_t)calibration.gyro_offsets[1],
                                      (int16_t)calibration.gyro_offsets[2]};
             _imu.writeOffsets(accel, gyro);
-            ESP_LOGI(TAG, "MPU6050 calibration applied");
+            ESP_LOGI(TAG, "%s calibration applied", ImuDriver::NAME);
         }
 #endif
 #if FT_ENABLED(USE_MAG)
@@ -81,7 +83,7 @@ class Peripherals {
 #endif
     }
 
-    // How often the DMP's FIFO was reset: angleZ after a reset does not continue angleZ before it.
+    // How often the IMU's FIFO was reset: angleZ after a reset does not continue angleZ before it.
     uint32_t imuFifoResets() const {
 #if FT_ENABLED(USE_MPU6050)
         return _imu.fifoResets();
@@ -129,7 +131,7 @@ class Peripherals {
 #endif
     }
 
-    // Runs for the second or two the PID loops take, on a task on core 1 that the request waits for
+    // Runs for the second or two the driver takes, on a task on core 1 that the request waits for
     // (request_handlers.cpp, calibrateImuOnCore1); the control loop skips its IMU reads meanwhile. The caller
     // checks that the robot rests.
     imu_calibration::Check calibrateIMU(ImuCalibration &result) {
@@ -138,7 +140,7 @@ class Peripherals {
         int16_t accel[3];
         if (!_imuReady || _calibrating.exchange(true)) return imu_calibration::Check::MOVING;
         imu_calibration::Check check = imu_calibration::Check::MOVING;
-        if (_imu.sampleRaw(gyro, 100, accel)) check = imu_calibration::check(gyro, 100, accel);
+        if (_imu.sampleRaw(gyro, 100, accel)) check = imu_calibration::check(gyro, 100, accel, ImuDriver::SCALE);
         int16_t accelOffsets[3], gyroOffsets[3];
         if (check == imu_calibration::Check::OK && _imu.calibrate() && _imu.readOffsets(accelOffsets, gyroOffsets)) {
             result = ImuCalibration_defaults();
@@ -210,7 +212,8 @@ class Peripherals {
   private:
     static constexpr const char *TAG = "Peripherals";
 #if FT_ENABLED(USE_MPU6050)
-    MPU6050Driver _imu;
+    using ImuDriver = std::conditional_t<board::BOARD.imu == board::Imu::LSM6DSV16X, LSM6DSV16XDriver, MPU6050Driver>;
+    ImuDriver _imu;
     bool _imuReady {false};
     std::atomic<bool> _calibrating {false};
 #endif

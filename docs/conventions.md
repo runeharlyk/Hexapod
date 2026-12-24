@@ -114,6 +114,7 @@ On the floor a forward stick walks the robot toward its front, a turn command wi
 
 ## IMU angles
 
+The LSM6DSV16X driver reports its angles in the signs of the MPU6050's DMP, so what follows holds for both chips.
 The MPU6050 DMP's roll agrees with the body frame, while its pitch and yaw are mirrored (`firmware/include/imu_frame.h`); its gravity vector and gyro agree.
 Measured on the robot on 2026-10-16: right side down 17.7 deg read pitch -17.7 deg and world up (-0.30, 0, 0.95), nose down 12 deg read roll -12.0 deg, and a counter-clockwise turn read a falling yaw with a positive gyro z.
 Self-levelling and the policy's observation turn the DMP's angles into the body frame with those signs, and the simulations feed the firmware the DMP's angles, not their own.

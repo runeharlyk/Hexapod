@@ -33,6 +33,9 @@ struct PowerPins {
     constexpr bool fitted() const { return servoSupply >= 0; }
 };
 
+// The motion sensor on the servos' bus, mounted with its X to the right and its Y forward.
+enum class Imu { MPU6050, LSM6DSV16X };
+
 struct Board {
     const char* target;          // the release image the app's update page installs
     I2cPins servoBus;            // the servo boards and the motion sensors; the defaults of the peripheral settings
@@ -40,7 +43,7 @@ struct Board {
     uint8_t leftServoBoard;      // PCA9685 address, servos 9-17: legs 3-5
     uint8_t servoChannel[18];    // each servo's channel on its side's PCA9685, in servo order
     uint8_t channelsPerTransfer; // of a servo board's write, which takes 90 us a channel at 400 kHz
-    bool mpu6050;
+    Imu imu;
     bool hmc5883;
     int statusLed; // WS2812
     I2cPins cameraBus;
@@ -62,7 +65,7 @@ inline constexpr Board FREENOVE_S3_CAM = {
     .servoChannel = {8, 9, 10,  2, 3, 4,  5, 6, 7,
                      8, 9, 10,  2, 3, 4,  5, 6, 7},
     .channelsPerTransfer = 16,
-    .mpu6050 = true,
+    .imu = Imu::MPU6050,
     .hmc5883 = true,
     .statusLed = 48,
     .cameraBus = {.sda = 4, .scl = 5},
@@ -72,8 +75,8 @@ inline constexpr Board FREENOVE_S3_CAM = {
     .robot = "",
 };
 
-// PROPOSAL, no board exists: the values of the main board's circuit as drawn on 2026-12-24. Its IMU and compass are other
-// chips, whose drivers are not written.
+// PROPOSAL, no board exists: the values of the main board's circuit as drawn on 2026-12-24. Its compass is another
+// chip, whose driver is not written.
 inline constexpr Board MAIN_BOARD = {
     .target = "main-board",
     .servoBus = {.sda = 47, .scl = 21},
@@ -84,7 +87,7 @@ inline constexpr Board MAIN_BOARD = {
     // No transfer on this bus may take longer than 0.3 ms, or the overload alarm's proofs come too late
     // (power/overload_guard.h).
     .channelsPerTransfer = 2,
-    .mpu6050 = false,
+    .imu = Imu::LSM6DSV16X,
     .hmc5883 = false,
     .statusLed = 48,
     .cameraBus = {.sda = 4, .scl = 5},

@@ -366,12 +366,31 @@ The climb cannot feel the ground: it steps every foot as high, and stepping down
 
 ## Sensors
 
-`Peripherals` (`include/peripherals/peripherals.h`) owns the MPU6050 (DMP orientation, gravity, gyro) and the HMC5883 magnetometer, each behind its `USE_*` flag, on the shared `I2CBus` (`include/peripherals/i2c_bus.h`, `esp_driver_i2c`).
+`Peripherals` (`include/peripherals/peripherals.h`) owns the IMU the board carries (`Board::imu`: the MPU6050, or the LSM6DSV16X on the main board; orientation, gravity, gyro) and the HMC5883 magnetometer, each behind its `USE_*` flag, on the shared `I2CBus` (`include/peripherals/i2c_bus.h`, `esp_driver_i2c`).
 The control task reads the IMU every 25 ms and publishes roll, pitch, yaw and compass heading together as one `IMUAnglesMsg`.
 The bus takes its lock with a bounded wait, so a busy bus fails a transfer instead of stalling the 5 ms loop.
 Bus pins and frequency come from the persisted peripheral settings and are applied at boot only: re-opening a live bus would invalidate every device handle.
 The two PCA9685 servo boards sit on the same bus: 0x41 drives the right legs (servos 0-8) and 0x40 the left (servos 9-17).
-IMU calibration offsets are measured on request while the robot rests, persisted by `ImuCalibrationService`, and written to the chip at boot because it forgets them at power-off.
+IMU calibration offsets are measured on request while the robot rests, persisted by `ImuCalibrationService`, and given to the driver at boot because the chip forgets them at power-off.
+
+### LSM6DSV16X
+
+The main board's IMU (`include/peripherals/drivers/lsm6dsv16x.h`, 0x6B on the servos' bus) fuses the accelerometer and the gyro itself and hands out a rotation vector, 120 a second, through its FIFO.
+Each read takes the FIFO's words one transfer each, usually three, and keeps the newest; with the count, the gyro and the temperature that is about 1 ms on the bus every 25 ms, by calculation.
+No transfer has more than 8 data bytes, 0.25 ms at 400 kHz, since a longer one would delay the overload alarm's readings.
+More than eight waiting words are dropped unread, which counts as a FIFO reset for the odometry.
+The driver computes roll, pitch, yaw and gravity with the MPU6050's formulas (`include/peripherals/imu_angles.h`), so `imu_frame.h` holds for both chips.
+The first second's vectors are not used: the datasheet gives the fusion 0.7 s to find the attitude and 0.8 s for the gyro's bias.
+The chip learns that bias again whenever it lies still, so it is not stored for the fusion; the calibration stores the raw gyro's bias and the level, which the driver takes out of what it reports.
+The gyro measures up to 1000 deg/s and the accelerometer up to 8 g; in MuJoCo the sprint reaches 300 deg/s and 4 g beside gravity.
+
+Nothing has run on a chip.
+From the datasheet, before any calibration: gyro bias 1 deg/s and accelerometer offset 12 mg (0.7 degrees of tilt), both typical; noise 2.8 mdps/sqrt(Hz), some 0.02 deg/s in the 49 Hz that 120 readings a second leave; heading drift 0.7 to 5.9 degrees in 5 minutes, by how roughly it is moved.
+Only the chip can show:
+
+- **The rotation vector's direction.** The driver takes it to turn the body into the world, the usual meaning, which neither ST document states. Tilt the robot by hand with the servos off: nose down gives a negative roll and right side down a negative pitch in the telemetry, and a turn to the left a falling yaw. All three reversed means the vector turns the other way.
+- **The heading over a full turn.** The chip's clock is off by a share it does not say whether the fusion corrects; four turns by hand should read 1440 degrees.
+- **Bias, drift and noise on the walking robot,** and whether the servos' vibration keeps the fusion from settling.
 
 ### I2C scan
 
@@ -531,7 +550,7 @@ The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to
 - **Goals:** only `WALK` walks them, at the rate the limit allows, and a goal's clock runs at that rate too.
   In MuJoCo goals of 0.1 to 1 m, 10 to 90 degrees and two arcs ended in one pass at 5 and 20 ms between pulses, within 8 mm on the odometry and 35 mm in truth (49 with the stiffest and strongest servo assumed), as slip is not measured.
 - **Posture:** each gait walks on feet and a height of its own, so in `WALK` the height, feet distance, step height, stride and climb of a command change nothing, and the app hides them.
-- **Heading hold:** `RUN` and `SPRINT` veer, most of all sideways, and the feet's own yaw does not show it: with the simulated IMU the hold cut a sideways run's 18 degrees in 5 s to 1, and without one it cannot, which is the main board's case until its IMU has a driver.
+- **Heading hold:** `RUN` and `SPRINT` veer, most of all sideways, and the feet's own yaw does not show it: with the simulated IMU the hold cut a sideways run's 18 degrees in 5 s to 1, and without one it cannot.
 - **Between gaits:** the robot steps to the gait's feet before it walks, on a duty of at least `WALK`'s, since `RUN` has moments with no foot on the floor.
 - **Refused:** the first robot's gaits, the crab and `WALK_NN` on this robot, and these three gaits on the first one (`include/robot_gaits.h`): their tables were made for the other legs.
 - **Sprint:** it may draw more than the supply gives, so until its currents are measured on the robot only `pio run -e main-board-measure` and the simulation take it (`OFFER_SPRINT`); any other build refuses it, with the reason in its log, and the app shows the reason.
@@ -731,7 +750,7 @@ The idle tasks of both cores stay watched, as the IDF default, so a core that ru
 Watching the idle tasks alone does not cover the control task: a busy loop on core 1 starves its idle task, but a deadlock blocks the control task and leaves the idle task running.
 There is no separate sensor task; the control task reads the IMU and the magnetometer itself.
 The service task, the bus workers and the transport tasks are not watched: none of them drives the servos on every tick, and the bus workers block on their queues without a timeout, so they have no loop to reset the watchdog from.
-`Hexapod::initialize()` is not watched either: the MPU6050's start alone waits 350 ms and uploads the DMP firmware in several hundred transfers, which a failing bus would stretch past the timeout into a restart loop.
+`Hexapod::initialize()` is not watched either: the MPU6050's start alone, on the first robot, waits 350 ms and uploads the DMP firmware in several hundred transfers, which a failing bus would stretch past the timeout into a restart loop.
 
 The timeout has to exceed the longest stall of a tick that is not hung:
 
@@ -791,7 +810,7 @@ Delete the generated file before rebuilding, and check that the option arrived w
 ## Build configuration
 
 - `platformio.ini` (repository root): the board environment, the board it builds for (`HEXAPOD_BOARD`, a name in `include/board.h`) and hardware flags such as `USE_CAMERA`, the partition table, and the build scripts.
-- `features.ini`: feature flags (`USE_SERIAL_LINK`, `USE_POLICY`, `USE_MPU6050`, `USE_MAG`, `USE_ESPNOW`, `ESPNOW_WIFI_CHANNEL`, `EMBED_WEBAPP`) and the debug-only `DEBUG_HANG_CONTROL_S` (Task watchdog); `include/feature_flags.h` supplies the defaults and `FT_ENABLED`.
+- `features.ini`: feature flags (`USE_SERIAL_LINK`, `USE_POLICY`, `USE_MPU6050` (the IMU, whichever the board carries), `USE_MAG`, `USE_ESPNOW`, `ESPNOW_WIFI_CHANNEL`, `EMBED_WEBAPP`) and the debug-only `DEBUG_HANG_CONTROL_S` (Task watchdog); `include/feature_flags.h` supplies the defaults and `FT_ENABLED`.
 - `factory_settings.ini`: factory defaults for settings.
 - `sdkconfig.defaults` (repository root): ESP-IDF options (1 kHz FreeRTOS tick for the 5 ms loop, PSRAM, BLE and WiFi memory placement, rollback, core dumps, the task watchdog's panic).
 - `sdkconfig.defaults.main-board`: what the main board adds to them, the overload timer in internal RAM.

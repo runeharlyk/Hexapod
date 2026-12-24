@@ -26,7 +26,7 @@ inline StateUpdateResult ImuCalibration_update(const ImuCalibration &proto, ImuC
     return StateUpdateResult::CHANGED;
 }
 
-// Persists the MPU6050 offsets the calibration found; the chip forgets them at every power cycle.
+// Persists the IMU offsets the calibration found; neither chip keeps them over a power cycle.
 class ImuCalibrationService : public StatefulService<ImuCalibration> {
   public:
     ImuCalibrationService()

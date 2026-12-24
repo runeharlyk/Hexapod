@@ -2,9 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { describeI2C, hexAddress } from '../../src/lib/i2c'
 
 describe('describeI2C', () => {
-  it('names the robot own chips', () => {
-    const rows = describeI2C([0x1e, 0x40, 0x41, 0x68])
-    expect(rows.map(r => r.part)).toEqual(['HMC5883', 'PCA9685', 'PCA9685', 'MPU6050'])
+  it('names the chips of both robots', () => {
+    const rows = describeI2C([0x1e, 0x40, 0x41, 0x68, 0x6b])
+    expect(rows.map(r => r.part)).toEqual([
+      'HMC5883',
+      'PCA9685',
+      'PCA9685',
+      'MPU6050',
+      'LSM6DSV16X'
+    ])
     expect(rows[1].name).toMatch(/left legs/)
     expect(rows[2].name).toMatch(/right legs/)
   })
