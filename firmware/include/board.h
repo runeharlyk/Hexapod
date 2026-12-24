@@ -37,11 +37,13 @@ struct PowerPins {
 enum class Imu { MPU6050, LSM6DSV16X };
 
 struct Board {
-    const char* target;          // the release image the app's update page installs
-    I2cPins servoBus;            // the servo boards and the motion sensors; the defaults of the peripheral settings
-    uint8_t rightServoBoard;     // PCA9685 address, servos 0-8: legs 0-2
-    uint8_t leftServoBoard;      // PCA9685 address, servos 9-17: legs 3-5
-    uint8_t servoChannel[18];    // each servo's channel on its side's PCA9685, in servo order
+    const char* target;       // the release image the app's update page installs
+    I2cPins servoBus;         // the servo boards and the motion sensors; the defaults of the peripheral settings
+    uint8_t rightServoBoard;  // PCA9685 address, servos 0-8: legs 0-2
+    uint8_t leftServoBoard;   // PCA9685 address, servos 9-17: legs 3-5
+    uint8_t servoChannel[18]; // each servo's channel on its side's PCA9685, in servo order
+    uint16_t pulseStart[18] =
+        {}; // where in the PCA9685's 4096 counts of 20 ms each servo's pulse begins, in servo order
     uint8_t channelsPerTransfer; // of a servo board's write, which takes 90 us a channel at 400 kHz
     Imu imu;
     bool hmc5883;
@@ -84,6 +86,10 @@ inline constexpr Board MAIN_BOARD = {
     .leftServoBoard = 0x40,
     .servoChannel = {0, 1, 2,  3, 4, 5,  6, 7, 8,
                      0, 1, 2,  3, 4, 5,  6, 7, 8},
+    // A side's tibias, then its thighs, then its hips, 2.15 ms apart, so that nine servos do not start on their new
+    // targets at once. The two chips' clocks drift apart, so the sides cannot be kept from coinciding.
+    .pulseStart = {2640, 1320, 0,  3080, 1760, 440,  3520, 2200, 880,
+                   2640, 1320, 0,  3080, 1760, 440,  3520, 2200, 880},
     // No transfer on this bus may take longer than 0.3 ms, or the overload alarm's proofs come too late
     // (power/overload_guard.h).
     .channelsPerTransfer = 2,

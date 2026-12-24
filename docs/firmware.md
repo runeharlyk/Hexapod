@@ -371,6 +371,8 @@ The control task reads the IMU every 25 ms and publishes roll, pitch, yaw and co
 The bus takes its lock with a bounded wait, so a busy bus fails a transfer instead of stalling the 5 ms loop.
 Bus pins and frequency come from the persisted peripheral settings and are applied at boot only: re-opening a live bus would invalidate every device handle.
 The two PCA9685 servo boards sit on the same bus: 0x41 drives the right legs (servos 0-8) and 0x40 the left (servos 9-17).
+On the main board each servo's pulse begins at a count of its own within the 20 ms (`Board::pulseStart`), so the servos of a side take their new targets 2.15 ms apart and do not all start at once.
+A channel's start never moves and no pulse runs past count 4095, or the chip would skip a pulse at every new width; the servo page's pulse is refused beyond that.
 IMU calibration offsets are measured on request while the robot rests, persisted by `ImuCalibrationService`, and given to the driver at boot because the chip forgets them at power-off.
 
 ### LSM6DSV16X

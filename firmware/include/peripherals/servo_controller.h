@@ -45,8 +45,10 @@ enum class SERVO_CONTROL_STATE { DEACTIVATED, PWM, ANGLE };
 class ServoController {
   public:
     ServoController()
-        : _left(board::BOARD.leftServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY),
-          _right(board::BOARD.rightServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY) {
+        : _left(board::BOARD.leftServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY,
+                starts(9)),
+          _right(board::BOARD.rightServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY,
+                 starts(0)) {
         if constexpr (NEW_LEGS) {
             for (int i = 0; i < NUM_SERVO; i++)
                 cfg[i] = {FACTORY_CENTER_PWM, FACTORY_CONVERSION, factoryDirection(i), factoryCentreAngle(i)};
@@ -168,8 +170,9 @@ class ServoController {
             ESP_LOGE(TAG, "Invalid servo id %d (0-%d)", msg.id, NUM_SERVO - 1);
             return;
         }
-        if (msg.pwm > 4096) {
-            ESP_LOGE(TAG, "Invalid PWM %d for servo %d (0-4096)", msg.pwm, msg.id);
+        const int longest = PCA9685Driver::LAST_COUNT - board::BOARD.pulseStart[msg.id];
+        if (msg.pwm > longest) {
+            ESP_LOGE(TAG, "Invalid PWM %d for servo %d (0-%d)", msg.pwm, msg.id, longest);
             return;
         }
         _pagePulse[msg.id] = msg.pwm;
@@ -507,6 +510,13 @@ class ServoController {
 
     static_assert(std::size(board::Board {}.servoChannel) == NUM_SERVO);
     static constexpr const uint8_t (&CHANNEL)[NUM_SERVO] = board::BOARD.servoChannel;
+
+    // By channel, those of the side whose first servo is `first`.
+    static PCA9685Driver::Starts starts(int first) {
+        PCA9685Driver::Starts starts {};
+        for (int i = first; i < first + 9; i++) starts[CHANNEL[i]] = board::BOARD.pulseStart[i];
+        return starts;
+    }
     // A write covers the channels from 0 to the last one a servo is on.
     static constexpr uint8_t CHANNEL_COUNT = *std::max_element(std::begin(CHANNEL), std::end(CHANNEL)) + 1;
 

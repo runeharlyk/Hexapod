@@ -40,8 +40,8 @@ class WriteBackoff {
  */
 class ServoBoard {
   public:
-    ServoBoard(uint8_t addr, uint32_t oscillatorHz, float pwmHz)
-        : _pca(addr), _addr(addr), _oscillatorHz(oscillatorHz), _pwmHz(pwmHz) {}
+    ServoBoard(uint8_t addr, uint32_t oscillatorHz, float pwmHz, const PCA9685Driver::Starts& starts = {})
+        : _pca(addr, starts), _addr(addr), _oscillatorHz(oscillatorHz), _pwmHz(pwmHz) {}
 
     bool begin(int64_t nowUs) {
         const bool ok = _pca.begin(_oscillatorHz, _pwmHz);
@@ -86,7 +86,7 @@ class ServoBoard {
     // One channel of the first `count`, the rest left as they are, under the same backoff; a board started again takes
     // all `count`, since it lost every channel.
     Write writeChannel(const uint16_t* pwm, uint8_t count, uint8_t channel, int64_t nowUs) {
-        return attempt(pwm, count, nowUs, [&] { return _pca.setPWM(channel, 0, pwm[channel]) == 0; });
+        return attempt(pwm, count, nowUs, [&] { return _pca.setPWM(channel, pwm[channel]) == 0; });
     }
 
     uint8_t address() const { return _addr; }
