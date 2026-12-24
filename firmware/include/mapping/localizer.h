@@ -59,6 +59,9 @@ class Localizer {
     static constexpr int JUDGED = 50;
     static constexpr int LOST_SCANS = 5;
     // A place in doubt is held to more. Set down 1.2 m off in the furnished room, the robot found that 51 % agreed.
+    // Moved 0.5 m along a wall as fast as a hand does it, one that knew its place found 60 %, and drew the room anew
+    // there. In walks through the simulated rooms no scan agreed by less than 83 %: as many below as lose a place in
+    // doubt put it there.
     static constexpr float DOUBTED_FIT = 0.8f;
     static constexpr int SURE_SCANS = 5; // in a row that end the doubt
 
@@ -67,7 +70,7 @@ class Localizer {
         _pull = {};
         _slipped = {};
         _tracking = Tracking::STARTING;
-        _poorScans = 0;
+        _poorScans = _weakScans = 0;
         _doubted = false;
     }
 
@@ -118,6 +121,9 @@ class Localizer {
         }
         if (_doubted && ++_goodScans >= SURE_SCANS) _doubted = false;
         if (!_doubted) _poorScans = 0;
+        const bool weak = _fit.known() >= JUDGED && _fit.share() < DOUBTED_FIT;
+        _weakScans = weak && !_doubted ? _weakScans + 1 : 0;
+        if (_weakScans >= LOST_SCANS) doubt();
         if (slide.clear) {
             _slipped = {};
             _shifted = slide.by.x != 0 || slide.by.y != 0;
@@ -280,6 +286,7 @@ class Localizer {
     Fit _fit;
     int _poorScans = 0; // in a row, or since the doubt began
     int _goodScans = 0; // in a row, in doubt
+    int _weakScans = 0; // in a row, that would not do in doubt
     bool _doubted = false;
     Pose _writtenAt;
     float _turned = 0; // rad to either side since, as the odometry tells

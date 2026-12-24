@@ -132,6 +132,59 @@ void test_a_slipping_drifting_walk_keeps_its_place() {
     }
 }
 
+// Along a wall, which still fits, faster than the match can follow. It must not take the place it knew for the new one
+// and draw the room there once more.
+void test_a_robot_moved_aside_fast_notices_and_finds_its_place() {
+    for (const Pose& by : {Pose {-0.2f, 0, 0}, Pose {-0.5f, 0, 0}, Pose {-0.7f, 0.2f, 0}, Pose {0, 0, 9 * DEG}})
+        for (unsigned seed = 1; seed <= SEEDS; seed++) {
+            Walk walk(lidar_room::furnished(), {}, seed);
+            walk.speed = 0;
+            walk.begin();
+            walk.scans(20);
+            const int scans = std::max(3, static_cast<int>(std::lround(std::hypot(by.x, by.y) / 0.1f)));
+            for (int i = 0; i < scans; i++) {
+                const Pose to =
+                    Pose {walk.body.x, walk.body.y, walk.body.yaw} * Pose {by.x / scans, by.y / scans, by.yaw / scans};
+                walk.body.x = to.x, walk.body.y = to.y, walk.body.yaw = to.yaw;
+                walk.scan();
+            }
+            const auto field = std::make_unique<DistanceField>();
+            for (int i = 0; i < 40; i++) {
+                const Scan& scan = walk.scan();
+                if (walk.localizer->tracking() == Tracking::LOST) walk.localizer->findPlace(scan, *field);
+            }
+            TEST_ASSERT_TRUE(walk.localizer->sure());
+            TEST_ASSERT_LESS_THAN_FLOAT(Grid::CELL_M, std::hypot(walk.error().x, walk.error().y));
+            TEST_ASSERT_LESS_THAN_FLOAT(1 * DEG, std::fabs(walk.error().yaw));
+        }
+}
+
+void test_someone_who_steps_up_to_it_does_not_cost_the_robot_its_place() {
+    Walk walk(lidar_room::furnished());
+    walk.speed = 0;
+    walk.begin();
+    walk.scans(20);
+    for (const float x : {-0.1f, 0.1f}) walk.rig.lidar.room.push_back({x - 0.06f, 0.29f, x + 0.06f, 0.41f});
+    for (int i = 0; i < 60; i++) {
+        walk.scan();
+        TEST_ASSERT_TRUE(walk.localizer->sure());
+    }
+}
+
+// They tell neither that it is where it was nor that it is not.
+void test_scans_of_hardly_any_returns_do_not_cost_the_robot_its_place() {
+    Walk walk(lidar_room::furnished());
+    walk.speed = 0;
+    walk.begin();
+    walk.scans(20);
+    lidar_room::Room& room = walk.rig.lidar.room;
+    for (lidar_room::Box& box : room) box.givesReturn = false;
+    room.push_back({-0.05f, 0.9f, 0.05f, 1.0f}); // a thing that the map has not
+    walk.scans(20);
+    TEST_ASSERT_LESS_THAN(Localizer::JUDGED, walk.localizer->fit().known());
+    TEST_ASSERT_TRUE(walk.localizer->sure());
+}
+
 void test_a_fast_turn_keeps_its_heading() {
     Walk walk(lidar_room::furnished(), {-1.0f, 0, 0});
     walk.speed = 0, walk.turnRate = 1.5f, walk.drift = 2 * DEG;
@@ -587,6 +640,9 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_map_holds_the_room_where_it_is);
     RUN_TEST(test_a_slipping_drifting_walk_keeps_its_place);
+    RUN_TEST(test_a_robot_moved_aside_fast_notices_and_finds_its_place);
+    RUN_TEST(test_someone_who_steps_up_to_it_does_not_cost_the_robot_its_place);
+    RUN_TEST(test_scans_of_hardly_any_returns_do_not_cost_the_robot_its_place);
     RUN_TEST(test_a_fast_turn_keeps_its_heading);
     RUN_TEST(test_a_bare_corridor_is_walked_as_the_odometry_tells);
     RUN_TEST(test_a_corridor_aslant_on_the_grid_shows_no_way_along_it_either);
