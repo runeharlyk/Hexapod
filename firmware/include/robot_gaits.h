@@ -25,6 +25,10 @@ constexpr bool gaitFitsLegs(GaitType gait) {
 
 constexpr bool robotWalks(GaitType gait) { return gaitFitsLegs(gait) && (gait != GaitType::SPRINT || OFFER_SPRINT); }
 
+// The new robot walks its goals in WALK alone, which its odometry measures well; the run and the sprint slip and leave
+// the floor. On the first robot the classic gaits and AUTO walk them, by their speed envelopes.
+constexpr bool walksGoals(GaitType gait) { return robotWalks(gait) && (!NEW_LEGS || gait == GaitType::WALK); }
+
 // WALK_NN's policy was trained on the first robot's legs.
 constexpr bool POLICY_FITS_LEGS = !NEW_LEGS;
 

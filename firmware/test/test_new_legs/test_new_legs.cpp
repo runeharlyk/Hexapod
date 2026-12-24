@@ -148,16 +148,13 @@ void test_it_refuses_the_first_robots_gaits_and_the_sprint() {
     }
 }
 
-void test_it_refuses_the_policy_the_crab_and_goals() {
+void test_it_refuses_the_policy_and_the_crab() {
     VirtualRobot &robot = freshRobot();
     robot.setMode(MOTION_STATE::STAND);
     run(robot, 2);
     robot.setMode(MOTION_STATE::WALK_NN);
     run(robot, 0.5f);
     TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
-    const CommandMsg forward {0, 1, 0, 0, 0, 0, 0, 0};
-    for (int gait = 0; gait <= (int)GaitType::SPRINT; ++gait)
-        TEST_ASSERT_EQUAL_INT(422, robot.goalMove(Goal {.distance = 0.2f, .speed = 0.5f}, forward, (GaitType)gait));
     robot.setStance(Stance::CRAB);
     run(robot, 1);
     TEST_ASSERT_EQUAL_INT((int)Stance::DEFAULT, (int)robot.stance());
@@ -184,7 +181,7 @@ int main(int, char **) {
     RUN_TEST(test_it_sits_down_onto_its_belly_before_it_goes_limp);
     RUN_TEST(test_half_a_stick_poses_the_stand_within_travel);
     RUN_TEST(test_it_refuses_the_first_robots_gaits_and_the_sprint);
-    RUN_TEST(test_it_refuses_the_policy_the_crab_and_goals);
+    RUN_TEST(test_it_refuses_the_policy_and_the_crab);
     RUN_TEST(test_a_calibration_from_the_first_robot_is_refused);
     return UNITY_END();
 }

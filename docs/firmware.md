@@ -297,7 +297,7 @@ A goal is a correlation request (`goal_move`, 131) carrying a kind and the walki
 The kinds are `FORWARD` (m, negative is backwards), `SIDEWAYS` (m, positive is right in the firmware's frame, which the facade maps), `TURN` (rad, counter-clockwise positive) and `ARC` (radius in m above 0 and an angle, positive curving left; a circle is an arc of 360 deg).
 The style carries `gait`, `speed`, `stride`, `s1`, `h` and `fd`.
 Speed is a share in (0, 1] of the gait's top speed at the posture (`goalTops` over `gait_speed.h`'s envelope), and AUTO's is the stick it walks on AUTO's speed scale, whose top is the span of its linear run (`auto_morph::StickScale`), so the speed a goal slows and stops at walks in proportion to its stick.
-The reply is 202 with the goal's status when accepted, 400 when malformed, 409 when the mode the robot last reported, not one requested and not yet applied, is other than `STAND` or `WALK` (deactivated, animating, or `WALK_NN`, which has no stance flags for the odometry) or a firmware update is running, and 422 for a style it cannot walk: TUNED and the main board's gaits (no speed envelope), or a posture none of whose cells walks the goal's axes.
+The reply is 202 with the goal's status when accepted, 400 when malformed, 409 when the mode the robot last reported, not one requested and not yet applied, is other than `STAND` or `WALK` (deactivated, animating, or `WALK_NN`, which has no stance flags for the odometry) or a firmware update is running, and 422 for a style it cannot walk: TUNED (no speed envelope), a posture none of whose cells walks the goal's axes, and on the main board's robot any gait but `WALK` (`walksGoals`).
 A goal asked for while the ESP-NOW handheld drives is answered 423 (Handheld priority).
 A goal accepted while a `DEACTIVATED` is queued is answered 202, and is then refused at the take with the status `REFUSED`, since the robot is deactivated by then.
 A goal accepted while another runs replaces it.
@@ -321,6 +321,7 @@ Each kind of goal sets its sticks from the rest pose:
   One on its end point whose heading misses gets a pass that turns in place; one whose angle is swept off its circle has no remainder to walk and ends `TIMED_OUT`.
 
 The goal's walk strides no further along its axis than what remains from its rest pose (`GoalController::strokeCap`, applied in `applyWalkTarget` by `withStrokeCap` in `gait_speed.h`): every stroke is scaled down alike and the cadence raised in proportion, up to the shorter strokes' top cadence at the duty walked, AUTO's plan's own under the morph, so the speed holds and no step carries the robot past the target; the cap never goes under the gait's deadband, which would stop the gait with the goal still running, and a client's walk keeps the stride's stroke.
+The main board's robot needs no cap: its stick shortens the stroke itself, so the slowdown's last steps are short ones.
 
 Once stopping now lands nearer the target than stopping at the next prediction would (the rest pose within half of what it moved since the last), or the rest pose is within a quarter of the tolerance (`ARRIVE_SLACK`), the pass has arrived for good: the sticks centre, or a straight walk off its line walks only across it, and the controller waits until the gait is not commanded and the feet are at rest, then judges the settled pose.
 The capped stroke makes the last centimetre slow at the wave family's high duties, whose short strokes step at about 1.2 cycles a second.
@@ -526,10 +527,12 @@ The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to
   A total over 17 A, or a leg over 5 A in five readings running, takes 15 % off and holds it there for 20 s.
   The rate reached is kept from one walk to the next, for each gait on its own.
   It cannot answer a peak that is under way, so the alarm remains the protection; `main-board-measure` and robots without current sensors walk without it.
+- **Goals:** only `WALK` walks them, at the rate the limit allows, and a goal's clock runs at that rate too.
+  In MuJoCo goals of 0.1 to 1 m, 10 to 90 degrees and two arcs ended in one pass at 5 and 20 ms between pulses, within 8 mm on the odometry and 35 mm in truth (49 with the stiffest and strongest servo assumed), as slip is not measured.
 - **Posture:** each gait walks on feet and a height of its own, so in `WALK` the height, feet distance, step height, stride and climb of a command change nothing, and the app hides them.
 - **Heading hold:** `RUN` and `SPRINT` veer, most of all sideways, and the feet's own yaw does not show it: with the simulated IMU the hold cut a sideways run's 18 degrees in 5 s to 1, and without one it cannot, which is the main board's case until its IMU has a driver.
 - **Between gaits:** the robot steps to the gait's feet before it walks, on a duty of at least `WALK`'s, since `RUN` has moments with no foot on the floor.
-- **Refused:** the first robot's gaits, the crab, `WALK_NN` and goals (422) on this robot, and these three gaits on the first one (`include/robot_gaits.h`): their tables were made for the other legs.
+- **Refused:** the first robot's gaits, the crab and `WALK_NN` on this robot, and these three gaits on the first one (`include/robot_gaits.h`): their tables were made for the other legs.
 - **Sprint:** it may draw more than the supply gives, so until its currents are measured on the robot only `pio run -e main-board-measure` and the simulation take it (`OFFER_SPRINT`); any other build refuses it, with the reason in its log, and the app shows the reason.
 - **Odometry:** it counts no travel while no foot is on the floor and knows no slip, so it is only roughly right in `RUN` and `SPRINT`: in MuJoCo it read 1.57 m of a run of 2.13 m forward, and 3.83 m of a sideways sprint of 3.12 m, against 0.95 m of 0.96 m in `WALK`.
 

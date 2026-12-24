@@ -70,8 +70,9 @@ class GoalState(IntEnum):
 
 
 ENDED = (GoalState.REACHED, GoalState.CANCELLED, GoalState.TIMED_OUT, GoalState.REFUSED)
-# The gaits a goal walks; TUNED and the main board's gaits have no speed envelope, and the robot refuses them with 422.
-GOAL_GAITS = (Gait.TRI_GATE, Gait.BI_GATE, Gait.WAVE, Gait.RIPPLE, Gait.AUTO)
+# The gaits a goal walks, GAIT_WALK on the main board's robot and the others on the first one; a robot refuses any
+# other with 422.
+GOAL_GAITS = (Gait.TRI_GATE, Gait.BI_GATE, Gait.WAVE, Gait.RIPPLE, Gait.AUTO, Gait.GAIT_WALK)
 
 
 @dataclass(frozen=True)

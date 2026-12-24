@@ -637,7 +637,7 @@ class MotionService {
     int startGoal(const Goal &goal, const CommandMsg &style, GaitType gait, GoalOwner owner) {
         CommandMsg s = style;
         if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || gait > GaitType::SPRINT) return 400;
-        if (!robotWalks(gait)) return 422;
+        if (!walksGoals(gait)) return 422;
         // The mode the robot reports: a script waits for the stand it asked for to be reported before it sends a goal.
         const MOTION_STATE mode = _inbox.appliedMode();
         if (mode != MOTION_STATE::STAND && mode != MOTION_STATE::WALK) return 409;
@@ -1183,6 +1183,10 @@ class MotionService {
     // walks: a goal slows and stops on the stick's run below the gap, where it walks in proportion to the stick. A
     // sideways goal's stick is the lateral one. TUNED has no envelope.
     static GoalTops goalTops(GoalKind kind, GaitType gait, const Posture &p, float stride, Stance stance) {
+        if constexpr (NEW_LEGS) {
+            const new_leg_gaits::Gait &own = newLegGait(gait);
+            return {own.stroke * own.cadence / own.duty, own.turnStroke * own.cadence / own.duty};
+        }
         const auto top = [&](int axis) {
             const float v =
                 envelopeAt(gait == GaitType::AUTO ? GaitType::BI_GATE : gait, axis, p.s1, p.h, p.fd, stride, stance)
@@ -1280,7 +1284,8 @@ class MotionService {
             _predictions = 0;
             _predictionPending = true;
         } else {
-            _goalDt += dt;
+            // Walked at half the step rate a goal takes twice the time.
+            _goalDt += dt * stepRateShare();
             if (++_goalTicks % GOAL_PERIOD_TICKS != 0) return;
             const int64_t startUs = esp_timer_get_time();
             const OdometryEstimate rest = restPose();
