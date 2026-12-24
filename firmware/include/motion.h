@@ -671,7 +671,7 @@ class MotionService {
         sample.timeUs = timeUs;
         sample.odometry = {at.x, at.y, at.yaw};
         _peripherals->gravityBody(sample.up);
-        sample.height = (body_state.zm - floor) / 1000;
+        sample.height = -(body_state.zm + floor) / 1000; // zm counts downwards
         return sample;
     }
 
