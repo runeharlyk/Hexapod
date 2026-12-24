@@ -4,8 +4,10 @@
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <board.h>
 #include <event_bus.h>
 #include <message_types.h>
@@ -14,6 +16,10 @@
 #include <settings/servo_settings.h>
 #include <peripherals/i2c_bus.h>
 #include <peripherals/servo_board.h>
+#include <power/leg_supplies.h>
+#include <power/overload_alarm.h>
+#include <power/servo_supply.h>
+#include <power/supply_claim.h>
 #include <utils/math_utils.h>
 #include <kinematics.h>
 #include <servo_travel.h>
@@ -63,28 +69,66 @@ class ServoController {
     // off, and no pulse from before is kept for a board started again after losing power to restore. The wake is the
     // tick's write of each board, reported as one, so a board left asleep because its all-off failed shows as a failed
     // write.
-    void activate() {
-        if (is_active) return;
+    //
+    // On a board that switches the servos' supply, false when they stay without power: the supply is blocked or
+    // another's, or a part of it failed. The supply is raised only onto two boards seen to run with every channel off,
+    // with the outputs still held off and the overload alarm watching; the first tick whose pulses reached every board
+    // it drives turns the outputs on (endTick), by when every leg was seen to have its voltage and to draw no current.
+    // The control task waits here meanwhile, 0.2 s at the most, in which the servos are limp anyway.
+    bool activate() {
+        if (is_active) return true;
+        if constexpr (SWITCHED) {
+            if (const ServoBlock block = servo_supply::block; block != ServoBlock::NONE) return refuse(block);
+            switch (supplyClaim.take(SupplyUser::ROBOT)) {
+                case SupplyUser::UPDATE: return refuse(ServoBlock::UPDATING);
+                case SupplyUser::BENCH: return refuse(ServoBlock::BENCH);
+                case SupplyUser::NOBODY:
+                case SupplyUser::ROBOT: break;
+            }
+        }
         control_state = SERVO_CONTROL_STATE::ANGLE;
         is_active = true;
         std::fill(std::begin(left_pwm), std::end(left_pwm), 0);
         std::fill(std::begin(right_pwm), std::end(right_pwm), 0);
         _driven = 0;
         _owed = nullptr;
+        _pagePulses = 0;
         const int64_t now = esp_timer_get_time();
+        if constexpr (SWITCHED) {
+            _outputsOn = false;
+            const bool left = _left.startLimp(now);
+            const bool right = _right.startLimp(now);
+            if (!left || !right) return switchOff(ServoBlock::SERVO_BOARD);
+            const ServoBlock fault = raiseSupply();
+            return fault == ServoBlock::NONE || switchOff(fault);
+        }
         const bool leftWasAnswering = _left.answering();
         const bool rightWasAnswering = _right.answering();
         const ServoBoard::Write left = _left.wakeup(now);
         const ServoBoard::Write right = _right.wakeup(now);
         _leftWrite = report(_left, leftWasAnswering, left);
         _rightWrite = report(_right, rightWasAnswering, right);
+        return true;
     }
+
+    // Control task: whether the servos lost their power since the last call, for the motion to leave its mode.
+    bool takeLoss() { return std::exchange(_lost, false); }
+
+    // Any task: whether the servos may have power.
+    bool powered() const { return is_active.load(); }
 
     // A bit per servo written since the boards were activated, in servo order; the others are limp, and all are while
     // the boards sleep.
     uint32_t driven() const { return _driven; }
 
+    // The supply goes first and needs no bus, so a dead one cannot keep it on.
     void deactivate() {
+        if constexpr (SWITCHED) {
+            servo_supply::cut();
+            overload_alarm::release();
+            supplyClaim.giveBack(SupplyUser::ROBOT);
+            supplyClaim.giveBack(SupplyUser::BENCH);
+        }
         if (!is_active) return;
         is_active = false;
         _driven = 0;
@@ -94,9 +138,18 @@ class ServoController {
         _right.sleep();
     }
 
+    // Any task: a pulse of the servo page, which the next tick writes. The newest of each servo counts.
     void servoEvent(ServoSignalMsg const &msg) {
-        control_state = SERVO_CONTROL_STATE::PWM;
-        pcaWrite(msg.id, msg.pwm);
+        if (msg.id < 0 || msg.id >= NUM_SERVO) {
+            ESP_LOGE(TAG, "Invalid servo id %d (0-%d)", msg.id, NUM_SERVO - 1);
+            return;
+        }
+        if (msg.pwm > 4096) {
+            ESP_LOGE(TAG, "Invalid PWM %d for servo %d (0-4096)", msg.pwm, msg.id);
+            return;
+        }
+        _pagePulse[msg.id] = msg.pwm;
+        _pagePulses |= 1u << msg.id;
     }
 
     // A joint angle held within its travel at this servo's calibration: a coxa within its leg's JOINT_LIMIT_DEG and
@@ -201,18 +254,8 @@ class ServoController {
         if (servo < 0 || servo >= NUM_SERVO || !std::isfinite(angleDeg)) return;
         const int joint = servo % 3;
         target_angles[servo] = withinTravel(servo, angleDeg) + (joint == 2 ? 90.0f : 0.0f);
-        const ServoCfg &c = cfg[servo];
-        const bool right = servo < 9;
-        uint16_t *pwm = right ? right_pwm : left_pwm;
-        pwm[CHANNEL[servo]] = toPwm(target_angles[servo], c, joint);
         if (is_active) _driven |= 1u << servo;
-        _writtenThisTick |= 1u << servo;
-        ServoBoard &board = right ? _right : _left;
-        const int64_t start = esp_timer_get_time();
-        const bool wasAnswering = board.answering();
-        const ServoBoard::Write write = board.writeChannel(pwm, CHANNEL_COUNT, CHANNEL[servo], start);
-        _writeUs += static_cast<uint32_t>(esp_timer_get_time() - start);
-        (right ? _rightWrite : _leftWrite) = report(board, wasAnswering, write);
+        writeServo(servo, toPwm(target_angles[servo], cfg[servo], joint));
     }
 
     // The joint angle whose pulse is the servo's calibrated centre (toPwm's inverse at centerPwm): the calibration's
@@ -243,11 +286,39 @@ class ServoController {
         _owed = nullptr;
     }
 
-    // Control task, before the tick's writes: a tick that writes nothing reports no write.
+    // Control task, before the motion's writes: a tick that writes nothing reports no write. The servo page's pulses go
+    // out here, dropped while the servos of a board that switches their supply are off.
     void startTick() {
         _rightWrite = _leftWrite = socket_message_ServoWrite_SERVO_WRITE_NONE;
         _writtenThisTick = 0;
         _writeUs = 0;
+        const uint32_t pulses = _pagePulses.exchange(0);
+        if (!pulses || (SWITCHED && !is_active)) return;
+        control_state = SERVO_CONTROL_STATE::PWM;
+        for (int servo = 0; servo < NUM_SERVO; servo++)
+            if (pulses & (1u << servo)) writeServo(servo, heldPulse(servo, _pagePulse[servo]));
+    }
+
+    // Control task, after the tick's writes, on a board that switches the supply: the first pulses that reached their
+    // boards turn the outputs on. Before that one failed write, and after it a board backed off, takes the power away:
+    // a side that holds its last pulses while the other walks on is worse than a robot that sits down. A supply the
+    // overload alarm has cut is switched off here for the rest of the robot.
+    void endTick() {
+        if constexpr (SWITCHED) {
+            if (!is_active) return;
+            const ServoBlock cut = overload_alarm::cause();
+            const bool answering = _left.answering() && _right.answering();
+            if (cut != ServoBlock::NONE) {
+                _lost = true;
+                switchOff(cut);
+            } else if (_outputsOn ? !answering : failed(_leftWrite) || failed(_rightWrite)) {
+                _lost = true;
+                switchOff(ServoBlock::SERVO_BOARD);
+            } else if (!_outputsOn && _writtenThisTick && overload_alarm::enableOutputs()) {
+                _outputsOn = true;
+                servo_supply::lastOff = ServoBlock::NONE;
+            }
+        }
     }
 
     // Control task, after the tick's writes: what they did, and the pulses they wrote or meant to write in servo order,
@@ -263,6 +334,35 @@ class ServoController {
     }
 
   private:
+    static constexpr bool SWITCHED = board::BOARD.power.fitted();
+
+    static bool failed(socket_message_ServoWrite write) {
+        return write != socket_message_ServoWrite_SERVO_WRITE_NONE && write != socket_message_ServoWrite_SERVO_WRITE_OK;
+    }
+
+    bool refuse(ServoBlock why) {
+        servo_supply::noteOff(why);
+        ESP_LOGW(TAG, "servos stay off: %s", name(why));
+        return false;
+    }
+
+    bool switchOff(ServoBlock why) {
+        deactivate();
+        return refuse(why);
+    }
+
+    // With both boards running limp: NONE, or why the supply must go off again. A cut counts before what it caused.
+    static ServoBlock raiseSupply() {
+        LegSupplies legs(I2CBus::instance());
+        if (!legs.startAlarms()) return ServoBlock::CURRENT_SENSOR;
+        overload_alarm::watch();
+        overload_alarm::raise();
+        const ServoBlock fault = legs.check();
+        overload_alarm::started();
+        const ServoBlock cut = overload_alarm::cause();
+        return cut == ServoBlock::NONE ? fault : cut;
+    }
+
     uint16_t centrePulse(int servo) const {
         const float pwm = cfg[servo].centerPwm;
         if (servo % 3 == 0) return (uint16_t)CLIP(pwm, (float)SERVO_SAFE_PULSE_MIN, (float)SERVO_SAFE_PULSE_MAX);
@@ -309,12 +409,29 @@ class ServoController {
     void writeBoard(ServoBoard &board) {
         const bool right = &board == &_right;
         _writtenThisTick |= right ? RIGHT_SERVOS : ALL_SERVOS & ~RIGHT_SERVOS;
+        send(board, [&](int64_t now) { return board.write(right ? right_pwm : left_pwm, CHANNEL_COUNT, now); });
+    }
+
+    void writeServo(int servo, uint16_t pulse) {
+        const bool right = servo < 9;
+        uint16_t *pwm = right ? right_pwm : left_pwm;
+        pwm[CHANNEL[servo]] = pulse;
+        _writtenThisTick |= 1u << servo;
+        ServoBoard &board = right ? _right : _left;
+        send(board, [&](int64_t now) { return board.writeChannel(pwm, CHANNEL_COUNT, CHANNEL[servo], now); });
+    }
+
+    // Several writes to a board in one tick report the worst of them.
+    template <typename Write>
+    void send(ServoBoard &board, Write &&transfer) {
         const int64_t start = esp_timer_get_time();
         const bool wasAnswering = board.answering();
-        const ServoBoard::Write write = board.write(right ? right_pwm : left_pwm, CHANNEL_COUNT, start);
+        const ServoBoard::Write write = transfer(start);
         // The log line of a transition comes after the timestamp: console time is not bus time.
         _writeUs += static_cast<uint32_t>(esp_timer_get_time() - start);
-        (right ? _rightWrite : _leftWrite) = report(board, wasAnswering, write);
+        socket_message_ServoWrite &told = &board == &_right ? _rightWrite : _leftWrite;
+        const socket_message_ServoWrite result = report(board, wasAnswering, write);
+        if (!failed(told)) told = result;
     }
 
     socket_message_ServoWrite report(const ServoBoard &board, bool wasAnswering, ServoBoard::Write write) {
@@ -335,18 +452,10 @@ class ServoController {
         return socket_message_ServoWrite_SERVO_WRITE_NONE;
     }
 
-    void pcaWrite(int index, int value) {
-        if (index < 0 || index >= NUM_SERVO) {
-            ESP_LOGE(TAG, "Invalid servo id %d (0-%d)", index, NUM_SERVO - 1);
-            return;
-        }
-        if (value < 0 || value > 4096) {
-            ESP_LOGE(TAG, "Invalid PWM %d for servo %d (0-4096)", value, index);
-            return;
-        }
-        // The servo page's slider drives a coxa within the servo's safe pulses, holding one beyond at the span's end.
-        if (index % 3 == 0) value = CLIP(value, (int)SERVO_SAFE_PULSE_MIN, (int)SERVO_SAFE_PULSE_MAX);
-        (index < 9 ? _right : _left).setPWM(CHANNEL[index], value);
+    // The servo page's slider drives a coxa within the servo's safe pulses, holding one beyond at the span's end.
+    static uint16_t heldPulse(int servo, int pulse) {
+        if (servo % 3 == 0) return CLIP(pulse, (int)SERVO_SAFE_PULSE_MIN, (int)SERVO_SAFE_PULSE_MAX);
+        return pulse;
     }
 
     static constexpr const char *TAG = "ServoController";
@@ -380,7 +489,12 @@ class ServoController {
     uint32_t _writtenThisTick = 0; // a bit per servo this tick wrote, for its telemetry
 
     SERVO_CONTROL_STATE control_state = SERVO_CONTROL_STATE::DEACTIVATED;
-    bool is_active {false};
+    std::atomic<bool> is_active {false};
+    std::atomic<uint16_t> _pagePulse[NUM_SERVO] = {}; // the servo page's newest pulses
+    std::atomic<uint32_t> _pagePulses {0};            // a bit per servo with one to write
+    // On a board that switches the servos' supply.
+    bool _outputsOn = false;
+    bool _lost = false;
     int64_t _lastClampLog {0};
     // Per joint type: coxa, femur, tibia. Reset each log window.
     uint32_t _clampedSinceLog[3] = {0, 0, 0};

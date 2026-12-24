@@ -10,6 +10,7 @@
 // output() and coxaTravelOf().
 
 #include <cmath>
+#include <utility>
 #include <kinematics.h>
 #include <message_types.h>
 #include <platform_shared/message.pb.h>
@@ -22,6 +23,8 @@ class ServoController {
 
     struct Output {
         bool awake = false;       // activated, so the PCA9685s run
+        bool refuse = false;      // set by a test: the servos stay without power, as on a board that switches it
+        bool lost = false;        // set by a test: they lost it
         unsigned writes = 0;      // poses sent since boot
         uint32_t driven = 0;      // a bit per servo written since the boards were activated; the rest are limp
         unsigned jointWrites = 0; // single joints written, in IDLE
@@ -32,6 +35,12 @@ class ServoController {
     };
 
     static const Output &output() { return state(); }
+    static void refusePower(bool refuse) { state().refuse = refuse; }
+    static void losePower() {
+        state().awake = false;
+        state().driven = 0;
+        state().lost = true;
+    }
     static void reset() { state() = {}; }
 
     // As the robot's controller does: a calibration published on ServoSettingsBus is applied when the bus delivers it,
@@ -50,11 +59,15 @@ class ServoController {
     }
     static JointTravel coxaTravelOf(int leg) { return state().coxa[leg]; }
     // As the robot's controller does: the boards wake with every channel off, so every servo is limp until written.
-    void activate() {
-        if (state().awake) return;
+    bool activate() {
+        if (state().refuse) return false;
+        if (state().awake) return true;
         state().awake = true;
         state().driven = 0;
+        return true;
     }
+    bool takeLoss() { return std::exchange(state().lost, false); }
+    void endTick() {}
     uint32_t driven() const { return state().driven; }
     void deactivate() {
         state().awake = false;

@@ -19,6 +19,7 @@
 #include <wifi/wifi_idf.h>
 #include <communication/webserver.h>
 #include <peripherals/status_led.h>
+#include <power/power_service.h>
 #include <camera_service.h>
 #include <after_reply.h>
 #include <event_bus.h>
@@ -26,6 +27,12 @@
 #include <utils/timing.h>
 
 static const char *TAG = "main";
+
+#if SWITCHED_SUPPLY
+static_assert(board::BOARD.power.fitted());
+#else
+static_assert(!board::BOARD.power.fitted(), "a board that switches its servos' supply needs -D SWITCHED_SUPPLY=1");
+#endif
 
 // Internal DMA RAM is the binding constraint here, and total free heap hides it: PSRAM dominates.
 static void logHeap(const char *stage) {
@@ -49,7 +56,7 @@ EspOtaFlash otaFlash;
 // Some 24 KB: above CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL, so the allocation lands in PSRAM and the
 // scarce internal RAM stays with WiFi, BLE and the camera.
 Telemetry *telemetry = new Telemetry();
-OtaSession otaSession {otaFlash, ota_service::inProgress};
+OtaSession otaSession {otaFlash, supplyClaim};
 Websocket wsSocket {server, "/api/ws"};
 BLE bleAdapter;
 #if FT_ENABLED(USE_SERIAL_LINK)
@@ -132,11 +139,11 @@ static void setupServer() {
                  "{\"camera\":%s,\"imu\":%s,\"mag\":%s,\"bmp\":false,\"mdns\":%s,\"servo\":true,"
                  "\"analytics\":true,\"sleep\":true,\"ota\":true,\"download_firmware\":true,"
                  "\"upload_firmware\":true,\"firmware_version\":\"%s\",\"firmware_name\":\"%s\","
-                 "\"firmware_built_target\":\"esp32-wroom-camera\",\"firmware_elf_sha256\":\"%s\","
+                 "\"firmware_built_target\":\"%s\",\"firmware_elf_sha256\":\"%s\","
                  "\"servos_calibrated\":%s,\"settings_topics\":true,\"robot_id\":\"%s\"}",
                  USE_CAMERA ? "true" : "false", robot.imuPresent() ? "true" : "false",
                  robot.magnetometerPresent() ? "true" : "false", USE_MDNS ? "true" : "false", APP_VERSION, APP_NAME,
-                 sha, servosCalibrated ? "true" : "false", id);
+                 board::BOARD.target, sha, servosCalibrated ? "true" : "false", id);
         httpd_resp_set_type(r, "application/json");
         return httpd_resp_sendstr(r, buf);
     });
@@ -296,6 +303,7 @@ static void serviceLoop(void *) {
 }
 
 extern "C" void app_main() {
+    if constexpr (board::BOARD.power.fitted()) power_service::begin();
     ESP_LOGI(TAG, "Booting %s (ESP-IDF)", APP_NAME);
     esp_log_level_set("NimBLE", ESP_LOG_WARN); // NimBLE logs every notify at INFO, a flood
     initNvs();
@@ -313,6 +321,7 @@ extern "C" void app_main() {
     imuCalibrationService.begin(); // before the control task applies the offsets
     cameraSettingsService.begin(); // before the service task starts the camera with them
     checkCoreDump();
+    if constexpr (board::BOARD.power.fitted()) power_service::start();
 
     xTaskCreate(serviceLoop, "service", 8192, nullptr, 2, nullptr);
     xTaskCreatePinnedToCore(controlLoop, "control", 8192, nullptr, 5, nullptr, 1);

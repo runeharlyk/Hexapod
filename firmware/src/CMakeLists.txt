@@ -20,6 +20,8 @@ set(SRCS
     "communication/espnow_adapter.cpp"
     "communication/serial_adapter.cpp"
     "www_mount.cpp"
+    "power/overload_alarm.cpp"
+    "power/power_service.cpp"
     "../../submodules/nanopb/pb_encode.c"
     "../../submodules/nanopb/pb_decode.c"
     "../../submodules/nanopb/pb_common.c"
@@ -39,6 +41,9 @@ set(COMPONENT_REQUIRES
     esp_netif
     esp_event
     esp_http_server
+    esp_adc
+    esp_driver_gpio
+    esp_driver_gptimer
     esp_driver_i2c
     esp_driver_rmt
     esp_driver_usb_serial_jtag

@@ -20,7 +20,8 @@ Replay, the speed model and the Python `Robot`'s simulation run no port: `src/si
 
 ### Firmware (run from repo root)
 ```sh
-pio run                         # build the only env, esp32-wroom-camera (ESP32-S3 WROOM cam)
+pio run                         # build the default env, esp32-wroom-camera (ESP32-S3 WROOM cam)
+pio run -e main-board           # build for the new robot's board, which exists only as a drawing
 pio run -t upload               # build + flash firmware
 pio run -t uploadfs             # build + flash the LittleFS filesystem image (firmware/data -> /config etc.)
 pio test -e native              # host unit tests for the gait/kinematics math (firmware/test/)

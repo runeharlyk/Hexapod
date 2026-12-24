@@ -15,7 +15,7 @@ on:
       - "platform_shared/**"
       - "submodules/**"
       - "platformio.ini"
-      - "sdkconfig.defaults"
+      - "sdkconfig.defaults*"
       - "CMakeLists.txt"
       - ".github/workflows/embedded-build.yml"
   pull_request:
@@ -25,7 +25,7 @@ on:
       - "platform_shared/**"
       - "submodules/**"
       - "platformio.ini"
-      - "sdkconfig.defaults"
+      - "sdkconfig.defaults*"
       - "CMakeLists.txt"
       - ".github/workflows/embedded-build.yml"
 
@@ -119,3 +119,8 @@ jobs:
           name: elf-esp32-wroom-camera
           path: .pio/build/esp32-wroom-camera/firmware.elf
           if-no-files-found: error
+
+      # The new robot's board exists only as a drawing, so nothing else would notice that its build broke.
+      # Last, as PlatformIO deletes the build folder when the first build's generated sources change its file list.
+      - name: Build main-board
+        run: pio run -e main-board

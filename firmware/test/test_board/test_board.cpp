@@ -17,6 +17,9 @@ std::vector<int> pinsOf(const Board& b) {
     std::vector<int> pins = {b.servoBus.sda, b.servoBus.scl, b.statusLed,   b.cameraBus.sda, b.cameraBus.scl,
                              b.camera.xclk,  b.camera.vsync, b.camera.href, b.camera.pclk};
     pins.insert(pins.end(), std::begin(b.camera.data), std::end(b.camera.data));
+    for (const int pin :
+         {b.power.servoSupply, b.power.servoOutputsOff, b.power.fiveVolt, b.power.batterySense, b.power.overloadAlarm})
+        if (pin >= 0) pins.push_back(pin);
     return pins;
 }
 
@@ -31,7 +34,11 @@ void check(const Board& b) {
     }
     std::sort(pins.begin(), pins.end());
     TEST_ASSERT_TRUE_MESSAGE(std::adjacent_find(pins.begin(), pins.end()) == pins.end(), "a pin is used twice");
-    TEST_ASSERT_NOT_EQUAL(b.rightServoBoard, b.leftServoBoard);
+    std::vector<int> addresses = {b.rightServoBoard, b.leftServoBoard};
+    if (b.power.fitted()) addresses.insert(addresses.end(), {b.power.rightCurrents, b.power.leftCurrents});
+    std::sort(addresses.begin(), addresses.end());
+    TEST_ASSERT_TRUE_MESSAGE(std::adjacent_find(addresses.begin(), addresses.end()) == addresses.end(),
+                             "two chips on the servos' bus share an address");
     for (int side = 0; side < 2; side++) {
         std::vector<int> channels(b.servoChannel + 9 * side, b.servoChannel + 9 * side + 9);
         std::sort(channels.begin(), channels.end());
@@ -48,7 +55,7 @@ void tearDown() {}
 
 void test_the_shipped_board_is_possible() { check(board::FREENOVE_S3_CAM); }
 
-void test_the_proposed_board_is_possible() { check(board::MAIN_BOARD_PROPOSAL); }
+void test_the_proposed_board_is_possible() { check(board::MAIN_BOARD); }
 
 void test_the_shipped_board_is_the_robots_wiring() {
     TEST_ASSERT_EQUAL_PTR(&board::FREENOVE_S3_CAM, &board::BOARD);

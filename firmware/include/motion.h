@@ -147,7 +147,12 @@ class MotionService {
         _previousMode = d.previous;
         if (d.cancelPending) _animation.cancelPendingPlay();
         if (d.requestLeave) _animation.requestLeave();
-        if (d.action == ModeArbiterDecision::APPLY) applyMode(d.mode);
+        if (d.action == ModeArbiterDecision::APPLY) {
+            // Servos that stay without power leave the robot in no mode that drives them.
+            if (d.mode != MOTION_STATE::DEACTIVATED && !_servoController->activate())
+                return handleInputMode({MOTION_STATE::DEACTIVATED});
+            applyMode(d.mode);
+        }
         noteModeState();
         if (d.action == ModeArbiterDecision::APPLY || d.action == ModeArbiterDecision::RESTATE)
             EventBus<ModeMsg>::publish({motionState, ModeMsgKind::APPLIED});
@@ -197,7 +202,7 @@ class MotionService {
         // The classic stroke WALK_NN left in gait_state is snapped out too: ramped out from the feet the policy left,
         // it took a joint past its travel at some phases of the walk before.
         if (enteringWalk) stopLocomotionCommand(leavingPolicy);
-        mode == MOTION_STATE::DEACTIVATED ? _servoController->deactivate() : _servoController->activate();
+        if (mode == MOTION_STATE::DEACTIVATED) _servoController->deactivate();
         // Every servo goes limp, so the angles a client is answered with are none rather than the pose they held.
         if (deactivating) publishState();
     }
@@ -423,8 +428,10 @@ class MotionService {
   public:
     // imuFresh: the IMU was read on this tick, so its DMP packet and gyro rate are this tick's.
     bool updateMotion(bool imuFresh) {
-        const MotionInbox::Mail mail = _inbox.take(millis());
+        MotionInbox::Mail mail = _inbox.take(millis());
+        if (mail.sitDown || _sittingDown) sitDown(mail);
         if (mail.servoSwitch) switchServos(*mail.servoSwitch);
+        if (_servoController->takeLoss()) handleInputMode({MOTION_STATE::DEACTIVATED});
         // Accepted in IDLE with no mode queued (MotionInbox::postCentreServos): before every mode taken with it.
         if (mail.centreServos) centreServos();
         _modesTaken = mail.modes;
@@ -605,6 +612,9 @@ class MotionService {
 
     // Any task: the pose of the last tick, whole.
     OdometryEstimate odometry() const { return _inbox.odometry(); }
+    // Power task: sits the robot down and switches its servos off (sitDown).
+    void requestSitDown() { _inbox.postSitDown(); }
+
     // Any task: whether the ESP-NOW handheld drove at the start of the last tick, which the mode's report carries.
     bool handheldDriving() const { return _inbox.handheldDriving(); }
     // Any task. The control task zeroes the pose before its next update; the gyro bias stays. Refused, resetting
@@ -706,7 +716,9 @@ class MotionService {
     bool _animating = false;    // control task only: whether the last tick ran ANIMATE
     bool _idling = false;       // control task only: whether the last tick ran IDLE
     bool _idleHeld = false; // control task only: IDLE holds servos at a pose no motion set, written there or ANIMATE's
-    bool _enterFromHeld = false;    // control task only: ANIMATE is entered from such an IDLE
+    bool _enterFromHeld = false; // control task only: ANIMATE is entered from such an IDLE
+    bool _sittingDown = false;
+    unsigned long _sitDownSince = 0;
     bool _handheldReported = false; // control task only: whether the handheld drove, as last reported
 
     BodyStateMsg body_state = {0, 0, 0, 0, 0, 0};
@@ -776,6 +788,7 @@ class MotionService {
     // senders repeat it (app heartbeat 200 ms, ESP-NOW controller 50 Hz), so silence for three
     // heartbeats means the link is gone and the robot must stop walking.
     static constexpr unsigned long STEERING_TIMEOUT_MS = 600;
+    static constexpr unsigned long SIT_DOWN_MS = 4000;
     static_assert(MotionInbox::HANDHELD_PRIORITY_MS == STEERING_TIMEOUT_MS,
                   "the handheld drives for as long as the walk obeys its last stick");
     static_assert(MotionInbox::CLIENT_IN_FORCE_MS == COMMAND_TIMEOUT_MS,
@@ -991,10 +1004,46 @@ class MotionService {
         publishState();
     }
 
+    // Control task, at the start of each tick from the power task's request until the servos are off: a stand is
+    // lowered as far as the stance allows, then the servos go limp, and at the latest after SIT_DOWN_MS. A client's
+    // stop is heard meanwhile and nothing else of its is. IDLE drives no pose to lower, so it ends at once.
+    void sitDown(MotionInbox::Mail &mail) {
+        const bool stop = std::any_of(mail.modes.items, mail.modes.items + mail.modes.count, [](const ModeMsg &m) {
+            return m.kind == ModeMsgKind::REQUEST && m.mode == MOTION_STATE::DEACTIVATED;
+        });
+        const bool handback = std::any_of(mail.modes.items, mail.modes.items + mail.modes.count,
+                                          [](const ModeMsg &m) { return m.kind == ModeMsgKind::HANDBACK; });
+        const bool begins = !std::exchange(_sittingDown, true);
+        if (begins) _sitDownSince = millis();
+        const bool down = motionState == MOTION_STATE::STAND && !begins && !_standPosturePending &&
+                          std::fabs(body_state.zm - target_body_state.zm) < 1.f;
+
+        MotionInbox::Mail own;
+        own.goal = mail.goal; // answered as cancelled
+        own.goalCancelled = mail.goalCancelled || mail.goal;
+        own.handheldDriving = mail.handheldDriving;
+        own.goalDriveEnded = mail.goalDriveEnded;
+        if (stop || down || !actuated(motionState) || millis() - _sitDownSince >= SIT_DOWN_MS) {
+            own.modes.items[own.modes.count++] = {MOTION_STATE::DEACTIVATED};
+            _sittingDown = false;
+        } else {
+            if (begins) own.modes.items[own.modes.count++] = {MOTION_STATE::STAND};
+            if (handback) own.modes.items[own.modes.count++] = {_previousMode, ModeMsgKind::HANDBACK};
+            CommandMsg low = {};
+            low.h = 1.f; // moves the feet up to the body
+            own.command = low;
+            own.commandMs = millis();
+        }
+        mail = own;
+    }
+
     // Control task, before the tick's modes: the servo page's switch, in any mode. The boards sleep, or wake with every
     // channel off, and the angles are published with the servos that leaves limp.
     void switchServos(bool on) {
-        on ? _servoController->activate() : _servoController->deactivate();
+        if (on)
+            _servoController->activate();
+        else
+            _servoController->deactivate();
         publishState();
     }
 

@@ -2774,6 +2774,120 @@ void test_self_levelling_reaches_down_with_the_low_side() {
     }
 }
 
+void askForAWalk(VirtualRobot &robot, int tick) {
+    if (tick % APP_HEARTBEAT_TICKS != 0) return;
+    robot.command(FORWARD);
+    robot.setMode(MOTION_STATE::WALK);
+}
+
+float hipsAboveFeet(const VirtualRobot &robot) { return -(robot.bodyState().feet[0][2] + robot.bodyState().zm); }
+
+void test_a_robot_told_to_sit_lowers_its_body_and_switches_the_servos_off_whatever_the_app_asks() {
+    for (const MOTION_STATE from : {MOTION_STATE::STAND, MOTION_STATE::WALK, MOTION_STATE::WALK_NN}) {
+        VirtualRobot robot;
+        standUp(robot);
+        robot.setMode(from);
+        largestStep(robot, ticksFor(2.0f), &FORWARD);
+        TEST_ASSERT_EQUAL(static_cast<int>(from), static_cast<int>(robot.mode()));
+        const float stood = hipsAboveFeet(robot);
+        robot.sitDown();
+        float step = 0.0f;
+        int ticks = 0;
+        do {
+            askForAWalk(robot, ticks);
+            step = std::max(step, largestStep(robot, 1));
+        } while (robot.mode() != MOTION_STATE::DEACTIVATED && ++ticks < ticksFor(5.0f));
+        char seen[100];
+        snprintf(seen, sizeof(seen), "from %d: %d ticks, hips %.1f to %.1f mm, step %.1f deg", static_cast<int>(from),
+                 ticks, stood, hipsAboveFeet(robot), step);
+        TEST_ASSERT_LESS_THAN_MESSAGE(ticksFor(3.9f), ticks, seen);
+        TEST_ASSERT_LESS_THAN_FLOAT_MESSAGE(stood - 20.0f, hipsAboveFeet(robot), seen);
+        TEST_ASSERT_LESS_THAN_FLOAT_MESSAGE(10.0f, step, seen);
+        TEST_ASSERT_FALSE(robot.servosAwake());
+        TEST_MESSAGE(seen);
+    }
+}
+
+void test_a_robot_told_to_sit_in_idle_or_by_a_stop_switches_off_at_once() {
+    VirtualRobot robot;
+    robot.setMode(MOTION_STATE::IDLE);
+    robot.tick();
+    robot.sitDown();
+    robot.tick();
+    TEST_ASSERT_EQUAL(static_cast<int>(MOTION_STATE::DEACTIVATED), static_cast<int>(robot.mode()));
+
+    standUp(robot);
+    robot.sitDown();
+    robot.tick();
+    TEST_ASSERT_EQUAL(static_cast<int>(MOTION_STATE::STAND), static_cast<int>(robot.mode()));
+    robot.setMode(MOTION_STATE::DEACTIVATED);
+    robot.tick();
+    TEST_ASSERT_EQUAL(static_cast<int>(MOTION_STATE::DEACTIVATED), static_cast<int>(robot.mode()));
+}
+
+void test_a_robot_told_to_sit_in_a_play_eases_out_of_it_and_sits() {
+    VirtualRobot robot;
+    standUp(robot);
+    AnimationCommandMsg play = {};
+    snprintf(play.name, sizeof(play.name), "fx_single");
+    robot.animationPlay(play);
+    largestStep(robot, ticksFor(1.0f));
+    TEST_ASSERT_EQUAL(static_cast<int>(MOTION_STATE::ANIMATE), static_cast<int>(robot.mode()));
+    robot.sitDown();
+    int stood = 0, ticks = 0;
+    do {
+        robot.tick();
+        stood += robot.mode() == MOTION_STATE::STAND;
+    } while (robot.mode() != MOTION_STATE::DEACTIVATED && ++ticks < ticksFor(5.0f));
+    TEST_ASSERT_GREATER_THAN(0, stood);
+    TEST_ASSERT_LESS_THAN(ticksFor(3.9f), ticks);
+    TEST_ASSERT_LESS_THAN_FLOAT(40.0f, hipsAboveFeet(robot));
+}
+
+void test_a_robot_that_sat_down_stands_up_again_when_asked() {
+    VirtualRobot robot;
+    standUp(robot);
+    robot.sitDown();
+    largestStep(robot, ticksFor(5.0f));
+    TEST_ASSERT_EQUAL(static_cast<int>(MOTION_STATE::DEACTIVATED), static_cast<int>(robot.mode()));
+    standUp(robot);
+    TEST_ASSERT_EQUAL(static_cast<int>(MOTION_STATE::STAND), static_cast<int>(robot.mode()));
+    TEST_ASSERT_TRUE(robot.servosDriven());
+}
+
+void test_a_mode_whose_servos_stay_without_power_is_answered_with_deactivated() {
+    std::vector<MOTION_STATE> applied;
+    for (const MOTION_STATE mode :
+         {MOTION_STATE::IDLE, MOTION_STATE::STAND, MOTION_STATE::WALK, MOTION_STATE::WALK_NN, MOTION_STATE::ANIMATE}) {
+        VirtualRobot robot;
+        robot.tick(); // takes the mode the motion publishes at its start
+        const auto handle = EventBus<ModeMsg>::subscribe([&](ModeMsg const &m) {
+            if (m.kind == ModeMsgKind::APPLIED) applied.push_back(m.mode);
+        });
+        ServoController::refusePower(true);
+        applied.clear();
+        robot.setMode(mode);
+        robot.tick();
+        TEST_ASSERT_EQUAL(static_cast<int>(MOTION_STATE::DEACTIVATED), static_cast<int>(robot.mode()));
+        TEST_ASSERT_EQUAL(1, applied.size());
+        TEST_ASSERT_EQUAL(static_cast<int>(MOTION_STATE::DEACTIVATED), static_cast<int>(applied[0]));
+        TEST_ASSERT_EQUAL(0, robot.servoWrites());
+    }
+}
+
+void test_servos_that_lose_their_power_leave_the_robot_deactivated_until_a_mode_is_asked_for() {
+    VirtualRobot robot;
+    standUp(robot);
+    robot.setMode(MOTION_STATE::WALK);
+    largestStep(robot, ticksFor(1.0f), &FORWARD);
+    ServoController::losePower();
+    largestStep(robot, ticksFor(1.0f), &FORWARD);
+    TEST_ASSERT_EQUAL(static_cast<int>(MOTION_STATE::DEACTIVATED), static_cast<int>(robot.mode()));
+    TEST_ASSERT_FALSE(robot.servosAwake());
+    standUp(robot);
+    TEST_ASSERT_TRUE(robot.servosDriven());
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_a_new_robot_is_deactivated);
@@ -2817,6 +2931,12 @@ int main(int, char **) {
     RUN_TEST(test_the_telemetry_reports_the_servo_write_of_its_own_tick);
     RUN_TEST(test_a_height_only_command_is_obeyed_for_2_s_after_silence);
     RUN_TEST(test_no_servo_is_driven_past_its_joint_travel);
+    RUN_TEST(test_a_robot_told_to_sit_lowers_its_body_and_switches_the_servos_off_whatever_the_app_asks);
+    RUN_TEST(test_a_robot_told_to_sit_in_idle_or_by_a_stop_switches_off_at_once);
+    RUN_TEST(test_a_robot_told_to_sit_in_a_play_eases_out_of_it_and_sits);
+    RUN_TEST(test_a_robot_that_sat_down_stands_up_again_when_asked);
+    RUN_TEST(test_a_mode_whose_servos_stay_without_power_is_answered_with_deactivated);
+    RUN_TEST(test_servos_that_lose_their_power_leave_the_robot_deactivated_until_a_mode_is_asked_for);
     RUN_TEST(test_a_walk_without_commands_comes_to_rest);
     RUN_TEST(test_deactivating_mid_walk_freezes_the_joints);
     RUN_TEST(test_nothing_posted_changes_the_motion_before_the_next_tick);

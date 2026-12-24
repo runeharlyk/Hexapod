@@ -156,7 +156,7 @@ void registerHandlers(CommAdapterBase &c) {
         if (!mode) return;
         if (!FT_ENABLED(USE_POLICY) && *mode == MOTION_STATE::WALK_NN) return;
         // The robot stays deactivated while a new firmware is written (ota_service::stopMotion).
-        if (ota_service::inProgress) return;
+        if (ota_service::inProgress()) return;
         EventBus<ModeMsg>::publish({*mode});
     });
     c.on<socket_message_GaitData>([](const socket_message_GaitData &g, int) {
@@ -505,7 +505,7 @@ void registerHandlers(CommAdapterBase &c) {
                 res.which_response = socket_message_CorrelationResponse_goal_status_tag;
                 if ((unsigned)m.kind > (unsigned)socket_message_GoalKind_GOAL_ARC) {
                     res.status_code = 400;
-                } else if (ota_service::inProgress) {
+                } else if (ota_service::inProgress()) {
                     // The robot stays deactivated while a new firmware is written.
                     res.status_code = 409;
                 } else {
@@ -525,6 +525,13 @@ void registerHandlers(CommAdapterBase &c) {
             }
             case socket_message_CorrelationRequest_task_stats_request_tag: {
                 res.which_response = socket_message_CorrelationResponse_task_stats_tag;
+                // The snapshot masks interrupts for longer than the overload alarm can wait (power/overload_guard.h).
+                if (supplyInUse()) {
+                    res.status_code = 409;
+                    strncpy(res.error_message, "The task table is not read while the servos have power",
+                            sizeof(res.error_message) - 1);
+                    break;
+                }
                 res.status_code = taskStats.fill(res.response.task_stats);
                 if (res.status_code != 200)
                     strncpy(res.error_message, "No room for the task snapshot", sizeof(res.error_message) - 1);

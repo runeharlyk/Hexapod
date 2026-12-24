@@ -20,6 +20,7 @@
 #include <peripherals/i2c_scan.h>
 #include <cpu_stats.h>
 #include <task_stats.h>
+#include <power/supply_claim.h>
 #include <core_dump_flash.h>
 #include <platform_shared/message.pb.h>
 
@@ -45,6 +46,10 @@ extern CpuMonitor cpuMonitor;
 extern TaskStats taskStats;
 extern EspCoreDumpStore coreDumpStore;
 extern core_dump::Readout coreDump;
+
+// Whether the servos' supply may be on, on a board that switches it: for the robot, or for a test command of the bench
+// build.
+inline bool supplyInUse() { return supplyClaim.heldBy(SupplyUser::ROBOT) || supplyClaim.heldBy(SupplyUser::BENCH); }
 
 void registerHandlers(CommAdapterBase &c);
 

@@ -108,6 +108,7 @@ class MotionInbox {
         bool gaitRefused = false; // a client's gait was refused (gaitOffered), to be answered with the gait in force
         // The servo page's switch, the newest since the last take.
         std::optional<bool> servoSwitch;
+        bool sitDown = false; // the servos are about to lose their supply
     };
 
     // The facade and the app send every 0.2 s; an owner silent ten times as long has gone, whether or not its transport
@@ -262,6 +263,13 @@ class MotionInbox {
         _servoSwitch = on;
     }
 
+    // Power task: the robot is to sit down and switch its servos off, whatever a client asks meanwhile.
+    void postSitDown() {
+        std::lock_guard<std::mutex> lock(_mutex);
+        _sitDown = true;
+        cancelGoalLocked();
+    }
+
     // Any task: the mode the control task applied last, which is the mode the robot reports; a mode still queued is not
     // the robot's yet.
     MOTION_STATE appliedMode() const {
@@ -414,6 +422,7 @@ class MotionInbox {
         mail.centreServos = std::exchange(_centreServos, false);
         mail.gaitRefused = std::exchange(_gaitRefused, false);
         mail.servoSwitch = std::exchange(_servoSwitch, std::nullopt);
+        mail.sitDown = std::exchange(_sitDown, false);
         mail.handheldDriving = _handheldDriving = handheldDrivingLocked(nowMs);
         // A lapsed window is forgotten, or the signed difference would reopen it half the clock's range later.
         if (!_handheldDriving) _handheldMoved = false;
@@ -470,6 +479,7 @@ class MotionInbox {
     bool _centreServos = false;
     bool _gaitRefused = false;
     std::optional<bool> _servoSwitch;
+    bool _sitDown = false;
     OdometryEstimate _odometry {};
     // The arrival of the handheld's last frame with a stick off centre, until the first take past its window.
     unsigned long _handheldMovedMs = 0;
