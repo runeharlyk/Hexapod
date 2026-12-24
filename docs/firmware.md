@@ -842,6 +842,8 @@ The 16 MB flash holds NVS, OTA data, two 6.25 MB app slots, a LittleFS data part
 
 An update is written into the slot the robot is not running from, and the boot partition changes only after the whole image has arrived and validated.
 It arrives by one of three paths: a raw `.bin` body on `POST /api/firmware`, an HTTPS URL on `POST /api/firmware/download` (fetched by `esp_https_ota` against the mbedTLS root-CA bundle), or chunked `OtaStart`/`OtaChunk`/`OtaFinish` requests over any protobuf transport (`OtaSession`, `include/ota_session.h`).
+Every image names its board (`Board::target`) in ESP-IDF's place for a custom structure behind the application description (`src/board_description.cpp`), and on all three paths the robot reads it from the first bytes and refuses another board's image, whose pins would switch other parts (`include/ota_image.h`).
+An image that names no board, as those from before they did, is taken by the first robot and refused by the main board; a flash over USB is not checked.
 One update runs at a time, the motion is deactivated while it runs, and progress is published as `OtaStatusData`.
 Bootloader rollback is enabled: the service task marks a new image valid only after networking is up and the control loop has run 200 ticks, so an image that crashes before that boots back into the previous one.
 
