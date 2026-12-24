@@ -672,6 +672,19 @@ enum ServoBlock {
   SERVO_BLOCK_LEG_OVERLOAD = 14;   // a leg drew more than its servos can
 }
 
+// How the main board's battery charges (firmware/include/power/charge_control.h).
+enum ChargeState {
+  CHARGE_STATE_UNPLUGGED = 0;
+  CHARGE_STATE_CHARGING = 1;
+  CHARGE_STATE_TOPPING_UP = 2;   // at the charge voltage
+  CHARGE_STATE_NOT_NOW = 3;      // plugged in, and yet it does not charge: a weak supply, or it has just begun
+  CHARGE_STATE_NO_PACK = 4;      // none found, and the port too weak to try
+  CHARGE_STATE_TEMPERATURE = 5;  // the cells are too cold or too hot, or their sensor is off
+  CHARGE_STATE_TIMER = 6;        // the charge took longer than the charger allows
+  CHARGE_STATE_FAULT = 7;        // the supply's voltage or the charger's temperature is too high
+  CHARGE_STATE_SETTINGS = 8;     // the charger does not hold its settings or does not answer: only the plug ends the charge
+}
+
 // The power of a robot that switches its servos' supply; another robot's stays all zero.
 message PowerStatus {
   bool switched = 1;        // whether this robot switches its servos' supply
@@ -680,6 +693,9 @@ message PowerStatus {
   uint32 offs = 4;          // times it did so since boot: a rise is news, the same reason twice included
   float battery_volts = 5;
   repeated sint32 leg_milliamps = 6;  // in leg order, empty while not measured
+  ChargeState charge = 7;
+  uint32 input_milliamps = 8;  // the most taken from USB, by what the port offers
+  bool switch_off_to_charge = 9;  // plugged in, and the battery has not gained for some minutes
 }
 
 message Message {

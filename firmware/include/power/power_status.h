@@ -2,6 +2,7 @@
 
 #include <event_bus.h>
 #include <platform_shared/message.pb.h>
+#include <power/charge_control.h>
 #include <power/leg_supplies.h>
 #include <power/servo_supply.h>
 #include <algorithm>
@@ -27,6 +28,17 @@ static_assert(static_cast<int>(ServoBlock::NONE) == socket_message_ServoBlock_SE
                   static_cast<int>(ServoBlock::LEG_OVERLOAD) == socket_message_ServoBlock_SERVO_BLOCK_LEG_OVERLOAD,
               "PowerStatus carries ServoBlock by value");
 
+static_assert(static_cast<int>(ChargeState::UNPLUGGED) == socket_message_ChargeState_CHARGE_STATE_UNPLUGGED &&
+                  static_cast<int>(ChargeState::CHARGING) == socket_message_ChargeState_CHARGE_STATE_CHARGING &&
+                  static_cast<int>(ChargeState::TOPPING_UP) == socket_message_ChargeState_CHARGE_STATE_TOPPING_UP &&
+                  static_cast<int>(ChargeState::NOT_NOW) == socket_message_ChargeState_CHARGE_STATE_NOT_NOW &&
+                  static_cast<int>(ChargeState::NO_PACK) == socket_message_ChargeState_CHARGE_STATE_NO_PACK &&
+                  static_cast<int>(ChargeState::TEMPERATURE) == socket_message_ChargeState_CHARGE_STATE_TEMPERATURE &&
+                  static_cast<int>(ChargeState::TIMER) == socket_message_ChargeState_CHARGE_STATE_TIMER &&
+                  static_cast<int>(ChargeState::FAULT) == socket_message_ChargeState_CHARGE_STATE_FAULT &&
+                  static_cast<int>(ChargeState::SETTINGS) == socket_message_ChargeState_CHARGE_STATE_SETTINGS,
+              "PowerStatus carries ChargeState by value");
+
 /** What the power task pushes to the app's bridge. */
 using PowerStatusBus = EventBus<socket_message_PowerStatus, 2, 2, 1>;
 
@@ -42,7 +54,10 @@ class PowerStatusPushes {
 
     bool due(const socket_message_PowerStatus& now, int64_t nowMs) {
         const bool reason = !_sent || now.blocked != _sent->blocked || now.last_off != _sent->last_off ||
-                            now.offs != _sent->offs || now.leg_milliamps_count != _sent->leg_milliamps_count;
+                            now.offs != _sent->offs || now.charge != _sent->charge ||
+                            now.input_milliamps != _sent->input_milliamps ||
+                            now.switch_off_to_charge != _sent->switch_off_to_charge ||
+                            now.leg_milliamps_count != _sent->leg_milliamps_count;
         if (!reason && (nowMs - _sentAtMs < FIGURES_MS || !figuresMoved(now))) return false;
         _sent = now;
         _sentAtMs = nowMs;
@@ -61,7 +76,14 @@ class PowerStatusPushes {
     int64_t _sentAtMs = 0;
 };
 
+struct ChargeReport {
+    ChargeState state;
+    int inputMilliamps;
+    bool switchOff; // to charge
+};
+
 inline socket_message_PowerStatus powerStatus(ServoBlock blocked, ServoBlock lastOff, uint32_t offs, float batteryVolts,
+                                              const ChargeReport& charge,
                                               const std::optional<LegSupplies::SixLegs>& milliamps) {
     socket_message_PowerStatus status = socket_message_PowerStatus_init_zero;
     status.switched = true;
@@ -69,6 +91,9 @@ inline socket_message_PowerStatus powerStatus(ServoBlock blocked, ServoBlock las
     status.last_off = static_cast<socket_message_ServoBlock>(lastOff);
     status.offs = offs;
     status.battery_volts = batteryVolts;
+    status.charge = static_cast<socket_message_ChargeState>(charge.state);
+    status.input_milliamps = charge.inputMilliamps;
+    status.switch_off_to_charge = charge.switchOff;
     if (milliamps) {
         status.leg_milliamps_count = milliamps->size();
         std::copy(milliamps->begin(), milliamps->end(), status.leg_milliamps);

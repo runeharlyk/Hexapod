@@ -13,15 +13,19 @@
 #include <freertos/idf_additions.h>
 #include <freertos/task.h>
 #include <atomic>
+#include <optional>
 
 #include <board.h>
 #include <peripherals/drivers/bq25887.h>
 #include <power/bench.h>
+#include <power/charge_control.h>
+#include <power/charge_progress.h>
 #include <power/overload_alarm.h>
 #include <power/pack_check.h>
 #include <power/power_policy.h>
 #include <power/power_status.h>
 #include <power/servo_supply.h>
+#include <power/usb_port.h>
 #include <ota_service.h>
 #include <robot_services.h>
 
@@ -45,45 +49,92 @@ void makeOutputs(uint64_t pins) {
     ESP_ERROR_CHECK(gpio_config(&config));
 }
 
-class BatterySense {
+// The battery's and the USB port's sense pins, both on ADC1.
+class PowerSense {
   public:
+    // Whether the battery can be read. A port that cannot counts as the weakest.
     bool begin() {
-        adc_unit_t unit;
-        if (adc_oneshot_io_to_channel(PINS.batterySense, &unit, &_channel) != ESP_OK) return false;
         adc_oneshot_unit_init_cfg_t init = {};
-        init.unit_id = unit;
-        adc_oneshot_chan_cfg_t channel = {};
-        channel.atten = ADC_ATTEN_DB_12;
-        channel.bitwidth = ADC_BITWIDTH_DEFAULT;
-        adc_cali_curve_fitting_config_t curve = {};
-        curve.unit_id = unit;
-        curve.chan = _channel;
-        curve.atten = channel.atten;
-        curve.bitwidth = channel.bitwidth;
-        return adc_oneshot_new_unit(&init, &_adc) == ESP_OK &&
-               adc_oneshot_config_channel(_adc, _channel, &channel) == ESP_OK &&
-               adc_cali_create_scheme_curve_fitting(&curve, &_calibration) == ESP_OK;
+        init.unit_id = ADC_UNIT_1;
+        if (adc_oneshot_new_unit(&init, &_adc) != ESP_OK) return false;
+        if (!open(_usb)) ESP_LOGE(TAG, "the USB port's current cannot be read: 500 mA");
+        return open(_battery);
     }
 
     // 0 when the converter fails, which reads as an empty battery.
-    float volts() const {
-        int sum = 0;
-        for (int i = 0; i < SAMPLES; i++) {
-            int millivolts = 0;
-            if (adc_oneshot_get_calibrated_result(_adc, _calibration, _channel, &millivolts) != ESP_OK) return 0.0f;
-            sum += millivolts;
-        }
-        return sum * BATTERY_DIVIDER / (SAMPLES * 1000.0f);
-    }
+    float volts() const { return millivolts(_battery).value_or(0) * BATTERY_DIVIDER / 1000.0f; }
+
+    std::optional<int> usbMillivolts() const { return millivolts(_usb); }
 
   private:
     static constexpr int SAMPLES = 16;
+
+    struct Pin {
+        int gpio;
+        adc_atten_t atten;
+        adc_channel_t channel = ADC_CHANNEL_0;
+        adc_cali_handle_t calibration = nullptr; // none until it is open
+    };
+
+    bool open(Pin &pin) {
+        adc_unit_t unit;
+        if (adc_oneshot_io_to_channel(pin.gpio, &unit, &pin.channel) != ESP_OK || unit != ADC_UNIT_1) return false;
+        adc_oneshot_chan_cfg_t channel = {};
+        channel.atten = pin.atten;
+        channel.bitwidth = ADC_BITWIDTH_DEFAULT;
+        adc_cali_curve_fitting_config_t curve = {};
+        curve.unit_id = unit;
+        curve.chan = pin.channel;
+        curve.atten = channel.atten;
+        curve.bitwidth = channel.bitwidth;
+        return adc_oneshot_config_channel(_adc, pin.channel, &channel) == ESP_OK &&
+               adc_cali_create_scheme_curve_fitting(&curve, &pin.calibration) == ESP_OK;
+    }
+
+    std::optional<float> millivolts(const Pin &pin) const {
+        if (!pin.calibration) return std::nullopt;
+        int sum = 0;
+        for (int i = 0; i < SAMPLES; i++) {
+            int millivolts = 0;
+            if (adc_oneshot_get_calibrated_result(_adc, pin.calibration, pin.channel, &millivolts) != ESP_OK)
+                return std::nullopt;
+            sum += millivolts;
+        }
+        return static_cast<float>(sum) / SAMPLES;
+    }
+
     adc_oneshot_unit_handle_t _adc = nullptr;
-    adc_cali_handle_t _calibration = nullptr;
-    adc_channel_t _channel = ADC_CHANNEL_0;
+    Pin _battery {.gpio = PINS.batterySense, .atten = ADC_ATTEN_DB_12};
+    Pin _usb {.gpio = PINS.usbSense, .atten = ADC_ATTEN_DB_2_5}; // to 1250 mV; the strongest port gives 1020
 };
 
-BatterySense battery;
+PowerSense sense;
+
+class Charge {
+  public:
+    void poll(bool packProven, float volts) {
+        _port.read(sense.usbMillivolts());
+        // A pack the protector has cut off shows itself only once it is charged, which a weak port cannot do beside
+        // the logic it feeds.
+        const bool allowed = packProven || _port.milliamps() > UsbPort::LEAST_MA;
+        const ChargeState state = _control.poll(_port.milliamps(), allowed, volts);
+        if (state != _state)
+            ESP_LOGW(TAG, "charge: %s, at most %d mA from USB, battery %.2f V", name(state), _port.milliamps(), volts);
+        _state = state;
+        _progress.poll(state, volts);
+    }
+
+    Bq25887 &charger() { return _charger; }
+    ChargeReport report() const { return {_state, _port.milliamps(), _progress.stalled()}; }
+
+  private:
+    Bq25887 _charger {I2CBus::camera(), PINS.charger};
+    ChargeControl<Bq25887> _control {_charger};
+    UsbPort _port;
+    ChargeProgress _progress;
+    ChargeState _state = ChargeState::UNPLUGGED;
+};
+
 std::atomic<float> lastVolts {0.0f};
 
 // No wake-up source: a battery that recovers wakes nothing, the switch and the reset button do.
@@ -92,26 +143,29 @@ std::atomic<float> lastVolts {0.0f};
     esp_deep_sleep_start();
 }
 
-void tellApp(ServoBlock block, int64_t nowMs) {
+void tellApp(ServoBlock block, const Charge &charge, int64_t nowMs) {
     static PowerStatusPushes pushes;
     const uint32_t offs = servo_supply::offs;
     const socket_message_PowerStatus status =
-        powerStatus(block, servo_supply::lastOff, offs, lastVolts, overload_alarm::milliamps());
+        powerStatus(block, servo_supply::lastOff, offs, lastVolts, charge.report(), overload_alarm::milliamps());
     if (pushes.due(status, nowMs)) PowerStatusBus::publish(status);
 }
 
 // The servos stay off until the next start, and each refusal is still told.
 void unwatchedLoop(void *) {
     servo_supply::block = ServoBlock::UNWATCHED;
-    for (;;) {
-        tellApp(ServoBlock::UNWATCHED, esp_timer_get_time() / 1000);
+    Charge charge;
+    for (int step = 0;; step++) {
+        lastVolts = sense.volts();
+        if (step % (CHARGER_POLL_MS / STEP_MS) == 0) charge.poll(false, lastVolts);
+        tellApp(ServoBlock::UNWATCHED, charge, esp_timer_get_time() / 1000);
         vTaskDelay(pdMS_TO_TICKS(STEP_MS));
     }
 }
 
 void powerLoop(void *) {
-    Bq25887 charger(I2CBus::camera(), PINS.charger);
-    PackCheck check(charger);
+    Charge charge;
+    PackCheck check(charge.charger());
     PowerPolicy policy;
     int64_t polledAt = -CHARGER_POLL_MS, checkedAt = 0;
     ServoBlock shown = ServoBlock::CHECKING;
@@ -119,14 +173,15 @@ void powerLoop(void *) {
     TickType_t last = xTaskGetTickCount();
     for (;;) {
         const int64_t now = esp_timer_get_time() / 1000;
-        const float volts = battery.volts();
+        const float volts = sense.volts();
         lastVolts = volts;
         if (now - polledAt >= CHARGER_POLL_MS) {
             polledAt = now;
-            if (policy.chargerPolled(charger.usbPresent())) {
+            if (policy.chargerPolled(charge.charger().usbPresent())) {
                 checkedAt = now;
                 check.start(now);
             }
+            if (!check.loading()) charge.poll(!policy.packUnproven(), volts);
         }
         if (check.running()) {
             if (const auto result = check.step(volts, now)) policy.packChecked(*result);
@@ -156,7 +211,7 @@ void powerLoop(void *) {
         }
         const bool sleeps = policy.sleeps() && !powered;
         if (sleeps && servo_supply::lastOff != block) servo_supply::noteOff(block);
-        tellApp(block, now);
+        tellApp(block, charge, now);
         if (sleeps) {
             ESP_LOGW(TAG, "battery at %.2f V: sleeping until the switch or the reset button", volts);
             vTaskDelay(pdMS_TO_TICKS(NEWS_LEAVES_MS));
@@ -184,7 +239,7 @@ void begin() {
 }
 
 void start() {
-    const bool measures = battery.begin(), watches = overload_alarm::begin();
+    const bool measures = sense.begin(), watches = overload_alarm::begin();
     if (!measures) ESP_LOGE(TAG, "the battery's voltage cannot be read: servos stay off");
     if (!watches) ESP_LOGE(TAG, "the overload alarm did not start: servos stay off");
     const TaskFunction_t loop = measures && watches ? powerLoop : unwatchedLoop;

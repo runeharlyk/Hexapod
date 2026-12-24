@@ -481,10 +481,25 @@ While the servos run the sensors measure currents alone, so a leg whose voltage 
 - a low battery: under 6.9 V at the start, or under 6.5 V for 3 s, latched until the next start.
 
 When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
-Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice.
-A reason is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
+Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice; and what the charge does, below.
+A reason or a change of the charge is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
 On the robot in use the message stays zero and the app shows nothing.
 A low battery on battery power then ends in deep sleep, half a second after its reason went out, without a wake-up source; the switch or the reset button starts the robot again.
+
+**The charge** is the BQ25887's own; the firmware only sets its limits and may stop it (`ChargeControl`, `Bq25887::SETTINGS`), once a second from the `power` task:
+
+- 4.10 V a cell instead of the chip's 4.20 V, 1.5 A, and what USB may give, which half the voltage of the port's CC line on GPIO2 tells (`UsbPort`): 0.5, 1.5 or 2.5 A.
+  That limit falls at once and rises after three equal readings, and is written only once the chip has detected the supply, because the detection writes it too.
+- Every setting is read back on every poll.
+  One that differs is written again with charging stopped, and the charger charges only while all read back right.
+- Every poll serves the chip's watchdog, unless the chip keeps neither its settings nor the stop: its own defaults are then the safer ones.
+  40 s after the firmware stops, the chip goes back to its own defaults, 4.20 V, 1.5 A and charging, and a stopped charge starts again: **only pulling the plug surely stops one**, which the app says when a setting does not hold.
+- Without a proven pack it charges only from a port of more than 500 mA, to wake a pack its protector has cut off.
+- With the robot on a charge does not end, since the logic's current hides the chip's end point; one that ran out of the chip's 12 h starts again below 8.0 V.
+- With the robot on, a weak port or an empty pack may not charge at all, since the robot takes what the charger gives.
+  If the battery has not gained 10 mV in five minutes with USB in, the app says to switch the robot off to charge (`ChargeProgress`; the figures are proposals).
+
+`test/test_charger/` checks the registers against the datasheet's bit weights (SLUSD89B, tables 8 to 16) and the control against a chip that forgets, refuses or falls silent.
 
 **The overload alarm** cuts the servos before the battery's protector cuts everything, the processor too, 2.4 ms after the pack passes 21.3 A.
 Each side's INA3221 (`LegSupplies`) pulls GPIO3 low while its three legs together draw more than 9.5 A or one leg more than 7.5 A.

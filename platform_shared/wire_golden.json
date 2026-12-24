@@ -36,6 +36,17 @@
    "ANIM_HOLD": 3,
    "ANIM_EXIT": 4
   },
+  "socket_message.ChargeState": {
+   "CHARGE_STATE_UNPLUGGED": 0,
+   "CHARGE_STATE_CHARGING": 1,
+   "CHARGE_STATE_TOPPING_UP": 2,
+   "CHARGE_STATE_NOT_NOW": 3,
+   "CHARGE_STATE_NO_PACK": 4,
+   "CHARGE_STATE_TEMPERATURE": 5,
+   "CHARGE_STATE_TIMER": 6,
+   "CHARGE_STATE_FAULT": 7,
+   "CHARGE_STATE_SETTINGS": 8
+  },
   "socket_message.GaitEnum": {
    "TRI_GATE": 0,
    "BI_GATE": 1,
@@ -730,7 +741,10 @@
    "last_off": "3 socket_message.ServoBlock",
    "offs": "4 uint32",
    "battery_volts": "5 float",
-   "leg_milliamps": "6 repeated sint32"
+   "leg_milliamps": "6 repeated sint32",
+   "charge": "7 socket_message.ChargeState",
+   "input_milliamps": "8 uint32",
+   "switch_off_to_charge": "9 bool"
   },
   "socket_message.RoomGoal": {
    "x": "1 float",
