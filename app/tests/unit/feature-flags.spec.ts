@@ -107,6 +107,19 @@ describe('refreshFeatureFlags', () => {
     })
   })
 
+  // The board names the release image the update page offers, so one robot is never offered the other's.
+  it('reads the board the firmware is built for, the first one where the firmware does not name it', async () => {
+    robot.features = FeaturesDataResponse.create({ ...featuresOf(true), builtTarget: 'main-board' })
+    await expect(flags.refreshFeatureFlags()).resolves.toMatchObject({
+      firmware_built_target: 'main-board'
+    })
+
+    robot.features = featuresOf(true)
+    await expect(flags.refreshFeatureFlags()).resolves.toMatchObject({
+      firmware_built_target: 'esp32-wroom-camera'
+    })
+  })
+
   it("takes no features from a reply the robot refused, and says why in the robot's words", async () => {
     robot.statusCode = 500
     robot.errorMessage = 'Busy'

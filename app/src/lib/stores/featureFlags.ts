@@ -46,9 +46,8 @@ const unknownFeatures: Features = {
 }
 
 // FeaturesDataResponse carries only the hardware-dependent flags. The rest are fixed for the
-// single firmware build (the same constants /api/features reports in firmware/src/main.cpp).
+// firmware's builds (the same constants /api/features reports in firmware/src/main.cpp).
 const buildFeatures = {
-  firmware_built_target: 'esp32-wroom-camera',
   bmp: false,
   analytics: true,
   sleep: true,
@@ -69,6 +68,8 @@ const requestFeatures = async (signal: AbortSignal): Promise<Features> => {
     ...buildFeatures,
     firmware_name: f.firmwareName,
     firmware_version: f.firmwareVersion,
+    // Firmware that does not name its board is from before there was a second one.
+    firmware_built_target: f.builtTarget || 'esp32-wroom-camera',
     firmware_elf_sha256: f.firmwareElfSha256,
     camera: f.camera,
     imu: f.imu,

@@ -58,6 +58,7 @@ export const STOCK = {
     mdns: true,
     settingsTopics: true,
     robotId: '240ac4129f3c',
+    builtTarget: 'esp32-wroom-camera',
     firmwareElfSha256: '3f1c9a0d'.repeat(8)
   }),
   wifiStatus: WifiStatus.create({
