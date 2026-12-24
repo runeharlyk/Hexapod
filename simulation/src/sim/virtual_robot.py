@@ -20,7 +20,8 @@ FIRMWARE = ROOT / "firmware"
 GENERATED = FIRMWARE / "src" / "platform_shared"
 WINDOWS = sys.platform == "win32"
 LIBRARY = ROOT / ".pio" / "virtual_robot" / ("virtual_robot.dll" if WINDOWS else "libvirtual_robot.so")
-SOURCES = [FIRMWARE / "host" / name for name in ("virtual_robot_api.cpp", "policy_api.cpp", "filesystem_host.cpp")]
+SOURCES = [FIRMWARE / "host" / name for name in ("virtual_robot_api.cpp", "policy_api.cpp", "mapping_api.cpp",
+                                                "filesystem_host.cpp")]
 C_SOURCES = ([ROOT / "submodules" / "nanopb" / name for name in ("pb_common.c", "pb_decode.c", "pb_encode.c")]
              + [GENERATED / f"{name}.pb.c" for name in ("animation", "api", "message")])
 

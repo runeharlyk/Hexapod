@@ -44,6 +44,7 @@ Paths are relative to `firmware/` unless they start at the repository root.
 | Embedded web app | `include/www_mount.hpp`, `src/www_mount.cpp` |
 | Per-tick telemetry | `include/telemetry/telemetry.h`, `include/telemetry/spsc_ring.h` |
 | Lidar (packets, scans, UART and task) | `include/lidar/ld500.h`, `include/lidar/scan_assembler.h`, `include/lidar/scan_stream.h`, `include/lidar/lidar_service.h` |
+| Mapping, place and way-finding (library, no task yet) | `include/mapping/`, `include/mapping/room_navigation.h` |
 | Control-loop counters | `include/control_timing.h` |
 | Firmware update (OTA) | `include/ota_service.h`, `include/ota_session.h`, `include/ota_flash.h`, `include/ota_image.h` |
 | Filesystem and file transfer | `include/filesystem.h`, `src/filesystem.cpp`, `include/file_transfer.h` |
@@ -282,6 +283,7 @@ The IMU is read every 25 ms and the control runs every 5 ms, so a packet's rate 
 The two rates are weighted by their variances, which puts the gyro's weight up while walking and the feet's while standing.
 The gyro's bias is learned by a scalar Kalman filter on the difference of the two rates, and only while the robot is still: every foot down and no gait cycling, the body's yaw over the planted feet still, and the feet's own rate quiet, all kept up for `SETTLE_S` (0.2 s).
 A stance change, a body tilt or an easing body shift is therefore taken neither for bias nor for travel.
+A still robot whose gyro reads more than `HAND_TURN_RATE` (0.15 rad/s, three times the bias the filter expects) off the feet and the learned bias is being turned by hand: the heading takes the gyro's turn, and nothing is learned from it.
 The constants are Leika's (gyro noise measured on its Pico, the feet's error model fitted in its MuJoCo model); neither is measured on this robot.
 The feet's own yaw is kept beside the fused one as `kinematicYaw`, for diagnosis.
 The odometry runs in every mode that steps the gait, is paused when the motion leaves it (so no sample or stillness spans the gap), and holds its value otherwise.
@@ -417,6 +419,25 @@ The scans do not pass through the EventBus, whose workers run on the control tas
 A client that cannot take a scan loses it, and `seq` shows the gap.
 A scan is about 1.6 KB, so ten a second suit WiFi or USB; over BLE, where a chunk that cannot be sent ends the connection, do not subscribe to them.
 `test/test_lidar/` and `simulation/tests/test_lidar.py` read the same streams and the same expected frames, `platform_shared/lidar_vectors.json`.
+
+## Mapping
+
+`include/mapping/` draws a map of the room from the lidar, keeps the robot's place in it and walks it to a goal.
+It is a library of headers without ESP-IDF; no task runs it yet, so the robot does not map.
+`room_navigation.h` puts the parts together as one task would run them, in about 1.3 MB, meant for PSRAM.
+
+- `scan.h` places every return by the odometry and the tilt at the moment it was measured, and leaves out the floor and the robot's own legs.
+  A beam without return says nothing, least of all that the way is free.
+- `occupancy_map.h` holds 20 x 20 m in cells of 5 cm, a byte each.
+- `localizer.h` with `scan_matcher.h` corrects the odometry's pose by each scan.
+  What a scan does not show, such as the way along a bare corridor, stays as the odometry tells.
+  While the scans keep pulling the pose away from the odometry, which is a robot that is carried or held, the odometry counts less and nothing is drawn.
+- `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
+- `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
+- `navigator.h` walks the way with the robot's goal moves, plans again before each, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s for a bump.
+
+`test/test_mapping_*` test the parts in made-up rooms, and `simulation/room_run.py` walks the simulated robot through furnished ones with the same code.
+`pio run -e esp32-wroom-camera-mapping-bench` builds a firmware that only prints what the library costs on the chip.
 
 ## Status LED
 

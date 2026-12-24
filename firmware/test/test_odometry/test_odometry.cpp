@@ -325,6 +325,29 @@ void test_a_still_stand_learns_the_gyro_bias() {
     TEST_ASSERT_FLOAT_WITHIN(0.1f * GYRO_BIAS, GYRO_BIAS, learnedBias(walk));
 }
 
+// A bias twice the prior's scale is rare but no hand's turn, so it is learned like a small one.
+void test_a_still_stand_learns_a_large_gyro_bias() {
+    constexpr float LARGE = 2 * FusedOdometry::BIAS_PRIOR;
+    GaitWalk walk(0, 0, 0);
+    walk.gyro = LARGE;
+    walk.run(ticksFor(1.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.05f * LARGE, LARGE, learnedBias(walk));
+}
+
+// A standing robot picked up and turned by hand: its feet keep still under the body, so only the gyro sees the turn.
+// The heading follows it, and the bias learned before stays.
+void test_a_turn_by_hand_while_standing_turns_the_heading_and_is_not_learned_as_bias() {
+    constexpr float HAND_RATE = 1.0f, HAND_S = 2.0f;
+    GaitWalk walk(0, 0, 0);
+    walk.gyro = GYRO_BIAS;
+    walk.run(ticksFor(1.0f));
+    const float before = walk.fused.estimate().yaw;
+    walk.gyro = GYRO_BIAS + HAND_RATE;
+    walk.run(ticksFor(HAND_S));
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, HAND_RATE * HAND_S, walk.fused.estimate().yaw - before);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f * GYRO_BIAS, GYRO_BIAS, learnedBias(walk));
+}
+
 // A stance change keeps its planted feet still while it swings the others, and the gyro reads the body rocking on
 // them: it is no stillness, nor is the settling for SETTLE_S after it.
 void test_a_gyro_rate_during_a_stance_change_is_not_learned_as_bias() {
@@ -698,6 +721,8 @@ int main(int, char **) {
     RUN_TEST(test_a_reset_between_packets_carries_no_turn_into_the_new_frame);
     RUN_TEST(test_a_packet_after_a_pause_and_a_reset_turns_nothing);
     RUN_TEST(test_a_still_stand_learns_the_gyro_bias);
+    RUN_TEST(test_a_still_stand_learns_a_large_gyro_bias);
+    RUN_TEST(test_a_turn_by_hand_while_standing_turns_the_heading_and_is_not_learned_as_bias);
     RUN_TEST(test_a_gyro_rate_during_a_stance_change_is_not_learned_as_bias);
     RUN_TEST(test_an_easing_body_yaw_is_not_learned_as_bias);
     RUN_TEST(test_feet_moving_on_the_floor_teach_no_bias);
