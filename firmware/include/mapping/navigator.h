@@ -43,6 +43,7 @@ enum class JourneyEnd : uint8_t {
     REFUSED,       // by the motion
     MAPPING_OFF,
     GROUND_UNSEEN, // the sensor that looked at the ground ahead fell silent
+    PLACE_UNSURE,  // the scans do not show how far along its way it is, as in a bare corridor
 };
 
 /** What the navigator asks of the motion: a goal move, or the end of the one under way. */

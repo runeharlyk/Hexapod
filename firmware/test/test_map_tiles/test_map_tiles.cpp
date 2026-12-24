@@ -26,7 +26,8 @@ struct Fixture {
         low->clear();
     }
     void draw(int scans) {
-        for (int i = 0; i < scans; i++) map->write(rig.nextScan(), {});
+        for (int i = 0; i < scans; i++)
+            map->write(rig.nextScan(), {}, [](const mapping::ScanPoint&) { return false; }, true);
         tiles->update(*map, *low);
     }
     /** One request of the client's; true when there is more to fetch. */

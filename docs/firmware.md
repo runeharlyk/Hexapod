@@ -611,7 +611,10 @@ All but `mapping_service.h` is headers without ESP-IDF, so the host tests and th
   A beam without return says nothing, least of all that the way is free.
 - `occupancy_map.h` holds 20 x 20 m in cells of 5 cm, a byte each.
 - `localizer.h` with `scan_matcher.h` corrects the odometry's pose by each scan.
-  What a scan does not show, such as the way along a bare corridor, stays as the odometry tells.
+  What a scan does not show, such as the way along a bare corridor, stays as the odometry tells, and the localizer keeps count of how far off that may be (`unsureBy`): 10 % of the way in a goal move's gait and 30 % when steered, both assumed.
+  Only walls across that way hold it: those within some 3 m, or farther off ones that the map knows from near or that stand ahead as well as behind.
+  Any other may be the floor, which a beam that points a little down meets there and which goes along with the robot.
+  From 0.30 m on the place counts as unsure, and a walk ends; it is sure again once a wall within some 3 m fits the map in one place only.
   While the scans keep pulling the pose away from the odometry, which is a robot that is carried or held, the odometry counts less and nothing is drawn.
   Once the robot has turned itself on the spot, all of a scan is drawn only every 10 s or after 5 cm, and the scans in between add only what was never seen: drawn as often as otherwise, a robot that looks to and fro makes its map and its place creep.
   After the robot was blind, in a mode that neither stands nor walks or without scans, its place counts as in doubt: nothing is drawn and no goal taken until five scans in a row agree with the map, and where they do not the place is lost.
@@ -670,7 +673,7 @@ To try one on the present board, wire a module to 3V3 and GND, SDA to GPIO 4 and
 ### Walking by itself
 
 A `RoomGoal` from a client is the only thing that starts a walk over the map; a restart, a reconnect or a place found again starts none.
-It is refused unless the robot stands or walks, has an IMU and is sure of its place, and while the handheld drives or an update runs.
+It is refused unless the robot stands or walks, has an IMU and knows its place, and while the handheld drives or an update runs.
 It walks in the gait the robot starts in, the tripod gait or the main board robot's `WALK`, at the neutral posture, and ends for good, with the reason in `mapping_status`, on each of these:
 
 | End | What | Seen by |
@@ -682,6 +685,7 @@ It walks in the gait the robot starts in, the tripod gait or the main board robo
 | `SERVOS` | the servo switch, a servo board that does not answer, or, on the main board, servos that lost their supply or are about to | control task, motion inbox |
 | `NO_SCAN` | the last scan taken in ended more than 300 ms ago, or the lidar is silent for so long | control task, mapping task |
 | `PLACE_LOST` | five scans in a row do not fit the map | mapping task |
+| `PLACE_UNSURE` | the scans have shown only walls along the way for so long that the place may be 0.30 m off | mapping task |
 | `LINK_LOST` | the client that gave the goal sent nothing for 2 s, unless `walk_without_app` is set | mapping task |
 | `GROUND_UNSEEN` | the ground sensor, seeing as the walk began, showed no floor for 0.5 s | mapping task |
 | `GOAL_CLOSED`, `NO_WAY`, `TOO_MANY_WAYS` | the goal is too near something, no way leads there, or more than ten new ways had to be found | mapping task |
