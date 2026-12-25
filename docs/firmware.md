@@ -463,7 +463,7 @@ It walks in the tripod gait at the neutral posture, and ends for good, with the 
 | End | What | Seen by |
 | --- | --- | --- |
 | `STOPPED` | a `GoalCancel`, the app's stop | motion inbox |
-| `HANDHELD`, `STICK` | the handheld moves an axis, or a client's stick is off centre | motion inbox |
+| `HANDHELD`, `STICK` | the handheld moves an axis, or a client's stick is off centre, even one that does not drive yet as no client has centred its own since the handheld drove | motion inbox |
 | `MODE`, `GAIT`, `OTHER_GOAL` | another mode, gait or stance, or a `GoalMove` | motion inbox |
 | `TILTED` | the body tilts by more than 12 deg | control task |
 | `SERVOS` | the servo switch, or a servo board that does not answer | control task |

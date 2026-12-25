@@ -759,6 +759,24 @@ void test_a_room_move_is_kept_by_scans_and_not_by_clients() {
     TEST_ASSERT_EQUAL(WalkTakeover::NO_SCAN, inbox.takeovers().last);
 }
 
+void test_a_stick_that_waits_for_its_centre_ends_a_room_walk_and_drives_nothing() {
+    MotionInbox inbox;
+    CommandMsg handheld = FORWARD_STICK;
+    handheld.origin = CommandOrigin::HANDHELD_MOVING;
+    inbox.postCommand(handheld, 0);
+    inbox.take(0);
+    constexpr unsigned long LATER = MotionInbox::HANDHELD_PRIORITY_MS;
+    inbox.take(LATER);
+    walkingTheRoom(inbox, LATER);
+    CommandMsg stick = FORWARD_STICK;
+    stick.origin = CommandOrigin::CLIENT;
+    inbox.postCommand(stick, LATER);
+    const MotionInbox::Mail mail = inbox.take(LATER);
+    TEST_ASSERT_TRUE(mail.goalCancelled);
+    TEST_ASSERT_FALSE(mail.command.has_value());
+    TEST_ASSERT_EQUAL(WalkTakeover::STICK, inbox.takeovers().last);
+}
+
 void test_ending_a_room_move_leaves_a_clients_goal_alone() {
     MotionInbox inbox;
     walkingTheRoom(inbox);
@@ -836,6 +854,7 @@ int main(int, char **) {
     RUN_TEST(test_a_room_walk_taken_over_between_two_moves_gets_no_other);
     RUN_TEST(test_the_walk_mode_a_room_move_asks_for_takes_nothing_over);
     RUN_TEST(test_a_room_move_is_kept_by_scans_and_not_by_clients);
+    RUN_TEST(test_a_stick_that_waits_for_its_centre_ends_a_room_walk_and_drives_nothing);
     RUN_TEST(test_ending_a_room_move_leaves_a_clients_goal_alone);
     RUN_TEST(test_between_two_moves_of_a_room_walk_heartbeats_are_dropped_and_a_stick_ends_it);
     return UNITY_END();

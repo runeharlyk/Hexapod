@@ -236,7 +236,7 @@ class MotionInbox {
     // centred command, so neither a script's keep-alive nor a stick the app held through the drive restarts the walk
     // by itself while that client is the only one. Commands carry no client identity, so one centred command ends the
     // wait for every client; the app and the scripts are last-writer-wins between themselves anyway. A dropped command
-    // is no command to the dead-man either.
+    // is no command to the dead-man either. A stick dropped for that wait still ends a walk over the map.
     //
     // Outside the window, the handheld's centred frames, which it sends whenever it is switched on, are dropped whole
     // while a client's command that got past the handheld is in force (a heartbeat a goal swallowed included), so an
@@ -258,7 +258,10 @@ class MotionInbox {
         } else if (c.origin == CommandOrigin::CLIENT) {
             if (handheldDrivingLocked(nowMs)) return;
             if (_clientsWaitForCentre) {
-                if (steers) return;
+                if (steers) {
+                    takeOverLocked(WalkTakeover::STICK);
+                    return;
+                }
                 _clientsWaitForCentre = false;
             }
             _clientHeardMs = nowMs;

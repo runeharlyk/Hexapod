@@ -407,6 +407,37 @@ void test_a_stop_right_after_the_goal_was_given_counts() {
     TEST_ASSERT_EQUAL(0, w.goalMoves);
 }
 
+// After the handheld has driven, a client's stick does not drive before one was centred. It is a hand on a stick still.
+void test_a_stick_that_does_not_drive_yet_ends_the_walk() {
+    World& w = newWorld();
+    w.appSends = false; // its heartbeat is centred
+    w.walk->setWalksWithoutApp(true);
+    w.robot.setMode(MOTION_STATE::STAND);
+    w.run(1);
+    controller_packet_t sticks {};
+    sticks.left_y = AXIS_FULL_SCALE / 2;
+    w.robot.handheld(sticks);
+    w.tick();
+    w.robot.handheld({});
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.5f}, APP).status);
+    w.until([&] { return w.robot.odometry().y > 0.15f; }, 6);
+    CommandMsg stick {};
+    stick.ly = -0.5f;
+    w.taskRuns = false;
+    for (int i = 0; i < 5; i++) {
+        w.robot.command(stick);
+        w.run(0.1f);
+        TEST_ASSERT_FALSE(w.moving());
+    }
+    const float y = w.robot.odometry().y;
+    w.robot.command(stick);
+    w.run(0.3f);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, y, w.robot.odometry().y);
+    w.taskRuns = true;
+    w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_STICK);
+}
+
 // Set down elsewhere while it saw nothing, it must not take a goal before its map has proved to fit again.
 void test_a_robot_that_was_blind_takes_no_goal_until_its_place_is_sure() {
     for (int phase = 0; phase < 20; phase++) { // of the lidar's turn at which it sees again
@@ -491,6 +522,7 @@ int main() {
     RUN_TEST(test_a_map_cleared_during_a_step_takes_no_goal_before_the_next);
     RUN_TEST(test_a_goal_is_refused_unless_the_robot_stands_on_its_map);
     RUN_TEST(test_a_stop_right_after_the_goal_was_given_counts);
+    RUN_TEST(test_a_stick_that_does_not_drive_yet_ends_the_walk);
     RUN_TEST(test_a_robot_that_was_blind_takes_no_goal_until_its_place_is_sure);
     RUN_TEST(test_the_apps_sliders_do_not_change_the_walks_posture);
     RUN_TEST(test_it_walks_no_faster_than_the_tripod_gait_at_the_neutral_posture);
