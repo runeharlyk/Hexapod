@@ -28,6 +28,7 @@
 #include <motion_inbox.h>
 #include <mapping/motion_history.h>
 #include <robot_gaits.h>
+#include <stand_up.h>
 
 /** The goal status the motion pushes: a few pushes a tick at most, to the app's bridge. */
 using GoalStatusBus = EventBus<socket_message_GoalStatus, 4, 2, 1>;
@@ -479,6 +480,8 @@ class MotionService {
             // The odometry holds its pose; whatever moves the feet meanwhile is no travel it can measure.
             _odometry.pause();
         }
+        if constexpr (NEW_LEGS)
+            if (standUp(dt)) return true;
         // Entering and leaving ANIMATE are handled here, once every mode the tick took is applied. An ANIMATE taken
         // out of IDLE-held angles in a tick that began in ANIMATE left it for that IDLE and enters it again: the IDLE
         // ended what ANIMATE ran, and the ease starts from the angles it holds.
@@ -640,10 +643,11 @@ class MotionService {
     // client changed meanwhile; a style whose speed envelope is empty 422: TUNED, which has none, a gait of
     // other legs, one of the new robot's other than WALK, AUTO in the crab, or a posture none of whose cells walks the
     // goal's axes, and a goal while the handheld drives 423. The style's posture is clamped as the sliders' is, in the
-    // stance selected, and its sticks are the goal's. A goal accepted while another runs replaces it. `takeovers` is
-    // MotionInbox::postGoal's.
+    // stance selected, and its sticks are the goal's. A goal accepted while another runs replaces it. `move` is
+    // MotionInbox::postGoal's, and refused with SCAN_TOO_OLD.
+    static constexpr int SCAN_TOO_OLD = 408;
     int startGoal(const Goal &goal, const CommandMsg &style, GaitType gait, GoalOwner owner,
-                  std::optional<uint32_t> takeovers = std::nullopt) {
+                  std::optional<RoomMove> move = std::nullopt) {
         CommandMsg s = style;
         if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || gait > GaitType::SPRINT) return 400;
         if (!walksGoals(gait)) return 422;
@@ -658,11 +662,12 @@ class MotionService {
         // A full stick walks the gait's top speed, which the goal's speed is a share of.
         s.lx = s.ly = s.rx = s.ry = 0.f;
         s.s = 1.f;
-        switch (_inbox.postGoal(goal, s, gait, stance, owner, millis(), takeovers)) {
+        switch (_inbox.postGoal(goal, s, gait, stance, owner, millis(), move)) {
             case MotionInbox::GoalPost::ACCEPTED: return 202;
             case MotionInbox::GoalPost::NOT_OFFERED: return 422;
             case MotionInbox::GoalPost::STANCE_CHANGED:
             case MotionInbox::GoalPost::TAKEN_OVER: return 409;
+            case MotionInbox::GoalPost::SCAN_TOO_OLD: return SCAN_TOO_OLD;
             case MotionInbox::GoalPost::HANDHELD_DRIVES: return 423;
         }
         return 423;
@@ -674,19 +679,22 @@ class MotionService {
     // Mapping task, for its walk over the map (mapping/room_walk.h): one move of it on the gait the robot starts
     // in, at the neutral posture, the end of that move, the whole walk's beginning and end, the end of the scan taken
     // in last, and what took the walk over.
-    int startRoomMove(const Goal &goal, uint32_t takeovers) {
-        return startGoal(goal, {}, STARTING_GAIT, ROOM_WALK, takeovers);
+    int startRoomMove(const Goal &goal, const RoomMove &move) {
+        return startGoal(goal, {}, STARTING_GAIT, ROOM_WALK, move);
     }
     void endRoomMove() { _inbox.endRoomMove(); }
     void beginRoomWalk(uint32_t takeovers) { _inbox.beginRoomWalk(takeovers); }
     void endRoomWalk() { _inbox.endRoomWalk(); }
     void scanTakenIn(unsigned long endedMs) { _inbox.ownerHeard(ROOM_WALK, endedMs); }
     WalkTakeovers takeovers() const { return _inbox.takeovers(); }
+    // Any task: ends the walk over the map and its move.
+    void takeRoomWalkOver(WalkTakeover by) { _inbox.takeOver(by); }
 
     // Control task, after the tick: how the body stands. None while the odometry rests, as the feet and the height are
     // then not the gait's.
     std::optional<mapping::MotionSample> bodyMotion(int64_t timeUs) const {
-        if (motionState != MOTION_STATE::STAND && motionState != MOTION_STATE::WALK) return std::nullopt;
+        const bool posed = motionState == MOTION_STATE::STAND || motionState == MOTION_STATE::WALK;
+        if (!posed || _standUp.running()) return std::nullopt;
         const OdometryEstimate at = _odometry.estimate();
         float floor = body_state.feet[0][2];
         for (const auto &foot : body_state.feet) floor = std::min(floor, foot[2]);
@@ -764,6 +772,7 @@ class MotionService {
     bool _enterFromHeld = false; // control task only: ANIMATE is entered from such an IDLE
     bool _sittingDown = false;
     unsigned long _sitDownSince = 0;
+    StandUp _standUp;               // control task
     bool _handheldReported = false; // control task only: whether the handheld drove, as last reported
 
     BodyStateMsg body_state = {0, 0, 0, 0, 0, 0};
@@ -1079,7 +1088,11 @@ class MotionService {
         const bool handback = std::any_of(mail.modes.items, mail.modes.items + mail.modes.count,
                                           [](const ModeMsg &m) { return m.kind == ModeMsgKind::HANDBACK; });
         const bool begins = !std::exchange(_sittingDown, true);
-        if (begins) _sitDownSince = millis();
+        if (begins) {
+            _sitDownSince = millis();
+            if (_standUp.running()) target_body_state.zm = body_state.zm; // lowered from the height it reached
+            _standUp.end();
+        }
         const bool down = motionState == MOTION_STATE::STAND && !begins && !_standPosturePending &&
                           std::fabs(body_state.zm - target_body_state.zm) < 1.f;
 
@@ -1088,7 +1101,8 @@ class MotionService {
         own.goalCancelled = mail.goalCancelled || mail.goal;
         own.handheldDriving = mail.handheldDriving;
         own.goalDriveEnded = mail.goalDriveEnded;
-        if (stop || down || !actuated(motionState) || millis() - _sitDownSince >= SIT_DOWN_MS) {
+        const bool limp = _servoController->driven() == 0;
+        if (stop || down || limp || !actuated(motionState) || millis() - _sitDownSince >= SIT_DOWN_MS) {
             own.modes.items[own.modes.count++] = {MOTION_STATE::DEACTIVATED};
             _sittingDown = false;
         } else {
@@ -1100,6 +1114,49 @@ class MotionService {
             own.commandMs = millis();
         }
         mail = own;
+    }
+
+    // Control task, the new robot, in a mode that poses the legs: true while it stands up (stand_up.h), which it does
+    // whenever a servo is limp. The mode takes over from the neutral stand once it is up, with what arrived meanwhile;
+    // until then no gait, goal or animation is stepped. IDLE holds a rise, and the mode after it goes on with it unless
+    // a joint was dragged, which ANIMATE eases home.
+    bool standUp(float dt) {
+        if (!actuated(motionState)) return false;
+        if (_servoController->driven() != ServoController::ALL_SERVOS)
+            beginStandUp();
+        else if (_enterFromHeld)
+            _standUp.end();
+        else if (_standUp.running())
+            _standUp.step(dt);
+        if (!_standUp.running()) return false;
+        _idling = false;
+        _odometry.pause();
+        body_state.zm = _standUp.below();
+        kinematics.inverseKinematics(body_state, msgAngles.angles);
+        for (int leg = 0; leg < 6; ++leg) msgAngles.angles[leg * 3 + 1] += _standUp.femurRaise();
+        _coxaTravel = CoxaTravel::SERVO;
+        return true;
+    }
+
+    // Control task: every tick until the servos are driven. Limp legs ended whatever they were doing: a goal under way,
+    // which can no longer tell how far it got, a clip, and the stride they were in.
+    void beginStandUp() {
+        _standUp.begin();
+        _enterFromHeld = false; // from no pose the servos hold
+        if (goalActive() && _goalStarted) {
+            cancelGoalTaken();
+            releaseGoalWalk();
+        }
+        if (std::exchange(_animating, false)) _animation.reset();
+        gait_state.step_x = gait_state.step_y = gait_state.step_angle = gait_state.phase_rate = 0;
+        updateFeetTarget(0, Stance::DEFAULT);
+        gait.snapDefaultFootTarget(default_feet_pos);
+        body_state = {};
+        body_state.updateFeet(default_feet_pos);
+        target_body_state.zm = 0;
+        _atRest = false;
+        forgetWalkPosture();
+        applyWalkTarget();
     }
 
     // Control task, before the tick's modes: the servo page's switch, in any mode. The boards sleep, or wake with every

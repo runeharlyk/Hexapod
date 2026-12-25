@@ -78,11 +78,16 @@ export const MAIN_BOARD: RobotDesign = {
     legJoint2ToJoint3: 85,
     legJoint3ToTip: 95
   },
-  travel: sixLegs([
-    [-35, 35],
-    [-90, 90],
-    [-155, 90]
-  ] as const),
+  travel: (
+    [
+      [-30, 35],
+      [-30, 30],
+      [-35, 30],
+      [-35, 30],
+      [-30, 30],
+      [-30, 35]
+    ] as const
+  ).map(coxa => [coxa, [-80, 90], [-155, 20]] as const),
   footRadius: 8,
   stand: sixLegs([0, 25, -115]).flat()
 }

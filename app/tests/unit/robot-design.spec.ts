@@ -47,7 +47,13 @@ describe("the new robot's figures", () => {
       legs.legJoint2ToJoint3,
       legs.legJoint3ToTip
     ]).toEqual(headerNumbers('HexapodConfig CONFIG'))
-    for (const leg of LEGS) expect(travel[leg].flat()).toEqual(headerNumbers('TRAVEL[3]'))
+    const coxas = headerNumbers('COXA_TRAVEL[6]')
+    for (const leg of LEGS)
+      expect(travel[leg]).toEqual([
+        coxas.slice(2 * leg, 2 * leg + 2),
+        headerNumbers('FEMUR_TRAVEL'),
+        headerNumbers('TIBIA_TRAVEL')
+      ])
     expect(footRadius).toBe(headerNumbers('RADIUS_MM[4]')[3])
   })
 

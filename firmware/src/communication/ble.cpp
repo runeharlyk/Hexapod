@@ -66,7 +66,6 @@ void BLE::ServerCallbacks::onConnect(NimBLEServer *server, NimBLEConnInfo &connI
 void BLE::ServerCallbacks::onDisconnect(NimBLEServer *server, NimBLEConnInfo &connInfo, int reason) {
     _service->_deviceConnected = false;
     _service->requestRxReset();
-    _service->removeClient(0);
     NimBLEDevice::startAdvertising();
     ESP_LOGI(TAG, "Client disconnected (reason %d), advertising", reason);
 }
@@ -85,7 +84,8 @@ void BLE::RXCallbacks::onWrite(NimBLECharacteristic *characteristic, NimBLEConnI
 }
 
 // Runs on the NimBLE host task, while _rxBuffer belongs to BLE_Process. Frames still queued from the
-// old connection are discarded, and the empty marker tells BLE_Process to drop its partial frame.
+// old connection are discarded, and the empty marker tells BLE_Process to drop its partial frame and its client. Only
+// there does the client leave after its last frame and before the next one's first, which comes under the same id.
 void BLE::requestRxReset() {
     xQueueReset(_messageQueue);
     BLEMessage marker {};
@@ -97,10 +97,12 @@ void BLE::messageProcessingTask(void *parameter) {
     BLEMessage msg;
     while (self->_taskRunning) {
         if (xQueueReceive(self->_messageQueue, &msg, pdMS_TO_TICKS(100)) == pdTRUE) {
-            if (msg.length == 0)
+            if (msg.length == 0) {
                 self->_rxBuffer.clear();
-            else
+                self->removeClient(0);
+            } else {
                 self->reassemble(msg.data, msg.length);
+            }
         }
     }
     vTaskDelete(nullptr);

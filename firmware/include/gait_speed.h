@@ -280,8 +280,10 @@ inline bool standFeasible(Kinematics& kin, float h, float fd, Stance stance) {
         if (!kin.footReachable(body, i)) return false;
     float angles[18];
     kin.inverseKinematics(body, angles);
-    for (int j = 0; j < 18; ++j)
-        if (angles[j] < jointTravel(j).min || angles[j] > jointTravel(j).max) return false;
+    for (int j = 0; j < 18; ++j) {
+        const JointTravel travel = j % 3 == 2 ? tibiaTravel(j / 3, angles[j - 1]) : jointTravel(j);
+        if (angles[j] < travel.min || angles[j] > travel.max) return false;
+    }
     return legsClear(angles);
 }
 

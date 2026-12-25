@@ -112,12 +112,12 @@ PowerSense sense;
 
 class Charge {
   public:
-    void poll(bool packProven, float volts) {
+    void poll(Pack pack, float volts) {
         _port.read(sense.usbMillivolts());
         // A pack the protector has cut off shows itself only once it is charged, which a weak port cannot do beside
         // the logic it feeds.
-        const bool allowed = packProven || _port.milliamps() > UsbPort::LEAST_MA;
-        const ChargeState state = _control.poll(_port.milliamps(), allowed, volts);
+        const bool allowed = pack == Pack::PROVEN || _port.milliamps() > UsbPort::LEAST_MA;
+        const ChargeState state = _control.poll(_port.milliamps(), allowed, pack, volts, esp_timer_get_time() / 1000);
         if (state != _state)
             ESP_LOGW(TAG, "charge: %s, at most %d mA from USB, battery %.2f V", name(state), _port.milliamps(), volts);
         _state = state;
@@ -157,7 +157,7 @@ void unwatchedLoop(void *) {
     Charge charge;
     for (int step = 0;; step++) {
         lastVolts = sense.volts();
-        if (step % (CHARGER_POLL_MS / STEP_MS) == 0) charge.poll(false, lastVolts);
+        if (step % (CHARGER_POLL_MS / STEP_MS) == 0) charge.poll(Pack::UNCHECKED, lastVolts);
         tellApp(ServoBlock::UNWATCHED, charge, esp_timer_get_time() / 1000);
         vTaskDelay(pdMS_TO_TICKS(STEP_MS));
     }
@@ -181,7 +181,7 @@ void powerLoop(void *) {
                 checkedAt = now;
                 check.start(now);
             }
-            if (!check.loading()) charge.poll(!policy.packUnproven(), volts);
+            if (!check.loading()) charge.poll(policy.packUnproven() ? Pack::UNPROVEN : Pack::PROVEN, volts);
         }
         if (check.running()) {
             if (const auto result = check.step(volts, now)) policy.packChecked(*result);
