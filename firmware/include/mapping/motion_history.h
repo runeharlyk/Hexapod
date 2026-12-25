@@ -19,8 +19,8 @@ struct MotionSample {
 /** The last moments of the body's motion, to place each of the lidar's returns by the moment it was measured. */
 class MotionHistory {
   public:
-    // 0.64 s at the 10 ms the control task is to report at: a revolution of the slowest lidar (6 Hz) and as long again.
-    static constexpr size_t SIZE = 64;
+    // 0.64 s at the control task's 5 ms: a revolution of the slowest lidar (6 Hz) and as long again.
+    static constexpr size_t SIZE = 128;
 
     /** A sample no newer than the last one is dropped. */
     void add(const MotionSample& sample) {
