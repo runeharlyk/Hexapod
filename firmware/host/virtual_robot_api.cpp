@@ -175,6 +175,9 @@ API bool resetOdometry() { return instance().resetOdometry(); }
 // tibia) in leg order.
 API bool servosDriven() { return instance().servosDriven(); }
 
+// A bit per servo, in servo order, that is driven; the others are limp.
+API unsigned drivenServos() { return instance().servosAwake() ? instance().drivenServos() : 0; }
+
 API const float *servoAngles() { return instance().servoAngles(); }
 
 // Poses sent to the servos since reset().

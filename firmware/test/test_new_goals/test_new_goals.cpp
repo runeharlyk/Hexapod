@@ -48,7 +48,7 @@ VirtualRobot &standingRobot() {
     held.reset();
     held = std::make_unique<VirtualRobot>();
     held->setMode(MOTION_STATE::STAND);
-    for (int t = 0; t < 500; ++t) tick(*held);
+    for (int t = 0; t < 1000; ++t) tick(*held);
     return *held;
 }
 

@@ -472,8 +472,10 @@ class MotionService {
             // The odometry holds its pose; whatever moves the feet meanwhile is no travel it can measure.
             _odometry.pause();
         }
-        if constexpr (NEW_LEGS)
+        if constexpr (NEW_LEGS) {
             if (standUp(dt)) return true;
+            centreInTurn(dt);
+        }
         // Entering and leaving ANIMATE are handled here, once every mode the tick took is applied. An ANIMATE taken
         // out of IDLE-held angles in a tick that began in ANIMATE left it for that IDLE and enters it again: the IDLE
         // ended what ANIMATE ran, and the ease starts from the angles it holds.
@@ -495,7 +497,7 @@ class MotionService {
             case MOTION_STATE::STAND: {
                 body_state.xm = lerpf(body_state.xm, target_body_state.xm, smoothing_factor);
                 body_state.ym = lerpf(body_state.ym, target_body_state.ym, smoothing_factor);
-                body_state.zm = lerpf(body_state.zm, target_body_state.zm, smoothing_factor);
+                approachHeight(dt);
                 levelAttitude(body_state, target_body_state.phi, target_body_state.omega, _peripherals->angleX(),
                               _peripherals->angleY(), STAND_TILT_LIMIT_RAD);
                 // A walk left for the stand ramps out at its own lift: another lift, a falling one above all, can leave
@@ -537,7 +539,7 @@ class MotionService {
             case MOTION_STATE::WALK: {
                 body_state.xm = lerpf(body_state.xm, target_body_state.xm, smoothing_factor);
                 body_state.ym = lerpf(body_state.ym, target_body_state.ym, smoothing_factor);
-                body_state.zm = lerpf(body_state.zm, target_body_state.zm, smoothing_factor);
+                approachHeight(dt);
                 levelAttitude(body_state, target_body_state.phi, target_body_state.omega, _peripherals->angleX(),
                               _peripherals->angleY());
                 // A walk that steps before its first classic command, TUNED's, leaves the stand's posture.
@@ -603,6 +605,8 @@ class MotionService {
     }
 
     float *getAngles() { return msgAngles.angles; }
+    // The servos the angles are for, a bit each; the others are not switched on yet.
+    uint32_t posedServos() const { return _standUp.running() ? _standUp.servos() : ServoController::ALL_SERVOS; }
     // The coxa travel the servos hold the angles of the last pose within, and the angles IDLE then holds.
     CoxaTravel coxaTravel() const { return _coxaTravel; }
 
@@ -730,6 +734,7 @@ class MotionService {
     bool _sittingDown = false;
     unsigned long _sitDownSince = 0;
     StandUp _standUp;               // control task
+    ServosInTurn _centring;         // control task
     bool _handheldReported = false; // control task only: whether the handheld drove, as last reported
 
     BodyStateMsg body_state = {0, 0, 0, 0, 0, 0};
@@ -1027,12 +1032,37 @@ class MotionService {
         if (entering || written || refused) publishState();
     }
 
-    // Control task, IDLE, before the tick's modes: every servo to its centre pulse, published as the centre pose.
+    // Control task, IDLE, before the tick's modes: every servo to its centre pulse, published as the centre pose; on
+    // the new robot one after another, over the ticks that follow (centreInTurn).
     void centreServos() {
-        _servoController->setCenterPwm();
-        for (int servo = 0; servo < NUM_SERVO; ++servo) msgAngles.angles[servo] = _servoController->centreAngle(servo);
+        if constexpr (NEW_LEGS) {
+            _centring.begin();
+            centre(_centring.started());
+        } else {
+            centre(ServoController::ALL_SERVOS);
+        }
+    }
+
+    void centre(uint32_t servos) {
+        _servoController->setCenterPwm(servos);
+        for (int servo = 0; servo < NUM_SERVO; ++servo)
+            if (servos & (1u << servo)) msgAngles.angles[servo] = _servoController->centreAngle(servo);
         holdIdle();
         publishState();
+    }
+
+    // Control task, the new robot, every tick: a centring goes on while the robot idles and no servo it has moved went
+    // limp, and is over otherwise. A joint dragged meanwhile is centred when its turn comes.
+    void centreInTurn(float dt) {
+        if (!_centring.running()) return;
+        const uint32_t before = _centring.started();
+        if (motionState != MOTION_STATE::IDLE || (before & ~_servoController->driven())) {
+            _centring.end();
+            return;
+        }
+        _centring.step(dt);
+        if (const uint32_t next = _centring.started() & ~before) centre(next);
+        if (_centring.started() == ServoController::ALL_SERVOS) _centring.end();
     }
 
     // Control task, at the start of each tick from the power task's request until the servos are off: a stand is
@@ -1045,8 +1075,10 @@ class MotionService {
         const bool handback = std::any_of(mail.modes.items, mail.modes.items + mail.modes.count,
                                           [](const ModeMsg &m) { return m.kind == ModeMsgKind::HANDBACK; });
         const bool begins = !std::exchange(_sittingDown, true);
+        bool lying = false;
         if (begins) {
             _sitDownSince = millis();
+            lying = _standUp.lying();
             if (_standUp.running()) target_body_state.zm = body_state.zm; // lowered from the height it reached
             _standUp.end();
         }
@@ -1059,7 +1091,7 @@ class MotionService {
         own.handheldDriving = mail.handheldDriving;
         own.goalDriveEnded = mail.goalDriveEnded;
         const bool limp = NEW_LEGS && _servoController->driven() == 0;
-        if (stop || down || limp || !actuated(motionState) || millis() - _sitDownSince >= SIT_DOWN_MS) {
+        if (stop || down || limp || lying || !actuated(motionState) || millis() - _sitDownSince >= SIT_DOWN_MS) {
             own.modes.items[own.modes.count++] = {MOTION_STATE::DEACTIVATED};
             _sittingDown = false;
         } else {
@@ -1075,13 +1107,17 @@ class MotionService {
 
     // Control task, the new robot, in a mode that poses the legs: true while it stands up (stand_up.h), which it does
     // whenever a servo is limp. The mode takes over from the neutral stand once it is up, with what arrived meanwhile;
-    // until then no gait, goal or animation is stepped. IDLE holds a rise, and the mode after it goes on with it unless
-    // a joint was dragged, which ANIMATE eases home.
+    // until then no gait, goal or animation is stepped. IDLE holds a rise whose servos are all driven, and the mode
+    // after it goes on with it unless a joint was dragged, which ANIMATE eases home; before that the rise is over.
     bool standUp(float dt) {
-        if (!actuated(motionState)) return false;
-        if (_servoController->driven() != ServoController::ALL_SERVOS)
+        const uint32_t limp = ServoController::ALL_SERVOS & ~_servoController->driven();
+        if (!actuated(motionState)) {
+            if (limp) _standUp.end();
+            return false;
+        }
+        if (limp && (!_standUp.running() || (limp & _standUp.servos())))
             beginStandUp();
-        else if (_enterFromHeld)
+        else if (!limp && _enterFromHeld)
             _standUp.end();
         else if (_standUp.running())
             _standUp.step(dt);
@@ -1090,13 +1126,13 @@ class MotionService {
         _odometry.pause();
         body_state.zm = _standUp.below();
         kinematics.inverseKinematics(body_state, msgAngles.angles);
-        for (int leg = 0; leg < 6; ++leg) msgAngles.angles[leg * 3 + 1] += _standUp.femurRaise();
+        for (int leg = 0; leg < 6; ++leg) msgAngles.angles[leg * 3 + 1] = _standUp.femur(msgAngles.angles[leg * 3 + 1]);
         _coxaTravel = CoxaTravel::SERVO;
         return true;
     }
 
-    // Control task: every tick until the servos are driven. Limp legs ended whatever they were doing: a goal under way,
-    // which can no longer tell how far it got, a clip, and the stride they were in.
+    // Control task: every tick until the first servo is driven. Limp legs ended whatever they were doing: a goal under
+    // way, which can no longer tell how far it got, a clip, and the stride they were in.
     void beginStandUp() {
         _standUp.begin();
         _enterFromHeld = false; // from no pose the servos hold
@@ -1170,6 +1206,16 @@ class MotionService {
 
     // The lift a classic walk steps at in the posture.
     static float walkLiftMm(const Posture &p) { return p.climb ? gait_climb::LIFT_MM : (p.s1 + 1.f) * 20.f; }
+
+    // The new robot's gaits stand up to 37 mm above its stand. Approached by the smoothing alone, that starts at 440
+    // mm/s and drives twelve loaded servos at their stall current at once, which trips the overload alarm at a stall
+    // of 1.6 A.
+    static constexpr float NEW_LEGS_LIFT_MM_S = 60;
+    void approachHeight(float dt) {
+        const float now = body_state.zm, most = NEW_LEGS_LIFT_MM_S * dt;
+        body_state.zm = lerpf(now, target_body_state.zm, smoothing_factor);
+        if constexpr (NEW_LEGS) body_state.zm = std::clamp(body_state.zm, now - most, now + most);
+    }
 
     // Control task, classic walk. Takes a pending posture once the gait has stopped stepping, as a stand takes one,
     // and releases the walk once the robot has settled into it. Each stage waits for the one before to arrive:
