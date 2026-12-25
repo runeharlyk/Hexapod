@@ -28,7 +28,7 @@ using MapPoseBus = EventBus<socket_message_MapPose, 4, 2, 1>;
  * Nothing but goTo() starts a walk. It ends for good on every takeover the motion's inbox counts, which the control
  * task stops the robot for by itself however long a step of this task takes: a stop, a stick, another mode or gait, a
  * tilt, the mapping switched off or its map cleared, a scan older than MotionInbox::SCAN_SILENCE_MS. A scan that shows
- * no more than what covers the lidar counts as none. It ends as well on a place lost or unsure, a client that left
+ * no more than what covers the lidar counts as none. It ends as well on a place in doubt or unsure, a client that left
  * or fell silent and, if the ground sensor saw when it began, on that sensor's silence.
  */
 class RoomWalk {

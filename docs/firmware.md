@@ -618,6 +618,7 @@ All but `mapping_service.h` is headers without ESP-IDF, so the host tests and th
   While the scans keep pulling the pose away from the odometry, which is a robot that is carried or held, the odometry counts less and nothing is drawn.
   Once the robot has turned itself on the spot, all of a scan is drawn only every 10 s or after 5 cm, and the scans in between add only what was never seen: drawn as often as otherwise, a robot that looks to and fro makes its map and its place creep.
   After the robot was blind, in a mode that neither stands nor walks or without scans, or once less than 80 % of the returns fit in five scans in a row, as when a hand moves it fast along a wall, its place counts as in doubt: nothing is drawn and no goal taken until five scans in a row agree with the map, and where they do not the place is lost.
+  A walk ends as soon as the place is in doubt.
 - `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
 - `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else and 0.50 m to a drop; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
   It also knows on which cells that sensor saw the floor, and forgets them whenever the place jumps or was in doubt: seen from a wrong place, floor would lie on the map where a stair goes down.
@@ -686,7 +687,7 @@ It walks in the gait the robot starts in, the tripod gait or the main board robo
 | `SERVOS` | the servo switch, a servo board that does not answer, or, on the main board, servos that lost their supply or are about to | control task, motion inbox |
 | `MAPPING_OFF` | the mapping is switched off, also if it is switched on again at once | motion inbox |
 | `NO_SCAN` | the last scan that showed the room ended more than 300 ms ago; one with fewer than 125 returns from beyond the robot shows only what covers the lidar | control task, mapping task |
-| `PLACE_LOST` | five scans in a row do not fit the map, or the map was cleared | mapping task, motion inbox |
+| `PLACE_LOST` | the place is in doubt, or the map was cleared | mapping task, motion inbox |
 | `PLACE_UNSURE` | the scans have shown only walls along the way for so long that the place may be 0.30 m off | mapping task |
 | `LINK_LOST` | the client that gave the goal left or sent nothing, 2 s after it was last heard and whoever has its id by then, unless `walk_without_app` is set | mapping task |
 | `GROUND_UNSEEN` | the ground sensor, seeing as the walk began, showed no floor for 0.5 s | mapping task |

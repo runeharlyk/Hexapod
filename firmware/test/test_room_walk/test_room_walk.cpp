@@ -456,6 +456,18 @@ void test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on() {
     TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, alone.walk->status().end);
 }
 
+// The mapping waits then until its scans have proved the place right. The robot waits with it, for a goal given anew.
+void test_a_place_in_doubt_ends_the_walk() {
+    World& w = newWorld();
+    w.walkUp();
+    for (int i = 0; i < 100; i++) w.aside += 0.007f, w.tick();
+    w.until([&] { return w.walk->status().map == socket_message_MapState_MAP_PAUSED; }, 0.5f);
+    w.run(0.3f);
+    TEST_ASSERT_FALSE(w.moving());
+    w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_PLACE_LOST);
+    TEST_ASSERT_EQUAL(socket_message_MapState_MAP_TRACKING, w.walk->status().map);
+}
+
 // The room is another one from one moment to the next, as for a robot carried off.
 void test_a_lost_place_ends_the_walk_and_finding_it_does_not_resume_it() {
     World& w = newWorld();
@@ -813,6 +825,7 @@ int main() {
     RUN_TEST(test_a_move_begun_on_an_old_scan_is_stopped_300_ms_after_that_scan);
     RUN_TEST(test_another_client_on_the_same_id_does_not_keep_the_walk);
     RUN_TEST(test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on);
+    RUN_TEST(test_a_place_in_doubt_ends_the_walk);
     RUN_TEST(test_a_lost_place_ends_the_walk_and_finding_it_does_not_resume_it);
     RUN_TEST(test_a_walk_along_a_bare_corridor_ends_once_the_place_is_unsure);
     RUN_TEST(test_switching_the_mapping_off_ends_the_walk);

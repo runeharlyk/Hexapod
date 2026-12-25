@@ -109,7 +109,7 @@ class RoomNavigation {
         }
         if (hazard) return _navigator.avoid(nowUs);
         const MotionRequest request = _navigator.update(
-            nowUs, robot, _localizer.tracking() == Tracking::TRACKING, motion,
+            nowUs, robot, _localizer.sure(), motion,
             [&](const Point& goal, Path& path) {
                 _work = Work::PLAN;
                 return _planner.plan(_localizer.map(), _low, _clearance, {robot.x, robot.y}, goal, _field, path);
