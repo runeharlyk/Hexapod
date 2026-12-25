@@ -39,7 +39,9 @@ const CHARGES: Partial<Record<ChargeState, string>> = {
   [ChargeState.CHARGE_STATE_FAULT]:
     "Stopped: the supply's voltage or the charger's temperature is too high",
   [ChargeState.CHARGE_STATE_SETTINGS]:
-    'Fault: the charger does not hold its settings or does not answer'
+    'Fault: the charger does not hold its settings or does not answer',
+  [ChargeState.CHARGE_STATE_PACK_TIMER]:
+    'Stopped: the robot charged for 2 hours and found no battery pack; check the pack, then pull the plug and put it back to try again'
 }
 
 export const describeCharge = (state: ChargeState): string =>

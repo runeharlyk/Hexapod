@@ -87,7 +87,7 @@ void test_the_joints_of_the_cads_feet_are_the_cads_joints() {
 void test_it_stands_as_the_cad_stands() {
     VirtualRobot &robot = freshRobot();
     robot.setMode(MOTION_STATE::STAND);
-    run(robot, 2);
+    run(robot, 3);
     TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
     for (int j = 0; j < 18; ++j) TEST_ASSERT_FLOAT_WITHIN(0.2f, CAD_POSES[1].angles[j], robot.servoAngles()[j]);
 }
@@ -95,7 +95,7 @@ void test_it_stands_as_the_cad_stands() {
 void test_it_sits_down_onto_its_belly_before_it_goes_limp() {
     VirtualRobot &robot = freshRobot();
     robot.setMode(MOTION_STATE::STAND);
-    run(robot, 2);
+    run(robot, 3);
     robot.sitDown();
     for (int t = 0; t < 1000 && robot.mode() != MOTION_STATE::DEACTIVATED; ++t) robot.tick();
     TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::DEACTIVATED, (int)robot.mode());
@@ -110,7 +110,7 @@ void test_half_a_stick_poses_the_stand_within_travel() {
             for (const float deflection : {-0.5f, 0.5f}) {
                 VirtualRobot &robot = freshRobot();
                 robot.setMode(MOTION_STATE::STAND);
-                run(robot, 1);
+                run(robot, 2.5f);
                 CommandMsg stick {0, 0, 0, 0, h, 0.5f, 0.5f, 0};
                 float *const axes[] = {&stick.lx, &stick.ly, &stick.rx, &stick.ry};
                 *axes[axis] = deflection;
@@ -151,7 +151,7 @@ void test_it_refuses_the_first_robots_gaits_and_the_sprint() {
 void test_it_refuses_the_policy_and_the_crab() {
     VirtualRobot &robot = freshRobot();
     robot.setMode(MOTION_STATE::STAND);
-    run(robot, 2);
+    run(robot, 3);
     robot.setMode(MOTION_STATE::WALK_NN);
     run(robot, 0.5f);
     TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());

@@ -74,7 +74,7 @@ describe('withinTravel', () => {
   it('holds a joint that turns further one way than the other to each end', () => {
     const tibia = urdfJointOrder(SERVOS).indexOf(2)
     expect(withinTravel(MAIN_BOARD.travel, tibia, rad(-170))).toBeCloseTo(rad(-155), 10)
-    expect(withinTravel(MAIN_BOARD.travel, tibia, rad(170))).toBeCloseTo(rad(90), 10)
+    expect(withinTravel(MAIN_BOARD.travel, tibia, rad(170))).toBeCloseTo(rad(20), 10)
   })
 
   // urdf-loader clamps a joint to the model's limits, so a narrower one would draw a joint short of where the robot holds

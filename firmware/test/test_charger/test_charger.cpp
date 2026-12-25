@@ -72,8 +72,11 @@ struct Rig {
     Bq25887 charger {chip.bus, ADDR};
     ChargeControl<Bq25887> control {charger};
 
-    ChargeState poll(int inputMilliamps = 1500, bool allowed = true, float volts = VOLTS) {
-        return control.poll(inputMilliamps, allowed, volts);
+    int64_t nowMs = 0;
+
+    ChargeState poll(int inputMilliamps = 1500, bool allowed = true, float volts = VOLTS, Pack pack = Pack::PROVEN) {
+        nowMs += 1000;
+        return control.poll(inputMilliamps, allowed, pack, volts, nowMs);
     }
     void settled() {
         chip.plugIn();
@@ -308,6 +311,73 @@ void test_a_pack_that_was_full_after_the_timer_is_charged_again_once_it_is_lower
     TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 7.9f));
 }
 
+// The power task's seconds on a strong port, with a pack that holds its net up only once its protector has woken: a
+// check at the plug and every 10 s until the pack is proven, each of which stops the charge.
+struct CutOffPack {
+    PackCheck<Bq25887> check {rig->charger};
+    Pack found = Pack::UNPROVEN;
+    int second = 0;
+    int wakesAt = INT32_MAX;
+
+    ChargeState pass(int seconds) {
+        ChargeState state = ChargeState::UNPLUGGED;
+        for (const int until = second + seconds; second < until; second++) {
+            const int64_t now = second * 1000LL;
+            const float volts = second >= wakesAt ? 5.2f : 0.4f;
+            if (check.running()) {
+                const auto result = check.step(volts, now);
+                if (result == PowerPolicy::PackCheck::PRESENT) found = Pack::PROVEN;
+            } else if (found == Pack::UNPROVEN && second % 10 == 0) {
+                check.start(now);
+            }
+            rig->nowMs = now - 1000;
+            if (!check.loading()) state = rig->poll(2500, true, volts, found);
+        }
+        return state;
+    }
+};
+
+void test_a_pack_that_never_shows_itself_is_charged_two_hours_in_all() {
+    clearsItsTimerWhenStopped(rig->chip);
+    rig->settled();
+    CutOffPack pack;
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, pack.pass(7100));
+    TEST_ASSERT_TRUE(rig->chip.charges());
+    TEST_ASSERT_EQUAL(ChargeState::PACK_TIMER, pack.pass(200));
+    pack.wakesAt = 0; // too late: only the plug starts it again
+    TEST_ASSERT_EQUAL(ChargeState::PACK_TIMER, pack.pass(3600));
+    TEST_ASSERT_EQUAL(Pack::PROVEN, pack.found);
+    TEST_ASSERT_FALSE(rig->chip.charges());
+
+    rig->chip.at(0x0C) = 0x00;
+    TEST_ASSERT_EQUAL(ChargeState::UNPLUGGED, rig->poll());
+    rig->chip.plugIn();
+    rig->poll();
+    CutOffPack again;
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, again.pass(7100));
+    TEST_ASSERT_EQUAL(ChargeState::PACK_TIMER, again.pass(200));
+}
+
+void test_a_pack_its_protector_cut_off_wakes_within_the_two_hours_and_charges_on() {
+    clearsItsTimerWhenStopped(rig->chip);
+    rig->settled();
+    CutOffPack pack;
+    pack.wakesAt = 7100;
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, pack.pass(7150));
+    TEST_ASSERT_EQUAL(Pack::PROVEN, pack.found);
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, pack.pass(4 * 3600));
+    TEST_ASSERT_TRUE(rig->chip.charges());
+}
+
+// Neither a weak port, on which an unproven pack is not charged, nor a robot that runs no pack checks spends the time:
+// there the chip's own timers run.
+void test_only_the_charge_of_a_pack_the_checks_do_not_find_is_counted() {
+    rig->settled();
+    for (int i = 0; i < 8000; i++) TEST_ASSERT_EQUAL(ChargeState::NO_PACK, rig->poll(500, false, 0.4f, Pack::UNPROVEN));
+    for (int i = 0; i < 8000; i++) TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll(2500, true, 0, Pack::UNCHECKED));
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll(2500, true, 0.4f, Pack::UNPROVEN));
+}
+
 void test_the_state_says_why_it_does_not_charge() {
     const struct {
         uint8_t reg, value;
@@ -420,6 +490,9 @@ int main(int, char**) {
     RUN_TEST(test_a_pack_check_leaves_the_charge_to_be_allowed_again);
     RUN_TEST(test_a_pack_that_never_filled_is_not_charged_again_after_the_timer);
     RUN_TEST(test_a_pack_that_was_full_after_the_timer_is_charged_again_once_it_is_lower);
+    RUN_TEST(test_a_pack_that_never_shows_itself_is_charged_two_hours_in_all);
+    RUN_TEST(test_a_pack_its_protector_cut_off_wakes_within_the_two_hours_and_charges_on);
+    RUN_TEST(test_only_the_charge_of_a_pack_the_checks_do_not_find_is_counted);
     RUN_TEST(test_the_state_says_why_it_does_not_charge);
     RUN_TEST(test_what_the_port_offers);
     RUN_TEST(test_the_ports_limit_falls_at_once_and_rises_after_equal_readings);

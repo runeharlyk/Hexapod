@@ -68,7 +68,7 @@ VirtualRobot &standingRobot(GaitType gait) {
     VirtualRobot &robot = freshRobot();
     robot.setGait(gait);
     robot.setMode(MOTION_STATE::STAND);
-    run(robot, 1.5f);
+    run(robot, 2.5f);
     robot.setMode(MOTION_STATE::WALK);
     return robot;
 }

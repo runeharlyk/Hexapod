@@ -152,6 +152,8 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A board the all-off does not reach is left asleep and counts as a failed write, in the backoff and the tick's telemetry, until a later write reaches it and wakes it so before its own pulses.
   The servo page's switch (`ServoStateData`) wakes the boards or puts them to sleep whatever the mode: it reaches the control task through `MotionInbox`, the only task that writes the cached pulses and the driven servos, which applies it at its next tick before the modes taken with it and publishes the angles with the servos it leaves limp.
   `STAND`, `WALK`, `WALK_NN` and `ANIMATE` write all 18 on their first tick, as a stand-up from `DEACTIVATED` always did.
+  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the feet are spread just above the floor for 0.8 s and set down in 0.3 s, and the body rises over them in 1 s.
+  The mode is reported at once and takes over from the neutral stand, with the sticks, the posture, the goal or the play that arrived meanwhile; limp servos end a goal under way.
 - `IDLE` keeps the boards powered and computes no pose.
   Entered from a mode that drives the servos, every servo holds the pulse it had when the motion stopped and the first write after it moves nothing else; activated from `DEACTIVATED`, every servo stays limp until a joint or the centring writes it.
   Two writes are taken in IDLE alone, through `MotionInbox` and by the control task: a joint dragged on the app's 3D model (`JointAngleData`, `Message` 212) and the calibration page's "Centre all servos" (`ServoCentreRequest`, request 82).
@@ -482,6 +484,7 @@ While the servos run the sensors measure currents alone, so a leg whose voltage 
 - a low battery: under 6.9 V at the start, or under 6.5 V for 3 s, latched until the next start.
 
 When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
+A robot that was standing up is lowered from the height it had reached, and one whose servos are limp already wakes none.
 Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice; and what the charge does, below.
 A reason or a change of the charge is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
 On the robot in use the message stays zero and the app shows nothing.
@@ -497,6 +500,10 @@ A low battery on battery power then ends in deep sleep, half a second after its 
   40 s after the firmware stops, the chip goes back to its own defaults, 4.20 V, 1.5 A and charging, and a stopped charge starts again: **only pulling the plug surely stops one**.
   Every page of the app says to pull it while a setting does not hold, while the supply's voltage or the charger is out of its limits, and while the cells' temperature is.
 - Without a proven pack it charges only from a port of more than 500 mA, to wake a pack its protector has cut off.
+  It does so for 2 h in all from one plug to the next, then stops until the plug is pulled, and the app says so (`ChargeControl::UNPROVEN_MS`).
+  That is the chip's own fixed precharge time (SLUSD89B, 8.3.4.6), which the firmware counts because the pack check, every 10 s, stops the charge and so clears the chip's timer.
+  A restart of the firmware starts the 2 h anew.
+  If the battery or the overload alarm cannot be watched, no pack check runs and the chip's own timers hold.
 - With the robot on a charge does not end, since the logic's current hides the chip's end point; one that ran out of the chip's 12 h starts again below 8.0 V if the pack has been at 8.0 V or more since then, and otherwise only after the plug was pulled.
   A restart of the firmware forgets this and starts a new 12 h, as the chip's own watchdog does without the firmware.
 - With the robot on, a weak port or an empty pack may not charge at all, since the robot takes what the charger gives.
@@ -573,6 +580,7 @@ Only the built robot can show the rest:
 
 `include/gait_new_legs.h` holds each gait's feet, height, lift, duty, cadence and stroke.
 `simulation/export_new_gaits.py` generates it from `simulation/src/resources/new_leg_gaits.json`, a copy of the tuner's result, and a build for other legs than the gaits were tuned on fails.
+The sprint walks 92 % of its tuned stroke (`SHARE_OF_STROKE` there), which keeps its coxas within the 30 degrees they turn towards the middle legs; the figures of sprints below were taken at the full one.
 A new tuning is one command, `python simulation/export_new_gaits.py --tuned <final.json>`, which replaces the copy and the header.
 The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to be tuned again once that is measured.
 
@@ -667,6 +675,7 @@ An edge met at less than some 35 deg to the way would for that reason be seen on
   With less than 0.10 m of that ahead the robot turns to one side and the other to look, and goes on.
 - Floor seen stays known until the map is cleared or the place on it is in doubt, so the second way over it takes no longer than without the looks.
 - Floor that no look shows is closed, and another way sought.
+- Every move is judged by the floor known as it begins, one back from an edge and the second half of a look round included.
 - Where it is set down, the robot takes the circle of its feet for floor, as it cannot look there without turning: set it down with 0.30 m of floor all round.
   With a drop seen within that circle it does not turn; it first goes straight back, if it has seen the floor behind it.
 - `no_open_stairs` in the mapping settings switches all this off, for a home without a drop.
@@ -696,19 +705,22 @@ It walks in the gait the robot starts in, the tripod gait or the main board robo
 | End | What | Seen by |
 | --- | --- | --- |
 | `STOPPED` | a `GoalCancel`, the app's stop | motion inbox |
-| `HANDHELD`, `STICK` | the handheld moves an axis, or a client's stick is off centre | motion inbox |
+| `HANDHELD`, `STICK` | the handheld moves an axis, or a client's stick is off centre, even one that does not drive yet as no client has centred its own since the handheld drove | motion inbox |
 | `MODE`, `GAIT`, `OTHER_GOAL` | another mode, gait or stance, or a `GoalMove` | motion inbox |
 | `TILTED` | the body tilts by more than 12 deg | control task |
 | `SERVOS` | the servo switch, a servo board that does not answer, or, on the main board, servos that lost their supply or are about to | control task, motion inbox |
-| `NO_SCAN` | the last scan taken in ended more than 300 ms ago, or the lidar is silent for so long | control task, mapping task |
-| `PLACE_LOST` | five scans in a row do not fit the map | mapping task |
-| `LINK_LOST` | the client that gave the goal sent nothing for 2 s, unless `walk_without_app` is set | mapping task |
+| `MAPPING_OFF` | the mapping is switched off, also if it is switched on again at once | motion inbox |
+| `NO_SCAN` | the last scan that showed the room ended more than 300 ms ago; one with fewer than 125 returns from beyond the robot shows only what covers the lidar | control task, mapping task |
+| `PLACE_LOST` | five scans in a row do not fit the map, or the map was cleared | mapping task, motion inbox |
+| `LINK_LOST` | the client that gave the goal left or sent nothing, 2 s after it was last heard and whoever has its id by then, unless `walk_without_app` is set | mapping task |
 | `GROUND_UNSEEN` | the ground sensor, seeing as the walk began, showed no floor for 0.5 s | mapping task |
 | `GOAL_CLOSED`, `NO_WAY`, `TOO_MANY_WAYS` | the goal is too near something, no way leads there, or more than ten new ways had to be found | mapping task |
+| `REFUSED` | the motion refused a move, or 20 in a row were planned too slowly to begin | mapping task |
 
 Whatever the control task or the inbox sees stops the robot within a tick or a reading of the IMU, however long the mapping's task is at work.
 A scan that comes in while the task works on another is old by the time it is taken in, so the 300 ms also bound the task's time per scan (`scan_us`): in simulation all 36 goals were reached at 80 ms a scan, and one of 36 at 100 ms.
 The inbox counts these takeovers (`MotionInbox::takeovers`), and a move is refused when there was one since the goal was given, so none can slip in behind a stop.
+A move carries the end time of the scan it was planned by: later than 300 ms after that it is not begun, and the walk plans again on the next scan.
 The app pings every 4 s, so while a walk it asked for is under way it pings every 0.5 s (`DataBroker.keepAlive`), on whatever page the user is.
 
 The first robot cannot measure its servos' supply: a supply that is cut while the boards still answer shows only as a robot that gains nothing, which counts as a bump and ends as `NO_WAY` or `TOO_MANY_WAYS`.
@@ -745,6 +757,7 @@ The app reaches the robot over three byte transports that carry the same protobu
 - **WebSocket** at `/api/ws` on the HTTP server (`Websocket`).
   A socket that stays full for longer than a stall limit is treated as gone, since TCP alone notices a vanished peer only after minutes.
 - **BLE**, the Nordic UART Service on NimBLE (`BLE`), with one connection; messages larger than the MTU travel as length-prefixed chunks and are reassembled on `BLE_Process`.
+  That task also lets a client go, so that none of its frames counts as the next one's, which has the same id.
 - **USB serial** on the native USB Serial/JTAG port (`SerialAdapter`, behind `USE_SERIAL_LINK`), framed as COBS with a CRC-16 so a reader can resynchronise after lost bytes (`include/communication/serial_frame.h`, test vectors in `platform_shared/serial_frame_vectors.json`).
   The log console stays on UART0, so log output and frames never interleave.
 

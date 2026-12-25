@@ -96,7 +96,7 @@ describe('the charge', () => {
     const states = Object.values(ChargeState).filter(
       (state): state is ChargeState => typeof state === 'number' && state >= 0
     )
-    expect(states).toHaveLength(9)
+    expect(states).toHaveLength(10)
     for (const state of states) expect(describeCharge(state)).not.toContain('does not know')
   })
 
