@@ -225,7 +225,7 @@ void test_the_map_gets_the_height_of_the_body_above_its_feet() {
     for (const float slider : {0.0f, -0.5f, 0.3f}) { // counts downwards
         w.appHeight = slider;
         w.robot.setMode(MOTION_STATE::STAND);
-        w.run(3);
+        w.run(5.5f);
         float lowest = 0;
         for (const auto& foot : w.robot.bodyState().feet) lowest = std::min(lowest, foot[2]);
         TEST_ASSERT_FLOAT_WITHIN(0.5f, bodyHeightMm(slider), w.robot.bodyState().zm);
@@ -248,7 +248,7 @@ void test_no_walk_starts_without_a_goal() {
     w.robot.setMode(MOTION_STATE::IDLE);
     w.run(1);
     w.robot.setMode(MOTION_STATE::STAND);
-    w.run(3);
+    w.run(5.5f);
     TEST_ASSERT_EQUAL(0, w.goalMoves);
     TEST_ASSERT_EQUAL(socket_message_RoomWalkState_ROOM_WALK_IDLE, w.walk->status().walk);
 }
@@ -327,28 +327,28 @@ void test_no_walk_begins_while_the_new_robot_stands_up() {
         std::function<void(World&)> act;
         float seconds; // that it then takes to stand
     } CASES[] = {
-        {"nothing", 0.5f, [](World&) {}, 1.6f},
+        {"nothing", 0.5f, [](World&) {}, 4.1f},
         {"mapping off and on", 0.5f,
          [](World& w) {
              w.walk->setMapping(false);
              w.run(0.1f);
              w.walk->setMapping(true);
          },
-         1.5f},
-        {"mapping off and on at once", 1.5f,
+         4.0f},
+        {"mapping off and on at once", 3.8f,
          [](World& w) {
              w.walk->setMapping(false);
              w.walk->setMapping(true);
          },
-         0.6f},
-        {"servos off and on", 1.5f,
+         0.8f},
+        {"servos off and on", 3.8f,
          [](World& w) {
              w.robot.servoSwitch(false);
              w.run(0.5f);
              TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1.8f}, APP).status);
              w.robot.servoSwitch(true);
          },
-         2.1f},
+         4.6f},
     };
     for (const bool walking : {false, true}) {
         for (const auto& c : CASES) {

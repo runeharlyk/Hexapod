@@ -152,7 +152,10 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A board the all-off does not reach is left asleep and counts as a failed write, in the backoff and the tick's telemetry, until a later write reaches it and wakes it so before its own pulses.
   The servo page's switch (`ServoStateData`) wakes the boards or puts them to sleep whatever the mode: it reaches the control task through `MotionInbox`, the only task that writes the cached pulses and the driven servos, which applies it at its next tick before the modes taken with it and publishes the angles with the servos it leaves limp.
   `STAND`, `WALK`, `WALK_NN` and `ANIMATE` write all 18 on their first tick, as a stand-up from `DEACTIVATED` always did.
-  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the feet are spread just above the floor for 0.8 s and set down in 0.3 s, and the body rises over them in 1 s.
+  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the servos are switched on one after another, 0.15 s apart (`include/servos_in_turn.h`), which spreads the feet above the floor within 3 s, the feet are set down in 0.6 s, and the body rises over them in 1 s.
+  All 18 at once would draw up to 20 times a servo's stall current and trip the overload alarm.
+  A servo that goes limp meanwhile starts the stand-up over.
+  For the same reason the body moves at 60 mm/s at most between the heights of the stand and the gaits.
   The mode is reported at once and takes over from the neutral stand, with the sticks, the posture, the goal or the play that arrived meanwhile; limp servos end a goal under way.
   A walk over the map is refused until the robot is up, and one asked for before is over (`SERVOS`).
 - `IDLE` keeps the boards powered and computes no pose.
@@ -162,6 +165,7 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A joint that would bring two legs within `LEG_CLEARANCE_MM` (`include/leg_clearance.h`), judged against the angles held with the tick's earlier joints, is refused: its servo keeps its angle, and the angles held are published.
   The inbox drops a joint on arrival unless the mode applied last is `IDLE` and keeps the newest per servo until the take; the control task writes the joints only if the modes taken before them leave the robot in `IDLE`, so a joint sent behind a mode leaving it moves nothing.
   The centring is answered at once, 200 when the mode applied last is `IDLE` and no mode is queued, 409 otherwise, and sends every servo to its calibrated centre pulse at the next tick (`setCenterPwm`), before the modes that tick takes, so a mode that arrives after it cannot drop it.
+  On the main board's legs it sends them one after another, as a stand-up does, over 2.6 s; a mode that leaves `IDLE` or a servo that goes limp meanwhile ends it.
   It replaces the joints posted before it, and a joint posted after it is written after it.
   IDLE publishes the angles its servos hold (`ServoAnglesMsg`, bridged to the `angles` topic) on change alone: as it is entered, within travel as the controller held the last pose, after each tick that writes a joint, with the joint held within its travel, and after the centring, as the centre pose in joint angles (`ServoController::centreAngle`, the calibration's centre angle negated, less the tibia's 90); never on a timer.
   A servo no pulse has driven since the boards woke has no known angle: it is published limp (`ServoAnglesMsg::limp`, from `ServoController::driven`), and crosses the wire as a bit of `AnglesData.limp` with the angle 0, or, while every servo is limp, as no angles at all (`include/servo_angles_wire.h`).
@@ -485,7 +489,7 @@ While the servos run the sensors measure currents alone, so a leg whose voltage 
 - a low battery: under 6.9 V at the start, or under 6.5 V for 3 s, latched until the next start.
 
 When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
-A robot that was standing up is lowered from the height it had reached, and one whose servos are limp already wakes none.
+A robot that was standing up is lowered from the height it had reached, one whose body still lies on the floor goes limp at once, and one whose servos are limp already wakes none.
 Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice; and what the charge does, below.
 A reason or a change of the charge is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
 On the robot in use the message stays zero and the app shows nothing.

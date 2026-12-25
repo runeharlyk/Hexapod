@@ -79,7 +79,7 @@ class HexapodSim:
         self.model.dof_solimp[self.qvel_adr, :2] = (0.999, 0.9999)
         self.j_eff = SERVO_J_EFF
         self.deadband = 0.0   # rad: gear-lash / PWM deadband, no corrective torque within this of target
-        self.powered = True
+        self.powered = np.ones(18)  # 1 for a servo with a pulse, 0 for a limp one
         self.joint_target = self.stand_pose.copy()
         self.imu_site = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "imu")
         self._gyro = self._sensor_slice("imu_gyro")
@@ -126,10 +126,10 @@ class HexapodSim:
         self.data.ctrl[self.act_ids] = 0.0  # motor actuators: ctrl is torque, set by the servo loop
         self._rates.clear()
 
-    def set_powered(self, powered: bool) -> None:
-        """A deactivated robot's PCA9685s sleep: its servos give no torque, only their gears' own friction, and the
-        servo params stay as they are for when it is powered again."""
-        self.powered = powered
+    def set_powered(self, powered: bool | np.ndarray) -> None:
+        """Which servos have a pulse, all alike or each by itself. One without gives no torque, only its gears' own
+        friction, and the servo params stay as they are for when it is powered again."""
+        self.powered = np.broadcast_to(np.asarray(powered, dtype=np.float64), 18)
 
     def set_joint_targets(self, angles_rad: np.ndarray):
         self.joint_target = np.asarray(angles_rad, dtype=np.float64).copy()
@@ -139,7 +139,7 @@ class HexapodSim:
         Up to +/-stall torque is available at any speed (unlike a raw DC motor's torque-speed droop);
         the servo just can't accelerate past its no-load speed. The motor cap and the gear friction split
         stall and hold as described at SERVO_K_HOLD; both scale with stall, so stall=0 is limp."""
-        if not self.powered:
+        if not self.powered.any():
             self.model.dof_frictionloss[self.qvel_adr] = self.base_frictionloss
             self.data.ctrl[self.act_ids] = 0.0
             return
@@ -154,9 +154,9 @@ class HexapodSim:
         ae = np.abs(err)
         v_stop = np.sqrt(2.0 * (self.stall / self.j_eff) * ae)  # torque-limited stopping profile
         vel_des = np.sign(err) * np.minimum(self.kp * ae, np.minimum(v_stop, self.noload))
-        self.model.dof_frictionloss[self.qvel_adr] = self.base_frictionloss + 0.5 * (self.k_hold - 1.0) * self.stall
+        self.model.dof_frictionloss[self.qvel_adr] = self.base_frictionloss + 0.5 * (self.k_hold - 1.0) * self.stall * self.powered
         motor = self.motor_torque_cap
-        self.data.ctrl[self.act_ids] = np.clip(self.kv * (vel_des - qd), -motor, motor)
+        self.data.ctrl[self.act_ids] = np.clip(self.kv * (vel_des - qd), -motor, motor) * self.powered
 
     @property
     def motor_torque_cap(self) -> float:

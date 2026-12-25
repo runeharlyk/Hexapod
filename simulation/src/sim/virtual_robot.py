@@ -84,9 +84,9 @@ def native_library(board: str = FIRST_ROBOT) -> ctypes.CDLL:
     lib.command.argtypes = [*floats(9), ctypes.c_int, ctypes.c_int]
     lib.setImu.argtypes = floats(9)
     lib.showLoad.argtypes = [ctypes.c_int, ctypes.c_int]
-    lib.servosDriven.restype = lib.resetOdometry.restype = lib.setGait.restype = ctypes.c_bool
+    lib.resetOdometry.restype = lib.setGait.restype = ctypes.c_bool
     lib.servoAngles.restype = ctypes.POINTER(ctypes.c_float)
-    lib.servoWrites.restype = lib.jointWrites.restype = ctypes.c_uint
+    lib.servoWrites.restype = lib.jointWrites.restype = lib.drivenServos.restype = ctypes.c_uint
     lib.setJoint.argtypes = [ctypes.c_int, ctypes.c_float]
     lib.telemetrySample.argtypes = [ctypes.POINTER(ctypes.c_uint8), ctypes.c_int]
     lib.telemetrySample.restype = ctypes.c_int
@@ -143,9 +143,10 @@ class VirtualRobot:
     def tick(self) -> None:
         self._lib.tick()
 
-    def servos_driven(self) -> bool:
-        """Whether the servos are driven: the boards are awake and a pose has been sent since boot."""
-        return self._lib.servosDriven()
+    def driven_servos(self) -> list[bool]:
+        """Which of the 18 servos are driven: the boards are awake and a pulse was sent since. The others are limp."""
+        driven = self._lib.drivenServos()
+        return [bool(driven >> servo & 1) for servo in range(18)]
 
     def servo_angles(self) -> list[float]:
         """The 18 joint angles the servos are driven to, in degrees, coxa, femur and tibia per leg in leg order."""
