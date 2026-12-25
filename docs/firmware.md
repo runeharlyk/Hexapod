@@ -374,6 +374,7 @@ The two PCA9685 servo boards sit on the same bus: 0x41 drives the right legs (se
 On the main board each servo's pulse begins at a count of its own within the 20 ms (`Board::pulseStart`), so the servos of a side take their new targets 2.15 ms apart and do not all start at once.
 A channel's start never moves and no pulse runs past count 4095, or the chip would skip a pulse at every new width; the servo page's pulse is refused beyond that.
 IMU calibration offsets are measured on request while the robot rests, persisted by `ImuCalibrationService`, and given to the driver at boot because the chip forgets them at power-off.
+The stored file names the IMU it was made on (`imu_calibration::madeOn`), so one copied from a robot with the other chip is left alone; a file without a name is the MPU6050's.
 
 ### LSM6DSV16X
 
