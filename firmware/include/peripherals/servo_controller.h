@@ -294,10 +294,10 @@ class ServoController {
         writeServo(servo, toPwm(target_angles[servo], cfg[servo], joint));
     }
 
-    // The joint angle whose pulse is the servo's calibrated centre (toPwm's inverse at centerPwm): the calibration's
-    // centre angle negated, less the tibia's square knee. A coxa's is held within its travel, as its centre pulse is.
+    // The joint angle reported for a servo at its calibrated centre. A coxa's is held within its travel, though on the
+    // first robot, whose settings take any centre angle, its centre pulse may turn it further.
     float centreAngle(int servo) const {
-        const float angle = -cfg[servo].centerAngle - (servo % 3 == 2 ? 90.0f : 0.0f);
+        const float angle = angleAtCentre(servo, cfg[servo].centerAngle);
         return servo % 3 == 0 ? withinTravel(servo, angle) : angle;
     }
 

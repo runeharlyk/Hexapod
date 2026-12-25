@@ -118,6 +118,18 @@ void test_a_coxa_calibration_whose_travel_misses_angle_0_is_refused() {
     TEST_ASSERT_EQUAL(StateUpdateResult::CHANGED, ServoSettings_update(asked, held));
 }
 
+// Its coxas' centre angles may lie outside their travel, a middle one's past 45 deg, and its femurs' and tibias'
+// anywhere: a calibration stored before the new legs had their own check is one the update keeps.
+void test_every_centre_angle_of_the_first_robot_is_still_taken() {
+    ServoSettings asked = ServoSettings_defaults(), held = api_ServoSettings_init_zero;
+    asked.servos[0].center_angle = 95;
+    asked.servos[3].center_angle = -60;
+    asked.servos[4].center_angle = 120;
+    asked.servos[5].center_angle = -150;
+    TEST_ASSERT_EQUAL(StateUpdateResult::CHANGED, ServoSettings_update(asked, held));
+    TEST_ASSERT_EQUAL_FLOAT(-60, held.servos[3].center_angle);
+}
+
 // The main board's calibration carries its name; the first robot's has none, as every one stored before the name did.
 void test_a_calibration_from_another_robot_is_refused() {
     const ServoSettings stored = ServoSettings_defaults();
@@ -139,6 +151,7 @@ int main(int, char **) {
     RUN_TEST(test_values_beyond_the_stored_count_are_ignored);
     RUN_TEST(test_a_coxa_centre_outside_the_safe_pulses_is_refused);
     RUN_TEST(test_a_coxa_calibration_whose_travel_misses_angle_0_is_refused);
+    RUN_TEST(test_every_centre_angle_of_the_first_robot_is_still_taken);
     RUN_TEST(test_a_calibration_from_another_robot_is_refused);
     return UNITY_END();
 }
