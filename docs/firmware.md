@@ -477,6 +477,7 @@ An edge met at less than some 35 deg to the way would for that reason be seen on
   With less than 0.10 m of that ahead the robot turns to one side and the other to look, and goes on.
 - Floor seen stays known until the map is cleared or the place on it is in doubt, so the second way over it takes no longer than without the looks.
 - Floor that no look shows is closed, and another way sought.
+- Every move is judged by the floor known as it begins, one back from an edge and the second half of a look round included.
 - Where it is set down, the robot takes the circle of its feet for floor, as it cannot look there without turning: set it down with 0.25 m of floor all round.
   With a drop seen within that circle it does not turn; it first goes straight back, if it has seen the floor behind it.
 - `no_open_stairs` in the mapping settings switches all this off, for a home without a drop.
