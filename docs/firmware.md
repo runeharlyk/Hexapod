@@ -496,7 +496,8 @@ A low battery on battery power then ends in deep sleep, half a second after its 
   40 s after the firmware stops, the chip goes back to its own defaults, 4.20 V, 1.5 A and charging, and a stopped charge starts again: **only pulling the plug surely stops one**.
   Every page of the app says to pull it while a setting does not hold, while the supply's voltage or the charger is out of its limits, and while the cells' temperature is.
 - Without a proven pack it charges only from a port of more than 500 mA, to wake a pack its protector has cut off.
-- With the robot on a charge does not end, since the logic's current hides the chip's end point; one that ran out of the chip's 12 h starts again below 8.0 V.
+- With the robot on a charge does not end, since the logic's current hides the chip's end point; one that ran out of the chip's 12 h starts again below 8.0 V if the pack has been at 8.0 V or more since then, and otherwise only after the plug was pulled.
+  A restart of the firmware forgets this and starts a new 12 h, as the chip's own watchdog does without the firmware.
 - With the robot on, a weak port or an empty pack may not charge at all, since the robot takes what the charger gives.
   If the battery has not gained 10 mV in five minutes with USB in, the app says once on any page, and as long as it lasts on the servo page, to switch the robot off to charge (`ChargeProgress`; the figures are proposals).
 
