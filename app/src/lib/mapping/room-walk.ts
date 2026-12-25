@@ -18,7 +18,7 @@ export const WALK_HEARTBEAT_MS = 500
 
 export const MAP_STATES: Record<MapState, string> = {
   [MapState.MAP_OFF]: 'The mapping is off.',
-  [MapState.MAP_NO_SCANS]: 'Nothing comes from the lidar.',
+  [MapState.MAP_NO_SCANS]: 'Nothing comes from the lidar, or something covers it.',
   [MapState.MAP_PAUSED]:
     'The mapping waits until the robot stands or walks and has found its place on the map again.',
   [MapState.MAP_TRACKING]: 'The robot knows its place.',
@@ -38,7 +38,8 @@ export const WALK_ENDS: Record<RoomWalkEnd, string> = {
   [RoomWalkEnd.ROOM_WALK_TILTED]: 'Stopped: the robot tilted too far.',
   [RoomWalkEnd.ROOM_WALK_SERVOS]:
     'Stopped: the servos were switched, or a servo board does not answer.',
-  [RoomWalkEnd.ROOM_WALK_NO_SCAN]: 'Stopped: the last scan of the lidar was too old.',
+  [RoomWalkEnd.ROOM_WALK_NO_SCAN]:
+    'Stopped: the last scan of the lidar was too old, or something covers it.',
   [RoomWalkEnd.ROOM_WALK_PLACE_LOST]: 'Stopped: the robot lost its place on the map.',
   [RoomWalkEnd.ROOM_WALK_LINK_LOST]: 'Stopped: the robot heard nothing from the app for 2 s.',
   [RoomWalkEnd.ROOM_WALK_GOAL_CLOSED]:
