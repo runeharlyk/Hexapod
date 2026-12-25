@@ -36,7 +36,8 @@ static_assert(static_cast<int>(ChargeState::UNPLUGGED) == socket_message_ChargeS
                   static_cast<int>(ChargeState::TEMPERATURE) == socket_message_ChargeState_CHARGE_STATE_TEMPERATURE &&
                   static_cast<int>(ChargeState::TIMER) == socket_message_ChargeState_CHARGE_STATE_TIMER &&
                   static_cast<int>(ChargeState::FAULT) == socket_message_ChargeState_CHARGE_STATE_FAULT &&
-                  static_cast<int>(ChargeState::SETTINGS) == socket_message_ChargeState_CHARGE_STATE_SETTINGS,
+                  static_cast<int>(ChargeState::SETTINGS) == socket_message_ChargeState_CHARGE_STATE_SETTINGS &&
+                  static_cast<int>(ChargeState::PACK_TIMER) == socket_message_ChargeState_CHARGE_STATE_PACK_TIMER,
               "PowerStatus carries ChargeState by value");
 
 /** What the power task pushes to the app's bridge. */

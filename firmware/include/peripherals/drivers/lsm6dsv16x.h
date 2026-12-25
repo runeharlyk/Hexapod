@@ -52,8 +52,8 @@ class LSM6DSV16XDriver {
 
     // Returns whether a fresh rotation vector was read, so callers do not republish a stale orientation.
     bool update() {
-        if (!_initialized) return false;
-        readTemperatureAndGyro();
+        // Without the rate the rotations wait in the FIFO, since the last one may point the other way by now.
+        if (!_initialized || !readTemperatureAndGyro()) return false;
         const std::optional<Rotation> newest = drain();
         if (!newest || _unsettled > 0) return false;
         const Quaternion q = levelled(carried(*newest));
@@ -195,15 +195,16 @@ class LSM6DSV16XDriver {
 
     static float radPerS(int counts) { return counts / SCALE.gyroLsbPerDegS * (float)M_PI / 180.0f; }
 
-    void readTemperatureAndGyro() {
+    bool readTemperatureAndGyro() {
         uint8_t b[8];
-        if (!read(OUT_TEMP_L, b, sizeof(b))) return;
+        if (!read(OUT_TEMP_L, b, sizeof(b))) return false;
         _temp = littleEndian(b) / 256.0f + 25.0f;
         for (int i = 0; i < 3; ++i) {
             const int16_t raw = littleEndian(b + 2 + 2 * i);
             _rate[i] = radPerS(raw);
             _gyro[i] = radPerS(raw - _gyroOffset[i]);
         }
+        return true;
     }
 
     // The newest rotation vector in the FIFO, which it empties a word a transfer; nothing when a transfer fails.

@@ -13,7 +13,11 @@ enum class ChargeState : uint8_t {
     TIMER,       // the charge took longer than the charger's 12 h
     FAULT,       // the supply's voltage or the charger's temperature is too high
     SETTINGS,    // the charger does not hold what was written, or does not answer: charging was told to stop
+    PACK_TIMER,  // no pack was proven in the time an unproven one is charged
 };
+
+// What the pack check says of the pack; UNCHECKED where none runs.
+enum class Pack : uint8_t { PROVEN, UNPROVEN, UNCHECKED };
 
 inline const char* name(ChargeState state) {
     switch (state) {
@@ -26,6 +30,7 @@ inline const char* name(ChargeState state) {
         case ChargeState::TIMER: return "the charger's timer ran out";
         case ChargeState::FAULT: return "the supply's voltage or the charger's temperature";
         case ChargeState::SETTINGS: return "the charger does not hold its settings";
+        case ChargeState::PACK_TIMER: return "no pack proven in 2 h of charging";
     }
     return "?";
 }
@@ -39,26 +44,32 @@ inline const char* name(ChargeState state) {
 template <typename Charger>
 class ChargeControl {
   public:
-    // A charge its timer ended starts again only once the pack has gone down this far.
-    static constexpr float RESTART_BELOW_V = 8.0f;
+    // A pack that has reached this since the timer ran out is charged again once it is below.
+    static constexpr float FULL_V = 8.0f;
+    // How long an unproven pack is charged from one plug to the next: the chip's own fixed precharge timer (SLUSD89B,
+    // 8.3.4.6, page 23), counted here because each pack check stops the charge, which clears the chip's.
+    static constexpr int64_t UNPROVEN_MS = 2 * 60 * 60 * 1000;
 
     explicit ChargeControl(Charger& charger) : _charger(charger) {}
 
     // About once a second, 0 V while the battery cannot be read, and not while the pack check loads the net.
-    ChargeState poll(int inputMilliamps, bool allowed, float volts) {
+    ChargeState poll(int inputMilliamps, bool allowed, Pack pack, float volts, int64_t nowMs) {
         const auto status = _charger.status();
+        noteUnproven(!status || status->plugged, pack, nowMs);
         const bool held = status && settle(*status, inputMilliamps);
-        const bool charges = held && allowed;
-        if (charges && status->timerExpired && volts > 0 && volts < RESTART_BELOW_V) _charger.setCharging(false);
+        if (status) noteTimer(*status, volts);
+        const bool charges = held && allowed && !_timedOut && !unprovenTooLong();
         const bool switched =
             _charger.charges() == charges || (_charger.setCharging(charges) && _charger.charges() == charges);
+        _chargesUnproven = pack == Pack::UNPROVEN && (charges || !switched);
         const bool served = (held || switched) && _charger.serveWatchdog();
         if (!held || !switched || !served) return ChargeState::SETTINGS;
         if (status->fault) return ChargeState::FAULT;
         if (!status->plugged) return ChargeState::UNPLUGGED;
         if (!status->powerGood) return ChargeState::NOT_NOW;
         if (status->temperature) return ChargeState::TEMPERATURE;
-        if (status->timerExpired) return ChargeState::TIMER;
+        if (unprovenTooLong()) return ChargeState::PACK_TIMER;
+        if (_timedOut) return ChargeState::TIMER;
         if (!allowed) return ChargeState::NO_PACK;
         switch (status->charging) {
             case Charger::Charging::TRICKLE:
@@ -72,6 +83,28 @@ class ChargeControl {
     }
 
   private:
+    bool unprovenTooLong() const { return _unprovenMs >= UNPROVEN_MS; }
+
+    // The time since the last poll, the check between them included, if that one left an unproven pack charging.
+    void noteUnproven(bool plugged, Pack pack, int64_t nowMs) {
+        if (!plugged)
+            _unprovenMs = 0;
+        else if (_chargesUnproven && pack == Pack::UNPROVEN)
+            _unprovenMs += nowMs - _polledAt;
+        _polledAt = nowMs;
+    }
+
+    // A pack that is not full when the timer runs out may be faulty, so only pulling the plug lets it charge again.
+    // Kept here, since each stop of the charge, the pack check's too, clears the chip's timer.
+    void noteTimer(const typename Charger::Status& status, float volts) {
+        if (status.timerExpired && !_timedOut) {
+            _timedOut = true;
+            _filled = false;
+        }
+        if (volts >= FULL_V) _filled = true;
+        if (!status.plugged || (_filled && volts > 0 && volts < FULL_V)) _timedOut = false;
+    }
+
     // Whether the chip holds every setting, those it did not hold written again with charging stopped.
     bool settle(const typename Charger::Status& status, int inputMilliamps) {
         bool stopped = false;
@@ -88,4 +121,9 @@ class ChargeControl {
     }
 
     Charger& _charger;
+    int64_t _unprovenMs = 0; // charged since the plug went in
+    int64_t _polledAt = 0;
+    bool _chargesUnproven = false;
+    bool _timedOut = false;
+    bool _filled = false; // since the timer ran out
 };

@@ -45,7 +45,8 @@
    "CHARGE_STATE_TEMPERATURE": 5,
    "CHARGE_STATE_TIMER": 6,
    "CHARGE_STATE_FAULT": 7,
-   "CHARGE_STATE_SETTINGS": 8
+   "CHARGE_STATE_SETTINGS": 8,
+   "CHARGE_STATE_PACK_TIMER": 9
   },
   "socket_message.GaitEnum": {
    "TRI_GATE": 0,
@@ -613,7 +614,8 @@
   "socket_message.ImuCalibrateRequest": {},
   "socket_message.ImuCalibration": {
    "accel_offsets": "1 repeated sint32",
-   "gyro_offsets": "2 repeated sint32"
+   "gyro_offsets": "2 repeated sint32",
+   "chip": "3 string"
   },
   "socket_message.JointAngleData": {
    "servo": "1 uint32",

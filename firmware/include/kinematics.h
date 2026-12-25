@@ -56,8 +56,22 @@ static constexpr float JOINT_LIMIT_DEG[6][3] = {{90.0f, 90.0f, 149.0f}, {45.0f, 
 
 // What every check and clamp takes: the travel of a leg's coxa, femur or tibia, 0 to 2.
 constexpr JointTravel jointTravel(int leg, int joint) {
-    if constexpr (NEW_LEGS) return new_legs::TRAVEL[joint];
+    if constexpr (NEW_LEGS)
+        return joint == 0 ? new_legs::COXA_TRAVEL[leg] : joint == 1 ? new_legs::FEMUR_TRAVEL : new_legs::TIBIA_TRAVEL;
     return {-JOINT_LIMIT_DEG[leg][joint], JOINT_LIMIT_DEG[leg][joint]};
+}
+
+// A tibia's travel with its leg's femur at `femur`, and a femur's with its tibia at `tibia`: the new legs' knees fold
+// less the lower the femur (leg_design.h).
+constexpr JointTravel tibiaTravel(int leg, float femur) {
+    JointTravel travel = jointTravel(leg, 2);
+    if constexpr (NEW_LEGS) travel.min = std::max(travel.min, -new_legs::foldLimit(femur));
+    return travel;
+}
+constexpr JointTravel femurTravel(int leg, float tibia) {
+    JointTravel travel = jointTravel(leg, 1);
+    if constexpr (NEW_LEGS) travel.min = std::max(travel.min, new_legs::lowestFemur(-tibia));
+    return travel;
 }
 
 // By joint angle in servo order.
