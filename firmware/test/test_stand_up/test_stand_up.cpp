@@ -490,6 +490,59 @@ void test_a_posture_asked_in_the_rise_is_taken_after_it() {
     assertSmooth(run);
 }
 
+// With the height or the feet slider at an end and the sticks near theirs, a stand asks a coxa for more than its knee
+// leaves it: the coxa stops, its foot is dragged along, and both come back with the posture.
+void test_a_posture_that_turns_a_straight_leg_too_far_stops_its_coxa_and_lets_it_go_again() {
+    constexpr struct {
+        CommandMsg posture;
+        float stoppedShort; // deg, at least
+    } POSTURES[] = {{{0.5f, -0.5f, 1, 0.5f, -1, 0, 0, -1}, 4},
+                    {{-0.5f, -0.5f, -1, 0.5f, -1, 0, 0, -1}, 4},
+                    {{0, -0.5f, 0, 1, -1, 0, 0, 0}, 1.5f},
+                    {{1, -0.5f, 0, 1, 0, 0, 0, 1}, 0.3f}};
+    constexpr CommandMsg CENTRED = {0, 0, 0, 0, 0, 0, 0, 0};
+    constexpr float MOST_DRAGGED_MM = 17;
+    for (const auto &[posture, stoppedShort] : POSTURES) {
+        VirtualRobot &robot = freshRobot();
+        robot.setMode(MOTION_STATE::STAND);
+        Run rise;
+        tick(robot, rise, 6);
+        assertStands(robot);
+        float before[18], shortest = 0;
+        std::copy_n(robot.servoAngles(), 18, before);
+        for (const CommandMsg *stick : {&posture, &CENTRED}) {
+            for (int t = 0; t < 600; ++t) {
+                float old[18], asked[18];
+                std::copy_n(robot.servoAngles(), 18, old);
+                std::copy_n(robot.angles(), 18, asked);
+                if (t % 4 == 0) robot.command(*stick);
+                robot.tick();
+                const float *now = robot.servoAngles();
+                for (int j = 0; j < 18; ++j) {
+                    if (j % 3) {
+                        TEST_ASSERT_FLOAT_WITHIN(0.01f, robot.angles()[j], now[j]);
+                        continue;
+                    }
+                    // No faster than the posture turns the coxa or, at a third of its speed, stretches the knee.
+                    const float turned = std::fabs(robot.angles()[j] - asked[j]);
+                    const float stretched = std::fabs(robot.angles()[j + 2] - asked[j + 2]) / 3;
+                    TEST_ASSERT_LESS_OR_EQUAL_FLOAT(std::max(turned, stretched) + 0.01f, std::fabs(now[j] - old[j]));
+                    const float held = std::fabs(robot.angles()[j] - now[j]);
+                    const Foot foot = footOf(now + j);
+                    TEST_ASSERT_LESS_THAN_FLOAT(MOST_DRAGGED_MM, held * PI_F / 180 * (36 + foot.out));
+                    shortest = std::max(shortest, held);
+                    const float leaves = std::clamp(25 + (-now[j + 2] - 60) / 3, 25.0f, 30.0f);
+                    if (held > 0.01f) TEST_ASSERT_FLOAT_WITHIN(0.01f, leaves, std::fabs(now[j]));
+                }
+                TEST_ASSERT_GREATER_OR_EQUAL_FLOAT(LEG_CLEARANCE_MM, legClearance(now));
+            }
+        }
+        TEST_ASSERT_GREATER_OR_EQUAL_FLOAT(stoppedShort, shortest);
+        for (int j = 0; j < 18; j += 3) TEST_ASSERT_FLOAT_WITHIN(0.01f, before[j], robot.servoAngles()[j]);
+        assertStands(robot);
+    }
+}
+
 // Switched off, stopped, idled or sat down while its servos are being switched on, the robot forgets how far it got.
 void test_a_break_while_the_servos_are_switched_on_starts_over() {
     const auto limp = [](VirtualRobot &robot) { TEST_ASSERT_EQUAL_HEX32(0, robot.drivenServos()); };
@@ -683,6 +736,7 @@ int main(int, char **) {
     RUN_TEST(test_servos_switched_off_in_a_clip_end_it);
     RUN_TEST(test_the_map_gets_no_pose_of_the_body_in_the_rise);
     RUN_TEST(test_a_posture_asked_in_the_rise_is_taken_after_it);
+    RUN_TEST(test_a_posture_that_turns_a_straight_leg_too_far_stops_its_coxa_and_lets_it_go_again);
     RUN_TEST(test_a_break_while_the_servos_are_switched_on_starts_over);
     RUN_TEST(test_idle_while_the_servos_are_switched_on_ends_the_rise);
     RUN_TEST(test_another_mode_while_the_servos_are_switched_on_waits_for_the_rise);
