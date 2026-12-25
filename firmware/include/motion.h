@@ -677,9 +677,12 @@ class MotionService {
     // in, at the neutral posture, the end of that move, the whole walk's beginning and end, the end of the scan taken
     // in last, and what took the walk over.
     int startRoomMove(const Goal &goal, const RoomMove &move) {
+        if (standingUp()) return 409;
         return startGoal(goal, {}, STARTING_GAIT, ROOM_WALK, move);
     }
     void endRoomMove() { _inbox.endRoomMove(); }
+    // Any task: whether the new robot is on its way up, in a mode that says it stands or walks.
+    bool standingUp() const { return _standUp.running(); }
     void beginRoomWalk(uint32_t takeovers) { _inbox.beginRoomWalk(takeovers); }
     void endRoomWalk() { _inbox.endRoomWalk(); }
     void scanTakenIn(unsigned long endedMs) { _inbox.ownerHeard(ROOM_WALK, endedMs); }
@@ -1138,6 +1141,8 @@ class MotionService {
     // which can no longer tell how far it got, a clip, and the stride they were in.
     void beginStandUp() {
         _standUp.begin();
+        // After it, so a walk over the map asked for before it is over, and one asked for from here on is refused.
+        _inbox.takeOver(WalkTakeover::SERVOS);
         _enterFromHeld = false; // from no pose the servos hold
         if (goalActive() && _goalStarted) {
             cancelGoalTaken();
