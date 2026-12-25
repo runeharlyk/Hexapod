@@ -94,6 +94,7 @@ class RoomWalk {
     Answer goTo(const Point& goal, GoalOwner client) {
         if (!std::isfinite(goal.x) || !std::isfinite(goal.y) || !Grid::contains(Grid::cellAt(goal)))
             return {400, "The goal is off the map"};
+        if (!client.leavingIsReported) return {409, "Over USB a closed app goes unnoticed: use WiFi or Bluetooth"};
         // Before the checks, so that whatever comes after them ends the walk.
         const uint32_t takeovers = _robot.motion().takeovers().count;
         const MOTION_STATE mode = _robot.motion().appliedMode();

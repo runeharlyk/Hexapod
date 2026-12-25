@@ -711,6 +711,8 @@ To try one on the present board, wire a module to 3V3 and GND, SDA to GPIO 4 and
 
 A `RoomGoal` from a client is the only thing that starts a walk over the map; a restart, a reconnect or a place found again starts none.
 It is refused unless the robot stands or walks, has an IMU and knows its place, and while the handheld drives or an update runs.
+It is refused over the USB serial link too: the chip sees that a computer is there, not whether the app's port is open, so another program on that port within 2 s would keep the walk of a closed app going (`CommAdapterBase::reportsLeaving`).
+The map itself and the stop work over that link.
 It walks in the gait the robot starts in, the tripod gait or the main board robot's `WALK`, at the neutral posture, and ends for good, with the reason in `mapping_status`, on each of these:
 
 | End | What | Seen by |

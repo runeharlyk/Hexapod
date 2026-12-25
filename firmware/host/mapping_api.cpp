@@ -13,7 +13,7 @@ using namespace mapping;
 namespace {
 
 const int client = 0;
-const GoalOwner APP {&client, 0};
+const GoalOwner APP {&client, 0, true};
 std::unique_ptr<RoomWalk> walk;
 
 } // namespace

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <memory>
 #include <string>
@@ -30,7 +31,7 @@ constexpr LidarMount MOUNT {.x = 0, .y = -0.05f, .z = 0.08f};
 constexpr int64_t STEP_US = 10000, LOOK_US = 66667;
 
 const int transport = 0;
-const GoalOwner APP {&transport, 1}, OTHER_CLIENT {&transport, 2};
+const GoalOwner APP {&transport, 1, true}, OTHER_CLIENT {&transport, 2, true};
 
 /** The robot in the room, on feet that do not slip, and its mapping task beside the control loop. */
 struct World {
@@ -532,6 +533,22 @@ void test_another_client_on_the_same_id_does_not_keep_the_walk() {
     }
 }
 
+// Over USB nothing tells the robot that the app was closed: another program on the port would keep the walk going.
+void test_a_goal_over_a_link_that_does_not_report_a_closed_app_is_refused() {
+    const int usb = 0;
+    const GoalOwner OVER_USB {.adapter = &usb, .id = 0};
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.walk->setWalksWithoutApp(true);
+    const RoomWalk::Answer refused = w.walk->goTo({0, 1.2f}, OVER_USB);
+    TEST_ASSERT_EQUAL(409, refused.status);
+    TEST_ASSERT_EQUAL_STRING("Over USB a closed app goes unnoticed: use WiFi or Bluetooth", refused.reason);
+    TEST_ASSERT_LESS_THAN(sizeof(socket_message_CorrelationResponse::error_message), std::strlen(refused.reason));
+    w.run(1);
+    TEST_ASSERT_EQUAL(0, w.goalMoves);
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.2f}, APP).status);
+}
+
 void test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on() {
     World& w = newWorld();
     w.walkUp();
@@ -924,6 +941,7 @@ int main() {
     RUN_TEST(test_a_task_always_too_slow_gives_the_walk_up);
     RUN_TEST(test_a_move_begun_on_an_old_scan_is_stopped_300_ms_after_that_scan);
     RUN_TEST(test_another_client_on_the_same_id_does_not_keep_the_walk);
+    RUN_TEST(test_a_goal_over_a_link_that_does_not_report_a_closed_app_is_refused);
     RUN_TEST(test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on);
     RUN_TEST(test_a_place_in_doubt_ends_the_walk);
     RUN_TEST(test_a_lost_place_ends_the_walk_and_finding_it_does_not_resume_it);
