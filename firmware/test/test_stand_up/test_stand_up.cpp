@@ -367,7 +367,7 @@ void test_servos_switched_off_in_a_clip_end_it() {
     VirtualRobot &robot = risingRobot(3);
     Run run;
     AnimationCommandMsg play {};
-    std::snprintf(play.name, sizeof(play.name), "fx_mixed_legs");
+    std::snprintf(play.name, sizeof(play.name), "fx_overlay");
     robot.animationPlay(play);
     tick(robot, run, 1.5f);
     TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::ANIMATE, (int)robot.mode());
