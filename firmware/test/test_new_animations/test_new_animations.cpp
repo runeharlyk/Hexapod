@@ -1,5 +1,5 @@
 // The bundled animations (animations/, packed by scripts/pack_animations.py) on the main board's robot: the first
-// robot's clips on longer legs, whose coxas turn 35 deg where the first robot's turn 45 and 90.
+// robot's clips on longer legs, whose coxas turn 30 or 35 deg where the first robot's turn 45 and 90.
 
 #define HEXAPOD_BOARD MAIN_BOARD
 #define ANIMATION_DIRECTORY "firmware/data/animations"
