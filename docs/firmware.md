@@ -470,7 +470,7 @@ It walks in the tripod gait at the neutral posture, and ends for good, with the 
 | `MAPPING_OFF` | the mapping is switched off, also if it is switched on again at once | motion inbox |
 | `NO_SCAN` | the last scan taken in ended more than 300 ms ago, or the lidar is silent for so long | control task, mapping task |
 | `PLACE_LOST` | five scans in a row do not fit the map, or the map was cleared | mapping task, motion inbox |
-| `LINK_LOST` | the client that gave the goal sent nothing for 2 s, unless `walk_without_app` is set | mapping task |
+| `LINK_LOST` | the client that gave the goal left or sent nothing, 2 s after it was last heard and whoever has its id by then, unless `walk_without_app` is set | mapping task |
 | `GOAL_CLOSED`, `NO_WAY`, `TOO_MANY_WAYS` | the goal is too near something, no way leads there, or more than ten new ways had to be found | mapping task |
 
 Whatever the control task or the inbox sees stops the robot within a tick or a reading of the IMU, however long the mapping's task is at work.
@@ -512,6 +512,7 @@ The app reaches the robot over three byte transports that carry the same protobu
 - **WebSocket** at `/api/ws` on the HTTP server (`Websocket`).
   A socket that stays full for longer than a stall limit is treated as gone, since TCP alone notices a vanished peer only after minutes.
 - **BLE**, the Nordic UART Service on NimBLE (`BLE`), with one connection; messages larger than the MTU travel as length-prefixed chunks and are reassembled on `BLE_Process`.
+  That task also lets a client go, so that none of its frames counts as the next one's, which has the same id.
 - **USB serial** on the native USB Serial/JTAG port (`SerialAdapter`, behind `USE_SERIAL_LINK`), framed as COBS with a CRC-16 so a reader can resynchronise after lost bytes (`include/communication/serial_frame.h`, test vectors in `platform_shared/serial_frame_vectors.json`).
   The log console stays on UART0, so log output and frames never interleave.
 

@@ -28,7 +28,7 @@ using MapPoseBus = EventBus<socket_message_MapPose, 4, 2, 1>;
  * Nothing but goTo() starts a walk. It ends for good on every takeover the motion's inbox counts, which the control
  * task stops the robot for by itself however long a step of this task takes: a stop, a stick, another mode or gait, a
  * tilt, the mapping switched off or its map cleared, a scan older than MotionInbox::SCAN_SILENCE_MS. It ends as well
- * on a lost place and a client that fell silent.
+ * on a lost place and a client that left or fell silent.
  */
 class RoomWalk {
   public:
@@ -99,6 +99,13 @@ class RoomWalk {
     void clientHeard(GoalOwner client) {
         std::lock_guard<std::mutex> lock(_mutex);
         if (client == _client || (_asked && client == _asked->client)) _clientHeardUs = esp_timer_get_time();
+    }
+
+    /** The next client on its id is another one: from here on nobody can keep its walk going. */
+    void clientGone(GoalOwner client) {
+        std::lock_guard<std::mutex> lock(_mutex);
+        if (client == _client) _client = {};
+        if (_asked && client == _asked->client) _asked->client = {};
     }
 
     socket_message_MappingStatus status() const {

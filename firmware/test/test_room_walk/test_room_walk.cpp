@@ -278,6 +278,28 @@ void test_no_scan_for_300_ms_stops_the_robot() {
     }
 }
 
+// The next client gets the same id, as a WebSocket gets the socket of the one before.
+void test_another_client_on_the_same_id_does_not_keep_the_walk() {
+    for (const bool waiting : {false, true}) {
+        World& w = newWorld();
+        if (waiting) {
+            w.standOnTheMap();
+            w.taskRuns = false;
+            TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.8f}, APP).status);
+            w.walk->clientGone(APP);
+            w.taskRuns = true;
+        } else {
+            w.walkUp();
+            w.walk->clientGone(OTHER_CLIENT);
+            w.run(0.1f);
+            w.walk->clientGone(APP);
+        }
+        const float after = w.until([&] { return w.ended(); }, 3); // the app's heartbeats go on
+        TEST_ASSERT_FLOAT_WITHIN(0.25f, 1.9f, after);
+        w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_LINK_LOST);
+    }
+}
+
 void test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on() {
     World& w = newWorld();
     w.walkUp();
@@ -514,6 +536,7 @@ int main() {
     RUN_TEST(test_a_tilt_within_the_limit_does_not_end_it);
     RUN_TEST(test_another_goal_move_replaces_the_walk);
     RUN_TEST(test_no_scan_for_300_ms_stops_the_robot);
+    RUN_TEST(test_another_client_on_the_same_id_does_not_keep_the_walk);
     RUN_TEST(test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on);
     RUN_TEST(test_a_lost_place_ends_the_walk_and_finding_it_does_not_resume_it);
     RUN_TEST(test_switching_the_mapping_off_ends_the_walk);
