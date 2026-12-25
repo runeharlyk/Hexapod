@@ -17,7 +17,7 @@ enum class ChargeState : uint8_t {
     PACK_TIMER,  // the pack charged for 2 h and was not proven
 };
 
-// What the pack check says of the pack; UNCHECKED where none runs.
+// What the pack check says of the pack; UNCHECKED where none runs, which is no proof.
 enum class Pack : uint8_t { PROVEN, UNPROVEN, UNCHECKED };
 
 inline const char* name(ChargeState state) {
@@ -98,7 +98,7 @@ class ChargeControl {
     void noteUnproven(bool plugged, Pack pack, int64_t charged) {
         if (!plugged)
             _unprovenMs = 0;
-        else if (pack == Pack::UNPROVEN)
+        else if (pack != Pack::PROVEN)
             _unprovenMs += charged;
     }
 

@@ -503,13 +503,16 @@ void test_a_pack_its_protector_cut_off_wakes_within_the_two_hours_and_charges_on
     TEST_ASSERT_TRUE(rig->chip.charges());
 }
 
-// Neither a weak port, on which an unproven pack is not charged, nor a robot that runs no pack checks spends the time:
-// there the chip's own timers run.
-void test_only_the_charge_of_a_pack_the_checks_do_not_find_is_counted() {
+// A weak port, on which an unproven pack is not charged, does not spend the time; a robot that runs no pack checks,
+// since it cannot watch its battery or its overload alarm, does.
+void test_the_charge_of_every_pack_that_is_not_proven_is_counted() {
     rig->settled();
     for (int i = 0; i < 8000; i++) TEST_ASSERT_EQUAL(ChargeState::NO_PACK, rig->poll(500, false, 0.4f, Pack::UNPROVEN));
-    for (int i = 0; i < 8000; i++) TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll(2500, true, 0, Pack::UNCHECKED));
-    TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll(2500, true, 0.4f, Pack::UNPROVEN));
+    for (int i = 0; i < 7100; i++) TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll(2500, true, 0, Pack::UNCHECKED));
+    for (int i = 0; i < 200; i++) rig->poll(2500, true, 0, Pack::UNCHECKED);
+    TEST_ASSERT_EQUAL(ChargeState::PACK_TIMER, rig->poll(2500, true, 0, Pack::UNCHECKED));
+    TEST_ASSERT_FALSE(rig->chip.charges());
+    TEST_ASSERT_EQUAL(ChargeState::PACK_TIMER, rig->poll(2500, true, 0.4f, Pack::UNPROVEN));
 }
 
 void test_the_state_says_why_it_does_not_charge() {
@@ -632,7 +635,7 @@ int main(int, char**) {
     RUN_TEST(test_only_a_pack_at_rest_proves_that_it_is_full);
     RUN_TEST(test_a_pack_that_never_shows_itself_is_charged_two_hours_in_all);
     RUN_TEST(test_a_pack_its_protector_cut_off_wakes_within_the_two_hours_and_charges_on);
-    RUN_TEST(test_only_the_charge_of_a_pack_the_checks_do_not_find_is_counted);
+    RUN_TEST(test_the_charge_of_every_pack_that_is_not_proven_is_counted);
     RUN_TEST(test_the_state_says_why_it_does_not_charge);
     RUN_TEST(test_what_the_port_offers);
     RUN_TEST(test_the_ports_limit_falls_at_once_and_rises_after_equal_readings);

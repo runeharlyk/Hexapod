@@ -508,8 +508,8 @@ A low battery on battery power then ends in deep sleep, half a second after its 
 - Without a proven pack it charges only from a port of more than 500 mA, to wake a pack its protector has cut off.
   It does so for 2 h in all from one plug to the next, then stops until the plug is pulled, and the app says so (`ChargeControl::UNPROVEN_MS`).
   That is the chip's own fixed precharge time (SLUSD89B, 8.3.4.6), which the firmware counts because the pack check, every 10 s, stops the charge and so clears the chip's timer.
-  A restart of the firmware starts the 2 h anew.
-  If the battery or the overload alarm cannot be watched, no pack check runs and the chip's own timers hold.
+  If the battery or the overload alarm cannot be watched, no pack check runs, and since that proves no pack the 2 h hold too.
+  A restart of the firmware starts them anew.
 - Any pack is charged for 12 h at the most from one plug to the next, or since the chip last ended a charge by itself (`ChargeControl::CHARGE_MS`).
   The firmware counts them, and this time ends the charge: every stop, for a pack check or to write a setting, clears the chip's own timer, and that one runs at half the rate while the input is limited, so an undisturbed charge would last up to 24 h (SLUSD89B, 8.3.4.6).
   The chip's timer stays at its default as the backup.
