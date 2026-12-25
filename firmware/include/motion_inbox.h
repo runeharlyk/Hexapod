@@ -32,7 +32,20 @@ inline constexpr char ROOM_WALK_TAG = 0;
 inline constexpr GoalOwner ROOM_WALK {&ROOM_WALK_TAG, 0};
 
 /** What ends a walk over the map, whether one of its moves is under way or the robot stands between two. */
-enum class WalkTakeover : uint8_t { NONE, HANDHELD, STICK, MODE, GAIT, OTHER_GOAL, STOP, TILT, SERVOS, NO_SCAN };
+enum class WalkTakeover : uint8_t {
+    NONE,
+    HANDHELD,
+    STICK,
+    MODE,
+    GAIT,
+    OTHER_GOAL,
+    STOP,
+    TILT,
+    SERVOS,
+    NO_SCAN,
+    MAPPING_OFF,
+    MAP_CLEARED
+};
 
 /** How often the walk was taken over since boot, and by what last. */
 struct WalkTakeovers {

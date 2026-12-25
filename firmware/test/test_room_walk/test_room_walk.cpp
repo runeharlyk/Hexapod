@@ -156,7 +156,10 @@ World& newWorld() {
 } // namespace
 
 void setUp() {}
-void tearDown() { current.reset(); }
+void tearDown() {
+    host_clock::afterRead = nullptr;
+    current.reset();
+}
 
 void test_a_goal_from_the_app_is_walked_to_and_the_robot_then_stands() {
     World& w = newWorld();
@@ -215,6 +218,14 @@ void test_whatever_takes_the_walk_over_stops_the_robot_and_ends_the_walk() {
         {"servo switch", [](World& w) { w.robot.servoSwitch(false); }, socket_message_RoomWalkEnd_ROOM_WALK_SERVOS},
         {"servo boards", [](World&) { ServoController::setAnswering(false); },
          socket_message_RoomWalkEnd_ROOM_WALK_SERVOS},
+        {"mapping off", [](World& w) { w.walk->setMapping(false); }, socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF},
+        {"mapping off and on again",
+         [](World& w) {
+             w.walk->setMapping(false);
+             w.walk->setMapping(true);
+         },
+         socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF},
+        {"map cleared", [](World& w) { w.walk->clearMap(); }, socket_message_RoomWalkEnd_ROOM_WALK_PLACE_LOST},
     };
     for (const auto& c : CASES) {
         World& w = newWorld();
@@ -310,6 +321,55 @@ void test_switching_the_mapping_off_ends_the_walk() {
     TEST_ASSERT_FALSE(w.moving());
     TEST_ASSERT_EQUAL(socket_message_MapState_MAP_OFF, w.walk->status().map);
     w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF);
+}
+
+// Off before the mapping has looked at the goal, and on again, well within the time the app may be silent.
+void test_a_goal_that_waits_as_the_mapping_is_switched_off_or_cleared_is_dropped() {
+    for (const bool clears : {false, true})
+        for (const float off : {0.0f, 1.0f}) {
+            World& w = newWorld();
+            w.standOnTheMap();
+            w.taskRuns = false;
+            TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.5f}, APP).status);
+            if (clears)
+                w.walk->clearMap();
+            else
+                w.walk->setMapping(false);
+            w.taskRuns = off > 0;
+            w.run(off);
+            w.taskRuns = true;
+            w.walk->setMapping(true);
+            w.assertOver(clears ? socket_message_RoomWalkEnd_ROOM_WALK_PLACE_LOST
+                                : socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF);
+            TEST_ASSERT_EQUAL(0, w.goalMoves);
+        }
+}
+
+// The last status said that the robot knew its place, and the task has not said otherwise yet.
+void test_no_goal_is_taken_on_the_status_of_a_map_that_is_gone() {
+    for (const bool clears : {false, true})
+        for (const bool againOn : {false, true}) {
+            World& w = newWorld();
+            w.standOnTheMap();
+            w.taskRuns = false;
+            if (clears) w.walk->clearMap();
+            if (!clears || !againOn) w.walk->setMapping(false);
+            if (againOn) w.walk->setMapping(true);
+            TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1.5f}, APP).status);
+        }
+}
+
+// Switched while the task is in the middle of a step, which then says once more what it knew before.
+void test_a_map_cleared_during_a_step_takes_no_goal_before_the_next() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.taskRuns = false;
+    w.run(0.2f); // a step with a scan, which reads the timer once more at the end of its work
+    bool cleared = false;
+    host_clock::afterRead = [&] { host_clock::afterRead = [&] { w.walk->clearMap(), cleared = true; }; };
+    w.walk->step();
+    TEST_ASSERT_TRUE(cleared);
+    TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1.5f}, APP).status);
 }
 
 void test_a_goal_is_refused_unless_the_robot_stands_on_its_map() {
@@ -426,6 +486,9 @@ int main() {
     RUN_TEST(test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on);
     RUN_TEST(test_a_lost_place_ends_the_walk_and_finding_it_does_not_resume_it);
     RUN_TEST(test_switching_the_mapping_off_ends_the_walk);
+    RUN_TEST(test_a_goal_that_waits_as_the_mapping_is_switched_off_or_cleared_is_dropped);
+    RUN_TEST(test_no_goal_is_taken_on_the_status_of_a_map_that_is_gone);
+    RUN_TEST(test_a_map_cleared_during_a_step_takes_no_goal_before_the_next);
     RUN_TEST(test_a_goal_is_refused_unless_the_robot_stands_on_its_map);
     RUN_TEST(test_a_stop_right_after_the_goal_was_given_counts);
     RUN_TEST(test_a_robot_that_was_blind_takes_no_goal_until_its_place_is_sure);

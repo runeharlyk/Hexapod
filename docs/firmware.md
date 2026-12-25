@@ -467,8 +467,9 @@ It walks in the tripod gait at the neutral posture, and ends for good, with the 
 | `MODE`, `GAIT`, `OTHER_GOAL` | another mode, gait or stance, or a `GoalMove` | motion inbox |
 | `TILTED` | the body tilts by more than 12 deg | control task |
 | `SERVOS` | the servo switch, or a servo board that does not answer | control task |
+| `MAPPING_OFF` | the mapping is switched off, also if it is switched on again at once | motion inbox |
 | `NO_SCAN` | the last scan taken in ended more than 300 ms ago, or the lidar is silent for so long | control task, mapping task |
-| `PLACE_LOST` | five scans in a row do not fit the map | mapping task |
+| `PLACE_LOST` | five scans in a row do not fit the map, or the map was cleared | mapping task, motion inbox |
 | `LINK_LOST` | the client that gave the goal sent nothing for 2 s, unless `walk_without_app` is set | mapping task |
 | `GOAL_CLOSED`, `NO_WAY`, `TOO_MANY_WAYS` | the goal is too near something, no way leads there, or more than ten new ways had to be found | mapping task |
 

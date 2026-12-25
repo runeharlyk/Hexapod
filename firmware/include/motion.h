@@ -659,6 +659,8 @@ class MotionService {
     void endRoomWalk() { _inbox.endRoomWalk(); }
     void scanTakenIn(unsigned long endedMs) { _inbox.ownerHeard(ROOM_WALK, endedMs); }
     WalkTakeovers takeovers() const { return _inbox.takeovers(); }
+    // Any task: ends the walk over the map and its move.
+    void takeRoomWalkOver(WalkTakeover by) { _inbox.takeOver(by); }
 
     // Control task, after the tick: how the body stands. None while the odometry rests, as the feet and the height are
     // then not the gait's.

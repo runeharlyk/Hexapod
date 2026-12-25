@@ -27,7 +27,8 @@ using MapPoseBus = EventBus<socket_message_MapPose, 4, 2, 1>;
  *
  * Nothing but goTo() starts a walk. It ends for good on every takeover the motion's inbox counts, which the control
  * task stops the robot for by itself however long a step of this task takes: a stop, a stick, another mode or gait, a
- * tilt, a scan older than MotionInbox::SCAN_SILENCE_MS. It ends as well on a lost place and a client that fell silent.
+ * tilt, the mapping switched off or its map cleared, a scan older than MotionInbox::SCAN_SILENCE_MS. It ends as well
+ * on a lost place and a client that fell silent.
  */
 class RoomWalk {
   public:
@@ -58,9 +59,16 @@ class RoomWalk {
 
     // Any task from here on.
 
-    void setMapping(bool on) { _on = on; }
+    /** Off, it ends the walk and a goal that waits, however soon it is switched on again. */
+    void setMapping(bool on) {
+        _on = on;
+        if (!on) forgetMap(socket_message_MapState_MAP_OFF, WalkTakeover::MAPPING_OFF);
+    }
     bool mapping() const { return _on; }
-    void clearMap() { _clearAsked = true; }
+    void clearMap() {
+        _clearAsked = true;
+        forgetMap(socket_message_MapState_MAP_NO_SCANS, WalkTakeover::MAP_CLEARED);
+    }
     /** Whether a walk goes on without the client that asked for it. */
     void setWalksWithoutApp(bool walks) { _walksWithoutApp = walks; }
 
@@ -106,14 +114,11 @@ class RoomWalk {
     void step() {
         const int64_t nowUs = esp_timer_get_time();
         const std::optional<Journey> asked = takeAsked();
-        if (!_on) {
-            endJourney(JourneyEnd::MAPPING_OFF);
+        if (!_on)
             _running = false;
-        } else if (!std::exchange(_running, true)) {
+        else if (!std::exchange(_running, true))
             start(nowUs);
-        }
         if (_clearAsked.exchange(false)) {
-            endJourney(JourneyEnd::PLACE_LOST);
             _navigation.restart();
             _tiles.clear();
         }
@@ -159,10 +164,21 @@ class RoomWalk {
             case WalkTakeover::TILT: return JourneyEnd::TILTED;
             case WalkTakeover::SERVOS: return JourneyEnd::SERVOS;
             case WalkTakeover::NO_SCAN: return JourneyEnd::NO_SCAN;
+            case WalkTakeover::MAPPING_OFF: return JourneyEnd::MAPPING_OFF;
+            case WalkTakeover::MAP_CLEARED: return JourneyEnd::PLACE_LOST;
             case WalkTakeover::NONE:
             case WalkTakeover::STOP: break;
         }
         return JourneyEnd::STOPPED;
+    }
+
+    // The state comes first: a goal judged by the state before it has then counted its takeovers before this one.
+    void forgetMap(socket_message_MapState now, WalkTakeover by) {
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _status.map = now;
+        }
+        _robot.takeRoomWalkOver(by);
     }
 
     std::optional<Journey> takeAsked() {
@@ -259,7 +275,7 @@ class RoomWalk {
 
     socket_message_MapState mapState(int64_t nowUs) const {
         if (!_on) return socket_message_MapState_MAP_OFF;
-        if (nowUs - _packetUs > LIDAR_SILENCE_US) return socket_message_MapState_MAP_NO_SCANS;
+        if (_clearAsked || nowUs - _packetUs > LIDAR_SILENCE_US) return socket_message_MapState_MAP_NO_SCANS;
         if (nowUs - _sampleUs > MOTION_SILENCE_US) return socket_message_MapState_MAP_PAUSED;
         switch (_navigation.localizer().tracking()) {
             case Tracking::STARTING: return socket_message_MapState_MAP_NO_SCANS;
