@@ -30,8 +30,9 @@ void driving(MotionInbox &inbox) {
 uint32_t walkingTheRoom(MotionInbox &inbox, unsigned long nowMs = 0) {
     const uint32_t takeovers = inbox.takeovers().count;
     inbox.beginRoomWalk(takeovers);
-    TEST_ASSERT_EQUAL(MotionInbox::GoalPost::ACCEPTED, inbox.postGoal(FORWARD_GOAL, STYLE, GaitType::TRI_GATE,
-                                                                      Stance::DEFAULT, ROOM_WALK, nowMs, takeovers));
+    TEST_ASSERT_EQUAL(MotionInbox::GoalPost::ACCEPTED,
+                      inbox.postGoal(FORWARD_GOAL, STYLE, GaitType::TRI_GATE, Stance::DEFAULT, ROOM_WALK, nowMs,
+                                     RoomMove {takeovers, nowMs}));
     inbox.take(nowMs);
     return takeovers;
 }
@@ -733,8 +734,9 @@ void test_a_room_walk_taken_over_between_two_moves_gets_no_other() {
     inbox.endGoalDrive();
     inbox.cancelGoal();
     TEST_ASSERT_EQUAL(WalkTakeover::STOP, inbox.takeovers().last);
-    TEST_ASSERT_EQUAL(MotionInbox::GoalPost::TAKEN_OVER,
-                      inbox.postGoal(FORWARD_GOAL, STYLE, GaitType::TRI_GATE, Stance::DEFAULT, ROOM_WALK, 0, before));
+    TEST_ASSERT_EQUAL(
+        MotionInbox::GoalPost::TAKEN_OVER,
+        inbox.postGoal(FORWARD_GOAL, STYLE, GaitType::TRI_GATE, Stance::DEFAULT, ROOM_WALK, 0, RoomMove {before, 0}));
     TEST_ASSERT_FALSE(inbox.take(0).goal.has_value());
 }
 
@@ -757,6 +759,40 @@ void test_a_room_move_is_kept_by_scans_and_not_by_clients() {
     TEST_ASSERT_FALSE(inbox.take(1200 + MotionInbox::SCAN_SILENCE_MS).goalCancelled);
     TEST_ASSERT_TRUE(inbox.take(1201 + MotionInbox::SCAN_SILENCE_MS).goalCancelled);
     TEST_ASSERT_EQUAL(WalkTakeover::NO_SCAN, inbox.takeovers().last);
+}
+
+// However long it took to plan: the robot must not set off on what a scan showed so long ago.
+void test_a_room_move_is_as_old_as_its_scan() {
+    constexpr unsigned long SCAN_MS = 1000, LIMIT = SCAN_MS + MotionInbox::SCAN_SILENCE_MS;
+    MotionInbox inbox;
+    const auto post = [&](unsigned long nowMs) {
+        return inbox.postGoal(FORWARD_GOAL, STYLE, GaitType::TRI_GATE, Stance::DEFAULT, ROOM_WALK, nowMs,
+                              RoomMove {inbox.takeovers().count, SCAN_MS});
+    };
+    TEST_ASSERT_EQUAL(MotionInbox::GoalPost::SCAN_TOO_OLD, post(LIMIT + 1));
+    TEST_ASSERT_FALSE(inbox.take(LIMIT + 1).goal.has_value());
+    TEST_ASSERT_EQUAL(0, inbox.takeovers().count);
+    TEST_ASSERT_EQUAL(MotionInbox::GoalPost::ACCEPTED, post(LIMIT));
+    TEST_ASSERT_FALSE(inbox.take(LIMIT).goalCancelled);
+    TEST_ASSERT_TRUE(inbox.take(LIMIT + 1).goalCancelled);
+}
+
+void test_a_stick_that_waits_for_its_centre_ends_a_room_walk_and_drives_nothing() {
+    MotionInbox inbox;
+    CommandMsg handheld = FORWARD_STICK;
+    handheld.origin = CommandOrigin::HANDHELD_MOVING;
+    inbox.postCommand(handheld, 0);
+    inbox.take(0);
+    constexpr unsigned long LATER = MotionInbox::HANDHELD_PRIORITY_MS;
+    inbox.take(LATER);
+    walkingTheRoom(inbox, LATER);
+    CommandMsg stick = FORWARD_STICK;
+    stick.origin = CommandOrigin::CLIENT;
+    inbox.postCommand(stick, LATER);
+    const MotionInbox::Mail mail = inbox.take(LATER);
+    TEST_ASSERT_TRUE(mail.goalCancelled);
+    TEST_ASSERT_FALSE(mail.command.has_value());
+    TEST_ASSERT_EQUAL(WalkTakeover::STICK, inbox.takeovers().last);
 }
 
 void test_ending_a_room_move_leaves_a_clients_goal_alone() {
@@ -836,6 +872,8 @@ int main(int, char **) {
     RUN_TEST(test_a_room_walk_taken_over_between_two_moves_gets_no_other);
     RUN_TEST(test_the_walk_mode_a_room_move_asks_for_takes_nothing_over);
     RUN_TEST(test_a_room_move_is_kept_by_scans_and_not_by_clients);
+    RUN_TEST(test_a_room_move_is_as_old_as_its_scan);
+    RUN_TEST(test_a_stick_that_waits_for_its_centre_ends_a_room_walk_and_drives_nothing);
     RUN_TEST(test_ending_a_room_move_leaves_a_clients_goal_alone);
     RUN_TEST(test_between_two_moves_of_a_room_walk_heartbeats_are_dropped_and_a_stick_ends_it);
     return UNITY_END();
