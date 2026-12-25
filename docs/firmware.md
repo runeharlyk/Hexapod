@@ -517,6 +517,7 @@ Only the built robot can show the rest:
 
 `include/gait_new_legs.h` holds each gait's feet, height, lift, duty, cadence and stroke.
 `simulation/export_new_gaits.py` generates it from `simulation/src/resources/new_leg_gaits.json`, a copy of the tuner's result, and a build for other legs than the gaits were tuned on fails.
+The sprint walks 92 % of its tuned stroke (`SHARE_OF_STROKE` there), which keeps its coxas within the 30 degrees they turn towards the middle legs; the figures of sprints below were taken at the full one.
 A new tuning is one command, `python simulation/export_new_gaits.py --tuned <final.json>`, which replaces the copy and the header.
 The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to be tuned again once that is measured.
 
