@@ -16,6 +16,7 @@ socket_message.FeaturesDataResponse.robot_id max_size:13
 socket_message.FeaturesDataResponse.built_target max_size:24
 socket_message.ImuCalibration.accel_offsets max_count:3
 socket_message.ImuCalibration.gyro_offsets max_count:3
+socket_message.ImuCalibration.chip max_size:16
 socket_message.OtaChunk.data max_size:512
 # Five ticks keep a TelemetryBatch near the size of the largest Message member already there.
 socket_message.TelemetryBatch.ticks max_count:5

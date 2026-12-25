@@ -67,8 +67,10 @@ inline int shortCoxaSides(const JointTravel (&travel)[6], char *out, size_t size
     size_t used = 0;
     out[0] = '\0';
     for (int leg = 0; leg < 6; leg++)
-        for (const float side : {travel[leg].min, travel[leg].max}) {
-            if (std::fabs(side) >= jointTravel(leg, 0).max) continue;
+        for (const bool up : {false, true}) {
+            const float side = up ? travel[leg].max : travel[leg].min;
+            const JointTravel full = jointTravel(leg, 0);
+            if (up ? side >= full.max : side <= full.min) continue;
             ++sides;
             if (used < size) used += std::snprintf(out + used, size - used, " servo %d %+.1f", leg * 3, side);
         }
@@ -91,4 +93,12 @@ inline float jointWithinTravel(float angleDeg, int servo, JointTravel coxa, Coxa
         coxa.max = std::min(coxa.max, TRAINED_COXA_LIMIT_DEG);
     }
     return CLIP(angleDeg, coxa.min, coxa.max);
+}
+
+// The same for a joint that moves alone in a leg whose femur and tibia are at `femur` and `tibia`.
+inline float jointWithinLeg(float angleDeg, int servo, JointTravel coxa, CoxaTravel travel, float femur, float tibia) {
+    const int leg = servo / 3, joint = servo % 3;
+    if (joint == 0) return jointWithinTravel(angleDeg, servo, coxa, travel);
+    const JointTravel limit = joint == 1 ? femurTravel(leg, tibia) : tibiaTravel(leg, femur);
+    return CLIP(angleDeg, limit.min, limit.max);
 }

@@ -386,6 +386,7 @@ The two PCA9685 servo boards sit on the same bus: 0x41 drives the right legs (se
 On the main board each servo's pulse begins at a count of its own within the 20 ms (`Board::pulseStart`), so the servos of a side take their new targets 2.15 ms apart and do not all start at once.
 A channel's start never moves and no pulse runs past count 4095, or the chip would skip a pulse at every new width; the servo page's pulse is refused beyond that.
 IMU calibration offsets are measured on request while the robot rests, persisted by `ImuCalibrationService`, and given to the driver at boot because the chip forgets them at power-off.
+The stored file names the IMU it was made on (`imu_calibration::madeOn`), so one copied from a robot with the other chip is left alone; a file without a name is the MPU6050's.
 
 ### LSM6DSV16X
 
@@ -496,7 +497,8 @@ A low battery on battery power then ends in deep sleep, half a second after its 
   40 s after the firmware stops, the chip goes back to its own defaults, 4.20 V, 1.5 A and charging, and a stopped charge starts again: **only pulling the plug surely stops one**.
   Every page of the app says to pull it while a setting does not hold, while the supply's voltage or the charger is out of its limits, and while the cells' temperature is.
 - Without a proven pack it charges only from a port of more than 500 mA, to wake a pack its protector has cut off.
-- With the robot on a charge does not end, since the logic's current hides the chip's end point; one that ran out of the chip's 12 h starts again below 8.0 V.
+- With the robot on a charge does not end, since the logic's current hides the chip's end point; one that ran out of the chip's 12 h starts again below 8.0 V if the pack has been at 8.0 V or more since then, and otherwise only after the plug was pulled.
+  A restart of the firmware forgets this and starts a new 12 h, as the chip's own watchdog does without the firmware.
 - With the robot on, a weak port or an empty pack may not charge at all, since the robot takes what the charger gives.
   If the battery has not gained 10 mV in five minutes with USB in, the app says once on any page, and as long as it lasts on the servo page, to switch the robot off to charge (`ChargeProgress`; the figures are proposals).
 
@@ -562,7 +564,9 @@ Only the built robot can show the rest:
 - **Signs:** (+, -, +) for coxa, femur and tibia follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise, which no document states.
   Move each joint alone, with the legs off the ground, before the first stand.
 - **Travel:** the femur's and the tibia's mechanical travel is wider than a servo's, so on this robot every joint's pulse, and not a coxa's alone, is held within the servos' safe span.
-  A coxa is held within 35 degrees of straight out, since two neighbours turned towards each other meet between 35 and 40.
+  A coxa is held within 30 degrees of straight out towards a middle leg, and a middle leg's within 30 to either side, since the two meet in some poses of the other joints when both turn 33 towards each other and at 30 in none; a corner coxa turns 35 the other way.
+  A knee folds at most 155 degrees, and less the lower its femur (`foldLimit`: 145 with the femur at -50, 139 at -70), before the foot meets its own coxa or the tray.
+  A pose that asks for more has its knee held, a dragged knee stops there, and a femur dragged down stops where its knee begins to hold it; only the servo page's raw pulses, which know no angle, are free of it.
 - **Walking:** the robot walks `WALK`, `RUN` and `SPRINT`, tripods tuned in MuJoCo for these legs, and starts in `WALK`.
 
 ### Gaits of the main board's robot

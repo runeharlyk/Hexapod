@@ -34,7 +34,8 @@ const CHARGES: Partial<Record<ChargeState, string>> = {
     'Not charging: the robot finds no battery pack, and the port is too weak to wake an empty one',
   [ChargeState.CHARGE_STATE_TEMPERATURE]:
     'Paused: the cells are too cold or too hot, or their temperature sensor is off',
-  [ChargeState.CHARGE_STATE_TIMER]: 'Stopped: the charge took longer than 12 hours',
+  [ChargeState.CHARGE_STATE_TIMER]:
+    'Stopped after 12 hours; a pack that is not full by then may be faulty and charges again only after the plug was pulled',
   [ChargeState.CHARGE_STATE_FAULT]:
     "Stopped: the supply's voltage or the charger's temperature is too high",
   [ChargeState.CHARGE_STATE_SETTINGS]:
