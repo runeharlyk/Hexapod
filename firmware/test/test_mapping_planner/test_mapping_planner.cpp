@@ -122,10 +122,44 @@ void test_a_low_obstacle_closes_the_way_and_the_seen_floor_opens_it() {
     Drawn drawn(room, {{0, 0}, {0.96f, 1.5f}, {0, 4}});
     assertResult(PlanResult::FOUND, drawn.plan({0, 0}, {0, 4}));
     const Point doorstep {0.96f, 2.0f};
-    for (int i = 0; i < 3; i++) drawn.low->observe(doorstep, 0.08f);
+    for (int i = 0; i < 3; i++) drawn.low->observe(Grid::cellAt(doorstep), ObstacleLayer::HAZARD);
     assertResult(PlanResult::NO_WAY, drawn.plan({0, 0}, {0, 4}));
-    for (int i = 0; i < 5; i++) drawn.low->observe(doorstep, 0.01f);
+    for (int i = 0; i < 5; i++) drawn.low->observe(Grid::cellAt(doorstep), ObstacleLayer::FLOOR);
     assertResult(PlanResult::FOUND, drawn.plan({0, 0}, {0, 4}));
+}
+
+// The ground sensor has seen a stretch of a stair's edge; the way leads round its end, and well away from it.
+void test_more_room_is_kept_to_a_drop_than_to_other_things() {
+    const Room room = lidar_room::furnished();
+    const auto roomKept = [&](bool drop) {
+        Drawn drawn(room, {{0, 0}});
+        Room edge;
+        for (float x = -1.2f; x < 0.3f; x += Grid::CELL_M) {
+            const Point at = Grid::centre(Grid::cellAt({x, 0.6f}));
+            for (int i = 0; i < 3; i++) drawn.low->observe(Grid::cellAt(at), ObstacleLayer::HAZARD, drop);
+            edge.push_back({at.x, at.y, at.x, at.y});
+        }
+        assertResult(PlanResult::FOUND, drawn.plan({-0.4f, 0}, {-0.4f, 1.4f}));
+        return drawn.room(edge);
+    };
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.47f, roomKept(true));
+    TEST_ASSERT_LESS_THAN_FLOAT(0.45f, roomKept(false));
+}
+
+void test_a_robot_at_a_drop_may_leave_but_not_along_it() {
+    Drawn drawn(lidar_room::furnished(), {{0, 0}});
+    Room edge;
+    for (float x = -1.2f; x < 1.2f; x += Grid::CELL_M) {
+        const Point at = Grid::centre(Grid::cellAt({x, 0.4f}));
+        for (int i = 0; i < 3; i++) drawn.low->observe(Grid::cellAt(at), ObstacleLayer::HAZARD, true);
+        edge.push_back({at.x, at.y, at.x, at.y});
+    }
+    assertResult(PlanResult::FOUND, drawn.plan({-0.9f, 0.1f}, {0.9f, -0.3f}));
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.25f, drawn.room(edge));
+    bool away = false;
+    for (size_t i = 1; i + 1 < drawn.path.count; i++) away |= drawn.path.corners[i].y < -0.06f;
+    TEST_ASSERT_TRUE_MESSAGE(away, "it goes along the edge");
+    assertResult(PlanResult::GOAL_CLOSED, drawn.plan({-0.9f, 0.1f}, {0.9f, 0.0f}));
 }
 
 void test_a_robot_hemmed_in_too_close_may_leave() {
@@ -145,6 +179,8 @@ int main() {
     RUN_TEST(test_a_door_is_passed_in_its_middle_and_a_gap_too_narrow_is_not);
     RUN_TEST(test_what_was_never_seen_is_no_place_to_go);
     RUN_TEST(test_a_low_obstacle_closes_the_way_and_the_seen_floor_opens_it);
+    RUN_TEST(test_more_room_is_kept_to_a_drop_than_to_other_things);
+    RUN_TEST(test_a_robot_at_a_drop_may_leave_but_not_along_it);
     RUN_TEST(test_a_robot_hemmed_in_too_close_may_leave);
     return UNITY_END();
 }

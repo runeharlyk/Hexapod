@@ -59,6 +59,11 @@
    "GOAL_TIMED_OUT": 5,
    "GOAL_REFUSED": 6
   },
+  "socket_message.GroundSensorState": {
+   "GROUND_NO_SENSOR": 0,
+   "GROUND_SEEN": 1,
+   "GROUND_UNSEEN": 2
+  },
   "socket_message.MapState": {
    "MAP_OFF": 0,
    "MAP_NO_SCANS": 1,
@@ -104,7 +109,8 @@
    "ROOM_WALK_NO_WAY": 14,
    "ROOM_WALK_TOO_MANY_WAYS": 15,
    "ROOM_WALK_REFUSED": 16,
-   "ROOM_WALK_MAPPING_OFF": 17
+   "ROOM_WALK_MAPPING_OFF": 17,
+   "ROOM_WALK_GROUND_UNSEEN": 18
   },
   "socket_message.RoomWalkState": {
    "ROOM_WALK_IDLE": 0,
@@ -622,7 +628,8 @@
    "goal_x": "5 float",
    "goal_y": "6 float",
    "new_ways": "7 uint32",
-   "path_cm": "8 repeated sint32"
+   "path_cm": "8 repeated sint32",
+   "ground": "9 socket_message.GroundSensorState"
   },
   "socket_message.Message": {
    "sub_notif": "20 socket_message.SubscribeNotification",

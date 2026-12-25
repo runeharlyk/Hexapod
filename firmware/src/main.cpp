@@ -7,6 +7,7 @@
 #include <nvs_flash.h>
 #include <cstdio>
 
+#include <board.h>
 #include <robot_services.h>
 #include <communication/espnow_adapter.h>
 #include <ota_service.h>
@@ -24,6 +25,9 @@
 #include <utils/timing.h>
 #if MAPPING_BENCH
 #include <mapping/bench.h>
+#endif
+#if GROUND_BENCH
+#include <ground/bench.h>
 #endif
 
 static const char *TAG = "main";
@@ -53,7 +57,9 @@ I2CScan i2cScan;
 EspNowAdapter espNow;
 #endif
 LidarService lidar;
-MappingService mappingService {robot, lidar};
+extern MappingService mappingService;
+GroundService ground {[](const mapping::GroundLook &look) { mappingService.addLook(look); }};
+MappingService mappingService {robot, lidar, ground};
 MappingSettingsService mappingSettingsService {mappingService};
 CpuMonitor cpuMonitor;
 TaskStats taskStats;
@@ -79,7 +85,6 @@ static void checkCoreDump() {
              report.readable ? "readable" : "unreadable", tookUs);
 }
 
-#ifdef WS2812_PIN
 static StatusLed statusLed;
 
 // Driven from the service task, whose stack is in internal RAM. The mode shown is the latest APPLIED, the
@@ -91,7 +96,6 @@ static void showStatus() {
     if (EventBus<ModeMsg>::peek(latest) && latest.kind == ModeMsgKind::APPLIED) mode = latest.mode;
     statusLed.show(status_led::colourAt({mode, anyClientConnected()}, esp_timer_get_time()));
 }
-#endif
 
 static void initNvs() {
     esp_err_t err = nvs_flash_init();
@@ -232,12 +236,10 @@ static void controlLoop(void *) {
 }
 
 static void serviceLoop(void *) {
-#ifdef WS2812_PIN
     // First, so the LED does not go on showing the colour it held before a reset through the bring-up.
-    statusLed.begin(static_cast<gpio_num_t>(WS2812_PIN));
+    statusLed.begin(static_cast<gpio_num_t>(board::BOARD.statusLed));
     showStatus();
     logHeap("status led");
-#endif
     WiFi.init();
     wifiService.begin();
     mdnsService.begin();
@@ -292,9 +294,7 @@ static void serviceLoop(void *) {
                 emitAll(a);
             }
         });
-#ifdef WS2812_PIN
         showStatus();
-#endif
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
@@ -309,6 +309,9 @@ extern "C" void app_main() {
         });
         vTaskDelay(pdMS_TO_TICKS(5000));
     }
+#endif
+#if GROUND_BENCH
+    ground_bench::run();
 #endif
     esp_log_level_set("NimBLE", ESP_LOG_WARN); // NimBLE logs every notify at INFO, a flood
     initNvs();

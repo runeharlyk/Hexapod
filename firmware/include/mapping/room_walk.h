@@ -28,15 +28,19 @@ using MapPoseBus = EventBus<socket_message_MapPose, 4, 2, 1>;
  * Nothing but goTo() starts a walk. It ends for good on every takeover the motion's inbox counts, which the control
  * task stops the robot for by itself however long a step of this task takes: a stop, a stick, another mode or gait, a
  * tilt, the mapping switched off or its map cleared, a scan older than MotionInbox::SCAN_SILENCE_MS. A scan that shows
- * no more than what covers the lidar counts as none. It ends as well on a lost place and a client that left or fell
- * silent.
+ * no more than what covers the lidar counts as none. It ends as well on a lost place, a client that left or fell silent
+ * and, if the ground sensor saw when it began, on that sensor's silence.
  */
 class RoomWalk {
   public:
     static constexpr float SPEED = 1.0f; // of the tripod gait's top speed at the neutral posture, as simulated
+    // With a ground sensor, which knows an edge met at 45 deg only 0.37 m ahead of the body's middle: from this speed
+    // the robot stops with its nearer foot before it (simulated: 0.35 m), from the top speed 2 cm past it.
+    static constexpr float WATCHING_SPEED = 0.6f;
     static constexpr int64_t LIDAR_SILENCE_US = 300000;
     static constexpr int64_t LINK_SILENCE_US = 2000000;
     static constexpr int64_t MOTION_SILENCE_US = 100000; // the IMU is read every 25 ms
+    static constexpr int64_t GROUND_SILENCE_US = 500000; // 7 looks: some 5 cm of way
     // In a row, of moves whose scan was too old once they were planned: the robot is too slow to walk by its map.
     static constexpr int MOST_LATE_MOVES = 20;
 
@@ -47,11 +51,18 @@ class RoomWalk {
 
     RoomWalk(
         Hexapod& robot, const RobotShape& shape, void (*rest)() = [] {})
-        : _robot(robot), _navigation(shape, SPEED, rest) {}
+        : _robot(robot),
+          _looksAtGround(shape.ground.has_value()),
+          _navigation(shape, shape.ground ? WATCHING_SPEED : SPEED, rest) {}
 
     /** Lidar task: a packet, and when its last byte arrived. One that finds the ring full is lost. */
     void addPacket(const ld500::Packet& packet, int64_t arrivalUs) {
         if (_on) _packets.push({packet, arrivalUs});
+    }
+
+    /** Ground sensor's task. One that finds the ring full is lost. */
+    void addLook(const GroundLook& look) {
+        if (_on) _looks.push(look);
     }
 
     /** Control task, after each tick. */
@@ -132,23 +143,19 @@ class RoomWalk {
             _navigation.restart();
             _tiles.clear();
         }
+        const bool scanned = _on && drain(nowUs);
         if (asked) {
             _robot.endRoomMove();
             _journey = *asked;
+            _journey.watched = groundSeen(nowUs);
             _lateMoves = 0;
             _navigation.goTo(asked->goal, nowUs);
             _robot.beginRoomWalk(asked->takeovers);
         }
-        const bool scanned = _on && drain(nowUs);
         // Also when no scan comes, and before a scan could ask for another move.
         guard(nowUs);
         if (scanned) takeIn(nowUs);
         publish(nowUs);
-    }
-
-    /** Mapping task: one look of a sensor at the ground ahead (RoomNavigation::addGround). */
-    void addGround(const BodyPoint* points, size_t count, int64_t timeUs) {
-        act(_navigation.addGround(points, count, timeUs));
     }
 
     const RoomNavigation& navigation() const { return _navigation; }
@@ -159,6 +166,7 @@ class RoomWalk {
         GoalOwner client;
         uint32_t takeovers = 0; // counted when it was asked for
         uint32_t id = 0;
+        bool watched = false; // the ground sensor saw as it began
     };
     struct TimedPacket {
         ld500::Packet packet;
@@ -202,6 +210,7 @@ class RoomWalk {
     void start(int64_t nowUs) {
         _packets.discard();
         _samples.discard();
+        _looks.discard();
         _packetUs = _sampleUs = _sawUs = nowUs;
         _navigation.doubtPlace();
         _completed = _takenIn = 0;
@@ -214,6 +223,7 @@ class RoomWalk {
             _navigation.addMotion(sample);
             _sampleUs = sample.timeUs;
         }
+        for (GroundLook look; _looks.pop(look);) act(_navigation.addGround(look));
         const uint32_t before = _completed;
         for (TimedPacket p; _packets.pop(p);) {
             _packetUs = p.arrivalUs;
@@ -242,6 +252,13 @@ class RoomWalk {
             endJourney(JourneyEnd::NO_SCAN);
         else if (!_walksWithoutApp && clientSilentUs(nowUs) > LINK_SILENCE_US)
             endJourney(JourneyEnd::LINK_LOST);
+        else if (_journey.watched && !groundSeen(nowUs))
+            endJourney(JourneyEnd::GROUND_UNSEEN);
+    }
+
+    bool groundSeen(int64_t nowUs) const {
+        const std::optional<int64_t> seen = _navigation.groundSeenUs();
+        return seen && nowUs - *seen <= GROUND_SILENCE_US;
     }
 
     int64_t clientSilentUs(int64_t nowUs) const {
@@ -318,6 +335,9 @@ class RoomWalk {
         {
             std::lock_guard<std::mutex> lock(_mutex);
             _status.map = mapState(nowUs);
+            _status.ground = !_looksAtGround     ? socket_message_GroundSensorState_GROUND_NO_SENSOR
+                             : groundSeen(nowUs) ? socket_message_GroundSensorState_GROUND_SEEN
+                                                 : socket_message_GroundSensorState_GROUND_UNSEEN;
             // A walk asked for since this step began has set the rest.
             if (!_asked && _journey.id != 0) {
                 _status.walk = static_cast<socket_message_RoomWalkState>(navigator.state());
@@ -338,14 +358,16 @@ class RoomWalk {
 
     static bool same(const socket_message_MappingStatus& a, const socket_message_MappingStatus& b) {
         return a.map == b.map && a.walk == b.walk && a.end == b.end && a.walk_id == b.walk_id && a.goal_x == b.goal_x &&
-               a.goal_y == b.goal_y && a.new_ways == b.new_ways && a.path_cm_count == b.path_cm_count &&
-               std::equal(a.path_cm, a.path_cm + a.path_cm_count, b.path_cm);
+               a.goal_y == b.goal_y && a.new_ways == b.new_ways && a.ground == b.ground &&
+               a.path_cm_count == b.path_cm_count && std::equal(a.path_cm, a.path_cm + a.path_cm_count, b.path_cm);
     }
 
     Hexapod& _robot;
+    const bool _looksAtGround;
     std::atomic<bool> _on {false}, _clearAsked {false}, _walksWithoutApp {false};
     SpscRing<TimedPacket, 256> _packets;  // 0.6 s
     SpscRing<MotionSample, 256> _samples; // 1.3 s
+    SpscRing<GroundLook, 8> _looks;       // 0.5 s
 
     mutable std::mutex _mutex; // from here to _published
     std::optional<Journey> _asked;
@@ -387,7 +409,8 @@ static_assert(static_cast<int>(JourneyEnd::REACHED) == socket_message_RoomWalkEn
                   static_cast<int>(JourneyEnd::NO_WAY) == socket_message_RoomWalkEnd_ROOM_WALK_NO_WAY &&
                   static_cast<int>(JourneyEnd::TOO_MANY_WAYS) == socket_message_RoomWalkEnd_ROOM_WALK_TOO_MANY_WAYS &&
                   static_cast<int>(JourneyEnd::REFUSED) == socket_message_RoomWalkEnd_ROOM_WALK_REFUSED &&
-                  static_cast<int>(JourneyEnd::MAPPING_OFF) == socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF,
+                  static_cast<int>(JourneyEnd::MAPPING_OFF) == socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF &&
+                  static_cast<int>(JourneyEnd::GROUND_UNSEEN) == socket_message_RoomWalkEnd_ROOM_WALK_GROUND_UNSEEN,
               "MappingStatus.end carries JourneyEnd by value");
 static_assert(2 * Path::MAX_CORNERS == std::size(decltype(socket_message_MappingStatus::path_cm) {}));
 

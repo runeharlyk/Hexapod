@@ -1,6 +1,7 @@
 // The map page against the stock robot, whose room (tests/fake-robot/room.ts) answers as the firmware does.
 import { expect, test, type Page } from '@playwright/test'
 import {
+  GroundSensorState,
   MapState,
   MappingStatus,
   ModeData,
@@ -124,6 +125,34 @@ test('a goal the robot refuses is shown with its reason', async ({ page }) => {
   await button(page, 'Walk there').click()
   await expect(page.getByText('Only a standing or walking robot takes a goal')).toBeVisible()
   expect(room.status.walkId).toBe(0)
+})
+
+test('says before a walk whether low things and drops are seen, and when a walk ended for it', async ({
+  page
+}) => {
+  const { robot, room } = await mapPage(page)
+  const risks = page.getByRole('note', { name: 'Risks', exact: true })
+  await expect(risks).toContainText('nor a drop such as a stair')
+  await expect(risks).not.toContainText('sensor')
+
+  await button(page, 'Start mapping').click()
+  const ground = (state: GroundSensorState) =>
+    robot.set(MappingStatus, { ...room.status, ground: state })
+  ground(GroundSensorState.GROUND_SEEN)
+  await expect(risks).toContainText('sees low things and drops')
+  await page.getByLabel('x [m]').fill('1')
+  await page.getByLabel('y [m]').fill('0.5')
+  await button(page, 'Walk there').click()
+  room.walk([0, 0, 100, 50])
+
+  ground(GroundSensorState.GROUND_UNSEEN)
+  room.end(RoomWalkEnd.ROOM_WALK_GROUND_UNSEEN)
+  await expect(walk(page)).toHaveText(
+    'Stopped: the sensor that looks at the ground ahead fell silent.'
+  )
+  await expect(risks).toContainText('sees nothing now')
+  await expect(risks).toContainText('nor a drop such as a stair')
+  await expect(button(page, 'Walk there')).toBeEnabled()
 })
 
 test('takes no goal while the robot does not know its place', async ({ page }) => {

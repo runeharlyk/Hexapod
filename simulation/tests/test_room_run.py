@@ -23,3 +23,16 @@ def test_a_robot_carried_in_its_walk_keeps_its_place():
     result = Run("carried_near", 0, goals=2).go()
     assert [g.end for g in result.goals] == ["REACHED", "REACHED"]
     assert result.place_error["worst"] < 0.10
+
+
+def test_with_the_ground_sensor_the_same_box_is_walked_round():
+    result = Run("low_seen", 0, goals=1).go()
+    assert result.goals[0].end == "REACHED"
+    assert result.touches == []
+
+
+def test_a_robot_with_the_ground_sensor_stays_upstairs():
+    result = Run("stair", 3).go()
+    assert result.goals[0].end != "REACHED"  # there is no way
+    assert result.goals[1].end == "REACHED"  # and back it walks
+    assert result.tilt_deg < 3

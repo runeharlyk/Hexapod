@@ -1,5 +1,6 @@
 import type { Readable } from 'svelte/store'
 import {
+  GroundSensorState,
   MapState,
   MappingCommand,
   RoomWalkEnd,
@@ -49,7 +50,21 @@ export const WALK_ENDS: Record<RoomWalkEnd, string> = {
     'Stopped: one way after the other turned out not to lead to the goal.',
   [RoomWalkEnd.ROOM_WALK_REFUSED]: 'Stopped: the robot refused a move.',
   [RoomWalkEnd.ROOM_WALK_MAPPING_OFF]: 'Stopped: the mapping was switched off.',
+  [RoomWalkEnd.ROOM_WALK_GROUND_UNSEEN]:
+    'Stopped: the sensor that looks at the ground ahead fell silent.',
   [RoomWalkEnd.UNRECOGNIZED]: 'Stopped, for a reason this app does not know.'
+}
+
+const BLIND_TO_GROUND =
+  'The robot does not see glass, nor what is lower than its lidar, nor a drop such as a stair, so stay near the switch.'
+
+/** What a walk may run into or down, to be read before one starts. */
+export const WALK_RISKS: Record<GroundSensorState, string> = {
+  [GroundSensorState.GROUND_NO_SENSOR]: BLIND_TO_GROUND,
+  [GroundSensorState.GROUND_SEEN]:
+    'The robot sees low things and drops ahead of it, but not glass, and an edge that runs along its way too late. Close off stairs, and stay near the switch.',
+  [GroundSensorState.GROUND_UNSEEN]: `The sensor that looks at the ground ahead sees nothing now. ${BLIND_TO_GROUND}`,
+  [GroundSensorState.UNRECOGNIZED]: BLIND_TO_GROUND
 }
 
 const UNDER_WAY: Partial<Record<RoomWalkState, string>> = {

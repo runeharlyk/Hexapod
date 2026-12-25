@@ -1,16 +1,10 @@
 #pragma once
 
 #include <algorithm>
+#include <board.h>
 #include <platform_shared/api.pb.h>
 #include <peripherals/compass.h>
 #include <template/state_result.h>
-
-#ifndef SDA_PIN
-#define SDA_PIN 47
-#endif
-#ifndef SCL_PIN
-#define SCL_PIN 21
-#endif
 
 using PeripheralSettings = api_PeripheralSettings;
 
@@ -19,8 +13,8 @@ constexpr int32_t I2C_MAX_FREQUENCY = 400000;
 
 inline PeripheralSettings PeripheralSettings_defaults() {
     PeripheralSettings settings = api_PeripheralSettings_init_zero;
-    settings.sda = SDA_PIN;
-    settings.scl = SCL_PIN;
+    settings.sda = board::BOARD.servoBus.sda;
+    settings.scl = board::BOARD.servoBus.scl;
     settings.frequency = 400000;
     return settings;
 }

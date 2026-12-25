@@ -1,15 +1,15 @@
 #pragma once
 
 #include <mapping/distance_field.h>
-#include <mapping/level_frame.h>
+#include <mapping/ground_watch.h>
 #include <mapping/localizer.h>
 #include <mapping/motion_history.h>
 #include <mapping/navigator.h>
 #include <mapping/obstacle_layer.h>
 #include <mapping/path_planner.h>
 #include <mapping/scan.h>
-#include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace mapping {
 
@@ -17,16 +17,12 @@ struct RobotShape {
     LidarMount lidar;
     Clearance clearance;
     Footprint footprint;
-};
-
-/** A point in the body frame, from a sensor that looks at the ground. */
-struct BodyPoint {
-    float x = 0, y = 0, z = 0;
+    std::optional<GroundMount> ground; // none without the sensor
 };
 
 /**
- * Mapping, place and way together, as one task runs them: it is told the body's motion, the lidar's packets and what
- * looks at the ground, and asks for goal moves in return. About 1.3 MB, for PSRAM.
+ * Mapping, place and way together, as one task runs them: it is told the body's motion, the lidar's packets and the
+ * ground sensor's looks, and asks for goal moves in return. About 1.5 MB, for PSRAM.
  */
 class RoomNavigation {
   public:
@@ -42,6 +38,7 @@ class RoomNavigation {
           _footprint(shape.footprint),
           _rest(rest),
           _builder(shape.lidar),
+          _watch(shape.ground.value_or(GroundMount {}), shape.footprint),
           _navigator(shape.footprint, speed),
           _before(_navigator) {
         restart();
@@ -65,23 +62,18 @@ class RoomNavigation {
         return _builder.add(packet, arrivalUs, _motion, _scan);
     }
 
-    /** One look of a sensor at the ground ahead. What it asks for is to be done at once. */
-    MotionRequest addGround(const BodyPoint* points, size_t count, int64_t timeUs) {
-        if (_localizer.tracking() != Tracking::TRACKING || !_motion.covers(timeUs, ScanBuilder::MOTION_SLACK_US))
-            return {};
-        const MotionSample then = _motion.interpolate(timeUs);
-        const LevelFrame level(then);
-        const Pose robot = _localizer.pose(then.odometry);
-        int inTheWay = 0;
-        for (size_t i = 0; i < count; i++) {
-            const Point at = level.horizontal(points[i].x, points[i].y, points[i].z);
-            const float height = then.height + level.rise(points[i].x, points[i].y, points[i].z);
-            _low.observe(robot * at, height);
-            inTheWay += std::fabs(height) > ObstacleLayer::STEP_M && _navigator.inStrip(at);
-        }
-        const bool stop = _navigator.state() == NavigationState::WALKING && inTheWay >= GROUND_HAZARD;
-        return stop ? _navigator.avoid(timeUs) : MotionRequest {};
+    /** One look of the ground sensor. What it asks for is to be done at once. */
+    MotionRequest addGround(const GroundLook& look) {
+        if (!_motion.covers(look.timeUs, ScanBuilder::MOTION_SLACK_US)) return {};
+        const MotionSample then = _motion.interpolate(look.timeUs);
+        std::optional<Pose> robot;
+        if (_localizer.tracking() == Tracking::TRACKING) robot = _localizer.pose(then.odometry);
+        return _watch.take(look, then, robot, _navigator, _low) ? _navigator.avoidGround(look.timeUs)
+                                                                : MotionRequest {};
     }
+
+    /** When the ground sensor last saw the floor right ahead of the robot. */
+    std::optional<int64_t> groundSeenUs() const { return _watch.seenUs(); }
 
     /** Takes in the scan completed last, and says what the robot is to do. `motion` is the state of its goal moves. */
     MotionRequest update(int64_t nowUs, GoalState motion) {
@@ -117,8 +109,6 @@ class RoomNavigation {
     Work lastWork() const { return _work; }
 
   private:
-    static constexpr int GROUND_HAZARD = 2; // points
-
     const Clearance _clearance;
     const Footprint _footprint;
     void (*const _rest)();
@@ -127,6 +117,7 @@ class RoomNavigation {
     ScanBuilder _builder;
     Scan _scan;
     Localizer _localizer;
+    GroundWatch _watch;
     ObstacleLayer _low;
     DistanceField _field; // of the planner and of the search for a lost place, never both at once
     PathPlanner _planner;

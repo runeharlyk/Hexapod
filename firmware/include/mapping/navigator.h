@@ -40,6 +40,7 @@ enum class JourneyEnd : uint8_t {
     TOO_MANY_WAYS, // one way after the other turned out not to lead there
     REFUSED,       // by the motion
     MAPPING_OFF,
+    GROUND_UNSEEN, // the sensor that looked at the ground ahead fell silent
 };
 
 /** What the navigator asks of the motion: a goal move, or the end of the one under way. */
@@ -58,7 +59,8 @@ struct Footprint {
 /**
  * Walks to a place on the map with the robot's own goal moves, one turn or straight walk at a time: each starts from
  * where the map says the robot is, and a new way is planned before each, so neither the odometry's drift nor what has
- * changed in the room adds up. The robot walks forwards only, into what its sensors look at.
+ * changed in the room adds up. The robot walks forwards, into what its sensors look at, but for one short move back
+ * over the floor it came by, after it has stopped before something on the ground.
  */
 class Navigator {
   public:
@@ -70,6 +72,11 @@ class Navigator {
     // The way walked between a scan's first return and the robot at rest, and some to spare.
     static constexpr float STOP_AHEAD_M = 0.12f;
     static constexpr float SIDE_MARGIN_M = 0.03f;
+    // More for what the ground sensor saw: near the feet it looks at half the body's width, and an edge of the floor
+    // met askew is nearer beside that than in it, by this much at 45 deg.
+    static constexpr float ASKEW_M = 0.10f;
+    // Back from an edge or a low thing, so that the feet, which sweep a circle as the robot turns, are clear of it.
+    static constexpr float BACK_OFF_M = 0.15f;
     static constexpr int HAZARD_RETURNS = 3;     // fewer in the strip are noise
     static constexpr int64_t REST_US = 1200000;  // after a stop, for the map to take in what stopped it
     static constexpr int64_t RETRY_US = 2000000; // between looks for a way while there is none
@@ -95,6 +102,7 @@ class Navigator {
         _end = JourneyEnd::NONE;
         _path.count = 0;
         _everFound = _stopped = false;
+        _backOff = 0;
         _newWays = _vainMoves = 0;
     }
 
@@ -129,6 +137,7 @@ class Navigator {
             end(JourneyEnd::REACHED);
             return {};
         }
+        if (_backOff >= SHORTEST_WALK_M) return backOff(nowUs, robot);
         _lastPlan = plan(_goal, _path);
         if (_lastPlan != PlanResult::FOUND) {
             _waitUntil = nowUs + RETRY_US;
@@ -141,10 +150,7 @@ class Navigator {
             return {};
         }
         _since = nowUs;
-        _startedBy = nowUs + START_US;
-        _gained = 0;
-        _gainedUs = nowUs;
-        return nextMove(robot);
+        return nextMove(nowUs, robot);
     }
 
     /**
@@ -154,14 +160,26 @@ class Navigator {
     bool hazard(const Scan& scan) const {
         if (_state != NavigationState::WALKING) return false;
         int returns = 0;
-        for (size_t i = 0; i < scan.count; i++) returns += scan.points[i].solid && inStrip(scan.points[i].at);
+        for (size_t i = 0; i < scan.count; i++)
+            returns += scan.points[i].solid && inStrip(scan.points[i].at, STOP_AHEAD_M);
         return returns >= HAZARD_RETURNS;
     }
 
-    /** Whether a point in the level frame under the body lies in that strip. */
-    bool inStrip(const Point& p) const {
-        const float ahead = _footprint.front + std::min(STOP_AHEAD_M, _remaining);
-        return std::fabs(p.x) < _footprint.halfWidth + SIDE_MARGIN_M && p.y > 0 && p.y < ahead;
+    /** Whether something the ground sensor saw, in the level frame under the body, is in the way of the walk. */
+    bool inGroundStrip(const Point& p) const {
+        return _state == NavigationState::WALKING && !_backwards && inStrip(p, STOP_AHEAD_M + ASKEW_M);
+    }
+
+    /** The same for what it saw before and `closed` remembers of a point in that frame. */
+    template <typename Closed>
+    bool groundHazard(Closed closed) const {
+        if (_state != NavigationState::WALKING || _backwards) return false;
+        const float side = _footprint.halfWidth + SIDE_MARGIN_M;
+        const float ahead = _footprint.front + std::min(STOP_AHEAD_M + ASKEW_M, _remaining);
+        for (float y = _footprint.front; y < ahead; y += Grid::CELL_M / 2)
+            for (float x = -side; x < side; x += Grid::CELL_M / 2)
+                if (closed(Point {x, y})) return true;
+        return false;
     }
 
     /** Ends the walk under way for something in its way; the robot looks for another once it stands. */
@@ -172,7 +190,18 @@ class Navigator {
         return {.start = {}, .cancel = true, .bumped = false};
     }
 
+    /** The same for something on the ground right ahead, from which it first backs off as far as it came. */
+    MotionRequest avoidGround(int64_t nowUs) {
+        if (_state == NavigationState::WALKING) _backOff = std::min(BACK_OFF_M, _walked);
+        return avoid(nowUs);
+    }
+
   private:
+    bool inStrip(const Point& p, float stop) const {
+        const float reach = _footprint.front + std::min(stop, _remaining), y = _backwards ? -p.y : p.y;
+        return std::fabs(p.x) < _footprint.halfWidth + SIDE_MARGIN_M && y > 0 && y < reach;
+    }
+
     void end(JourneyEnd why) {
         _state = NavigationState::ENDED;
         _end = why;
@@ -194,11 +223,12 @@ class Navigator {
     MotionRequest whileMoving(int64_t nowUs, const Pose& robot, GoalState motion, bool moving) {
         if (moving) {
             const Point along = inverse(_moveFrom) * Point {robot.x, robot.y};
-            _remaining = std::max(_moveLength - along.y, 0.0f);
-            if (along.y > _gained + GAIN_M) _gained = along.y, _gainedUs = nowUs;
+            _walked = std::max(_backwards ? -along.y : along.y, 0.0f);
+            _remaining = std::max(_moveLength - _walked, 0.0f);
+            if (_walked > _gained + GAIN_M) _gained = _walked, _gainedUs = nowUs;
             if (_state == NavigationState::WALKING && _remaining > LEFT_M && nowUs - _gainedUs > STUCK_US) {
                 MotionRequest stop = avoid(nowUs);
-                stop.bumped = true;
+                stop.bumped = !_backwards;
                 return stop;
             }
             const bool offLine = _state == NavigationState::WALKING && std::fabs(along.x) > OFF_LINE_M;
@@ -219,29 +249,43 @@ class Navigator {
         _waitUntil = until;
     }
 
-    MotionRequest nextMove(const Pose& robot) {
+    MotionRequest backOff(int64_t nowUs, const Pose& robot) {
+        Goal goal;
+        goal.kind = GoalKind::FORWARD;
+        goal.speed = _speed;
+        goal.distance = -std::exchange(_backOff, 0.0f);
+        return begin(goal, nowUs, robot);
+    }
+
+    MotionRequest begin(const Goal& goal, int64_t nowUs, const Pose& robot) {
+        const bool turns = goal.kind == GoalKind::TURN;
+        _state = turns ? NavigationState::TURNING : NavigationState::WALKING;
+        _backwards = !turns && goal.distance < 0;
+        _moveFrom = robot;
+        _moveLength = _remaining = turns ? 0 : std::fabs(goal.distance);
+        _walked = _gained = 0;
+        _gainedUs = nowUs;
+        _startedBy = nowUs + START_US;
+        return {.start = goal, .cancel = false, .bumped = false};
+    }
+
+    MotionRequest nextMove(int64_t nowUs, const Pose& robot) {
         size_t next = 1;
         while (next + 1 < _path.count && distance(Point {robot.x, robot.y}, _path.corners[next]) < SHORTEST_WALK_M)
             next++;
         const Point there = inverse(robot) * _path.corners[next];
         const float way = std::hypot(there.x, there.y);
         const float bearing = std::atan2(-there.x, there.y); // counter-clockwise from the front
-        _moveFrom = robot;
         Goal goal;
         goal.speed = _speed;
         if (std::fabs(bearing) > TURN_FIRST_RAD) {
             goal.kind = GoalKind::TURN;
             goal.angle = bearing;
-            _moveLength = 0;
-            _state = NavigationState::TURNING;
         } else {
             goal.kind = GoalKind::FORWARD;
             goal.distance = std::min(way, LONGEST_WALK_M);
-            _moveLength = goal.distance;
-            _state = NavigationState::WALKING;
         }
-        _remaining = _moveLength;
-        return {.start = goal, .cancel = false, .bumped = false};
+        return begin(goal, nowUs, robot);
     }
 
     Footprint _footprint;
@@ -258,8 +302,10 @@ class Navigator {
     int64_t _waitUntil = 0;
     int64_t _startedBy = 0;
     Pose _moveFrom;
-    float _moveLength = 0, _remaining = 0;
-    float _gained = 0; // m of the walk, and when it last grew
+    bool _backwards = false;
+    float _moveLength = 0, _walked = 0, _remaining = 0;
+    float _backOff = 0; // m, to be walked before the next way is planned
+    float _gained = 0;  // m of the walk, and when it last grew
     int64_t _gainedUs = 0;
 };
 

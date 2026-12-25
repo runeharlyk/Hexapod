@@ -46,6 +46,14 @@ ServoController& started() {
     return controller;
 }
 
+// The pose reaches both boards: the control loop writes one a tick once every servo is driven.
+void writePose(ServoController& controller, float angles[NUM_SERVO], CoxaTravel travel) {
+    for (int tick = 0; tick < 2; tick++) {
+        controller.setAngles(angles, travel);
+        controller.updateServoState();
+    }
+}
+
 // The robot standing with every joint at zero except `servo` at `angle` degrees, as the control loop sends it.
 void drive(int servo, float angle) {
     ServoController& controller = started();
@@ -53,8 +61,7 @@ void drive(int servo, float angle) {
     float angles[NUM_SERVO] = {};
     for (int leg = 0; leg < 6; leg++) angles[leg * 3 + 2] = -90.0f; // tibia at its servo centre
     angles[servo] = servo % 3 == 2 ? angle - 90.0f : angle;
-    controller.setAngles(angles, CoxaTravel::SERVO);
-    controller.updateServoState();
+    writePose(controller, angles, CoxaTravel::SERVO);
 }
 
 } // namespace
@@ -280,8 +287,7 @@ void test_the_trained_travel_holds_the_coxa_at_31_5_deg() {
     angles[0] = 45.0f;
     angles[9] = -45.0f;
     angles[1] = 45.0f;
-    controller.setAngles(angles, CoxaTravel::TRAINED);
-    controller.updateServoState();
+    writePose(controller, angles, CoxaTravel::TRAINED);
     TEST_ASSERT_EQUAL_INT(CENTRE + 63, offCount(RIGHT_BOARD, 8)); // 31.5 deg at 2 counts per degree
     TEST_ASSERT_EQUAL_INT(CENTRE - 63, offCount(LEFT_BOARD, 8));
     TEST_ASSERT_EQUAL_INT(CENTRE + 45 * CONVERSION, offCount(RIGHT_BOARD, 9)); // the femur is no coxa

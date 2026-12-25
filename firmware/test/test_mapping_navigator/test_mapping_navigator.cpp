@@ -104,6 +104,48 @@ void test_something_ahead_ends_the_walk_and_a_new_way_is_sought() {
     TEST_ASSERT_EQUAL(plans + 1, play.plans);
 }
 
+// Its feet sweep a circle as it turns, so it first goes back from what the ground sensor showed, no farther than it
+// came.
+void test_before_a_thing_on_the_ground_it_backs_off_over_the_floor_it_came_by() {
+    for (const float came : {0.60f, 0.08f, 0.0f}) {
+        Play play;
+        play.way = {{0, 3}};
+        play.go({0, 3});
+        play.motion = GoalState::RUNNING;
+        play.look();
+        play.robot.y = came;
+        play.look();
+        TEST_ASSERT_TRUE(play.navigator.avoidGround(play.nowUs).cancel);
+        play.motion = GoalState::CANCELLED;
+        play.nowUs += Navigator::REST_US;
+        const int plans = play.plans;
+        MotionRequest request = play.look();
+        TEST_ASSERT_TRUE(request.start.has_value());
+        if (came > 0) {
+            TEST_ASSERT_EQUAL(plans, play.plans);
+            TEST_ASSERT_EQUAL(int(GoalKind::FORWARD), int(request.start->kind));
+            TEST_ASSERT_FLOAT_WITHIN(1e-4f, -std::min(came, Navigator::BACK_OFF_M), request.start->distance);
+            play.motion = GoalState::RUNNING;
+            play.look();
+            // Now what comes up from behind counts, and what lies ahead does not.
+            Scan scan;
+            while (scan.count < 3) scan.points[scan.count++] = {.at = {0, 0.24f}, .solid = true};
+            TEST_ASSERT_FALSE(play.navigator.hazard(scan));
+            TEST_ASSERT_FALSE(play.navigator.inGroundStrip({0, 0.24f}));
+            for (size_t i = 0; i < scan.count; i++) scan.points[i].at.y = -0.24f;
+            TEST_ASSERT_TRUE(play.navigator.hazard(scan));
+            play.robot.y += request.start->distance;
+            play.motion = GoalState::REACHED;
+            play.look();
+            request = play.look();
+        }
+        TEST_ASSERT_EQUAL(plans + 1, play.plans);
+        TEST_ASSERT_TRUE(request.start.has_value());
+        TEST_ASSERT_GREATER_THAN_FLOAT(0, request.start->distance);
+        TEST_ASSERT_EQUAL(1, play.navigator.newWays());
+    }
+}
+
 // The walk ends 0.10 m on, before the wall the scan shows.
 void test_what_lies_past_the_walks_end_does_not_stop_it() {
     Play play;
@@ -112,8 +154,15 @@ void test_what_lies_past_the_walks_end_does_not_stop_it() {
     play.motion = GoalState::RUNNING;
     play.robot.y = 0.09f;
     play.look();
-    TEST_ASSERT_TRUE(play.navigator.inStrip({0, 0.22f}));
-    TEST_ASSERT_FALSE(play.navigator.inStrip({0, 0.25f}));
+    const auto shown = [&](float y) {
+        Scan scan;
+        while (scan.count < 3) scan.points[scan.count++] = {.at = {0, y}, .solid = true};
+        const auto ground = [y](const Point& p) { return std::fabs(p.y - y) < 0.013f; };
+        TEST_ASSERT_EQUAL(play.navigator.hazard(scan), play.navigator.groundHazard(ground));
+        return play.navigator.hazard(scan);
+    };
+    TEST_ASSERT_TRUE(shown(0.22f));
+    TEST_ASSERT_FALSE(shown(0.25f));
 }
 
 void test_a_walk_that_gets_nowhere_ends_as_a_bump() {
@@ -275,6 +324,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_it_turns_to_the_way_and_walks_it_in_pieces);
     RUN_TEST(test_something_ahead_ends_the_walk_and_a_new_way_is_sought);
+    RUN_TEST(test_before_a_thing_on_the_ground_it_backs_off_over_the_floor_it_came_by);
     RUN_TEST(test_what_lies_past_the_walks_end_does_not_stop_it);
     RUN_TEST(test_a_walk_that_gets_nowhere_ends_as_a_bump);
     RUN_TEST(test_a_walk_that_settles_at_its_end_is_no_bump);

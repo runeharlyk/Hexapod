@@ -9,6 +9,7 @@
 #include <mutex>
 #include <new>
 
+#include <ground/ground_service.h>
 #include <hexapod.h>
 #include <lidar/lidar_service.h>
 #include <mapping/room_walk.h>
@@ -27,24 +28,27 @@
 
 /**
  * The robot's mapping on a task of its own, on core 0 below everything there but the idle task: a scan costs it far
- * more than a tick of the control loop lasts. The map, some 1.4 MB, and the task are made when a client first starts
+ * more than a tick of the control loop lasts. The map, some 1.6 MB, and the task are made when a client first starts
  * the mapping, in PSRAM, so the task must never touch flash.
  */
 class MappingService {
   public:
-    MappingService(Hexapod &robot, LidarService &lidar) : _robot(robot), _lidar(lidar) {}
+    MappingService(Hexapod &robot, LidarService &lidar, GroundService &ground)
+        : _robot(robot), _lidar(lidar), _ground(ground) {}
 
     // From any task. False when there is no memory for the map.
     bool start() {
         if (!make()) return false;
         _walk.load()->setMapping(true);
         _lidar.setMapping(true);
+        lookAtGround(true);
         wake();
         return true;
     }
 
     void stop() {
         _lidar.setMapping(false);
+        lookAtGround(false);
         if (mapping::RoomWalk *walk = _walk) walk->setMapping(false);
         wake();
     }
@@ -96,10 +100,22 @@ class MappingService {
         if (mapping::RoomWalk *walk = _walk) walk->addPacket(packet, arrivalUs);
     }
 
+    // The ground sensor's task.
+    void addLook(const mapping::GroundLook &look) {
+        if (mapping::RoomWalk *walk = _walk) walk->addLook(look);
+    }
+
   private:
     static constexpr const char *TAG = "Mapping";
     static constexpr uint32_t STACK = 8192;
     static constexpr TickType_t LOOK = pdMS_TO_TICKS(10);
+
+    void lookAtGround(bool looks) {
+        if constexpr (GroundService::FITTED) {
+            std::lock_guard<std::mutex> lock(_making);
+            _ground.setMapping(looks);
+        }
+    }
 
     bool make() {
         std::lock_guard<std::mutex> lock(_making);
@@ -120,10 +136,16 @@ class MappingService {
             ESP_LOGE(TAG, "no %u bytes of PSRAM for the map", (unsigned)sizeof(mapping::RoomWalk));
             return false;
         }
-        const mapping::RobotShape shape {.lidar = {.x = LIDAR_X_MM / 1000.0f,
-                                                   .y = LIDAR_Y_MM / 1000.0f,
-                                                   .z = LIDAR_Z_MM / 1000.0f,
-                                                   .zeroDeg100 = LIDAR_MOUNTING_DEG * 100}};
+        mapping::RobotShape shape {.lidar = {.x = LIDAR_X_MM / 1000.0f,
+                                             .y = LIDAR_Y_MM / 1000.0f,
+                                             .z = LIDAR_Z_MM / 1000.0f,
+                                             .zeroDeg100 = LIDAR_MOUNTING_DEG * 100}};
+        if constexpr (GroundService::FITTED)
+            shape.ground = mapping::GroundMount {.x = TOF_X_MM / 1000.0f,
+                                                 .y = TOF_Y_MM / 1000.0f,
+                                                 .z = TOF_Z_MM / 1000.0f,
+                                                 .down = TOF_DOWN_DEG * mapping::PI / 180,
+                                                 .quarterTurns = TOF_QUARTER_TURNS};
         // A search lasts seconds; the idle task, which the task watchdog watches, gets a turn within it.
         auto *walk = new (memory) mapping::RoomWalk(_robot, shape, [] { vTaskDelay(1); });
         walk->setWalksWithoutApp(_walksWithoutApp);
@@ -147,6 +169,7 @@ class MappingService {
 
     Hexapod &_robot;
     LidarService &_lidar;
+    GroundService &_ground;
     std::mutex _making;
     bool _walksWithoutApp = false;
     std::atomic<mapping::RoomWalk *> _walk {nullptr};

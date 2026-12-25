@@ -16,6 +16,10 @@ struct Clearance {
     // The outer feet's circle in the new robot's walk, 0.27 m, and 3 cm for how well it keeps to its way.
     float needed = 0.30f; // m; no way leads nearer to an obstacle
     float wished = 0.45f; // m; nearer than this the way costs more
+    // The same as `needed`, to where the floor ends. The ground sensor knows a stretch of an edge at a time and sees an
+    // edge that runs along the way too late. A way that keeps this far from the end of the known stretch meets the rest
+    // at 45 deg or more.
+    float fromDrop = 0.50f;
 };
 
 struct Path {
@@ -46,17 +50,24 @@ class PathPlanner {
     PlanResult plan(const OccupancyMap& map, const ObstacleLayer& low, const Clearance& clearance, const Point& robot,
                     const Point& goal, DistanceField& field, Path& path) {
         const Cell margin {map.low().column - 1, map.low().row - 1}, far {map.high().column + 1, map.high().row + 1};
-        field.compute(margin, far, [&](Cell c) { return !map.free(c) || low.closed(c); });
+        _anyDrop = false;
+        field.compute(margin, far, [&](Cell c) {
+            _anyDrop |= low.drop(c);
+            return !map.free(c) || low.closed(c);
+        });
+        if (_anyDrop) _drops.compute(margin, far, [&](Cell c) { return low.drop(c); });
         _field = &field;
         _low = margin, _high = far;
         _needed = static_cast<int>(std::ceil(clearance.needed / DistanceField::STEP_M));
         _wished = static_cast<int>(std::ceil(clearance.wished / DistanceField::STEP_M));
+        _dropNeeded = static_cast<int>(std::ceil(clearance.fromDrop / DistanceField::STEP_M));
         _cornered = (_needed + _wished) / 2;
         _start = Grid::cellAt(robot);
         const Cell target = Grid::cellAt(goal);
         path.count = 0;
-        if (!within(target) || !within(_start) || field.steps(target) < _needed) return PlanResult::GOAL_CLOSED;
+        if (!within(target) || !within(_start) || steps(target) < _needed) return PlanResult::GOAL_CLOSED;
         _startSteps = std::max<int>(field.steps(_start), 1);
+        _startDropSteps = _anyDrop ? std::max<int>(_drops.steps(_start), 1) : 0;
         const PlanResult searched = search(target);
         return searched == PlanResult::FOUND ? follow(robot, goal, target, path) : searched;
     }
@@ -77,18 +88,24 @@ class PathPlanner {
     }
 
     bool open(Cell c) const {
-        const int steps = _field->steps(c);
-        if (steps >= _needed) return true;
+        if (steps(c) >= _needed) return true;
         constexpr int LEAVE = static_cast<int>(LEAVE_M / Grid::CELL_M);
         const int dc = c.column - _start.column, dr = c.row - _start.row;
-        return steps >= _startSteps && dc * dc + dr * dr <= LEAVE * LEAVE;
+        return dc * dc + dr * dr <= LEAVE * LEAVE && _field->steps(c) >= std::min(_startSteps, _needed) &&
+               (!_anyDrop || _drops.steps(c) >= std::min(_startDropSteps, _dropNeeded));
+    }
+
+    // To what the robot must keep `_needed` steps from, a drop being that much nearer than it is.
+    int steps(Cell c) const {
+        const int free = _field->steps(c);
+        return _anyDrop ? std::min(free, std::max(_drops.steps(c) - (_dropNeeded - _needed), 0)) : free;
     }
 
     // A step's cost in tenths of its length: up to four times as much where the robot barely fits.
     int factor(Cell c) const {
-        const int steps = _field->steps(c);
-        if (steps >= _wished) return 10;
-        return 10 + 30 * (_wished - std::max(steps, _needed)) / std::max(_wished - _needed, 1);
+        const int room = steps(c);
+        if (room >= _wished) return 10;
+        return 10 + 30 * (_wished - std::max(room, _needed)) / std::max(_wished - _needed, 1);
     }
 
     static uint32_t atLeast(Cell a, Cell b) {
@@ -134,12 +151,12 @@ class PathPlanner {
         int least = _cornered;
         while (!(at == target)) {
             const Cell next = downhill(at);
-            least = std::min<int>(least, _field->steps(next));
+            least = std::min(least, steps(next));
             if (!(corner == at) && !straight(corner, next, least)) {
                 if (path.count == Path::MAX_CORNERS - 1) return PlanResult::TOO_COMPLEX;
                 path.corners[path.count++] = Grid::centre(last);
                 corner = last;
-                least = std::min<int>({_cornered, _field->steps(corner), _field->steps(next)});
+                least = std::min({_cornered, steps(corner), steps(next)});
             }
             last = at = next;
         }
@@ -167,13 +184,15 @@ class PathPlanner {
 
     bool straight(Cell from, Cell to, int least) const {
         bool clear = true;
-        Grid::line(from, to, [&](Cell c) { return clear = _field->steps(c) >= least || c == from; });
+        Grid::line(from, to, [&](Cell c) { return clear = steps(c) >= least || c == from; });
         return clear;
     }
 
     const DistanceField* _field = nullptr;
     Cell _low, _high, _start;
-    int _needed = 0, _wished = 0, _startSteps = 0;
+    DistanceField _drops; // of the drops alone, if there is any
+    bool _anyDrop = false;
+    int _needed = 0, _wished = 0, _dropNeeded = 0, _startSteps = 0, _startDropSteps = 0;
     int _cornered = 0; // how near a corner may be cut, to stop and turn less often
     std::array<uint32_t, Grid::CELLS> _cost {};
     std::array<Entry, QUEUE> _queue {};
