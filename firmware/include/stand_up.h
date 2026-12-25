@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <leg_design.h>
 
 // How the new robot stands up from limp servos: the legs go out over the feet's places, just above the floor, are set
@@ -17,6 +18,7 @@ class StandUp {
         _running = true;
     }
     void end() { _running = false; }
+    /** On any task; the rest is the control task's. */
     bool running() const { return _running; }
     void step(float dt) {
         _seconds += dt;
@@ -39,5 +41,5 @@ class StandUp {
     }
 
     float _seconds = 0;
-    bool _running = false;
+    std::atomic<bool> _running {false};
 };

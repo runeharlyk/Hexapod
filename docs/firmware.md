@@ -154,6 +154,7 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   `STAND`, `WALK`, `WALK_NN` and `ANIMATE` write all 18 on their first tick, as a stand-up from `DEACTIVATED` always did.
   On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the feet are spread just above the floor for 0.8 s and set down in 0.3 s, and the body rises over them in 1 s.
   The mode is reported at once and takes over from the neutral stand, with the sticks, the posture, the goal or the play that arrived meanwhile; limp servos end a goal under way.
+  A walk over the map is refused until the robot is up, and one asked for before is over (`SERVOS`).
 - `IDLE` keeps the boards powered and computes no pose.
   Entered from a mode that drives the servos, every servo holds the pulse it had when the motion stopped and the first write after it moves nothing else; activated from `DEACTIVATED`, every servo stays limp until a joint or the centring writes it.
   Two writes are taken in IDLE alone, through `MotionInbox` and by the control task: a joint dragged on the app's 3D model (`JointAngleData`, `Message` 212) and the calibration page's "Centre all servos" (`ServoCentreRequest`, request 82).
