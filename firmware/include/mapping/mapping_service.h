@@ -72,6 +72,9 @@ class MappingService {
     void clientHeard(GoalOwner client) {
         if (mapping::RoomWalk *walk = _walk) walk->clientHeard(client);
     }
+    void clientGone(GoalOwner client) {
+        if (mapping::RoomWalk *walk = _walk) walk->clientGone(client);
+    }
 
     void status(socket_message_MappingStatus &out) const {
         if (const mapping::RoomWalk *walk = _walk)
