@@ -446,9 +446,11 @@ All but `mapping_service.h` is headers without ESP-IDF, so the host tests and th
 - `localizer.h` with `scan_matcher.h` corrects the odometry's pose by each scan.
   What a scan does not show, such as the way along a bare corridor, stays as the odometry tells.
   While the scans keep pulling the pose away from the odometry, which is a robot that is carried or held, the odometry counts less and nothing is drawn.
+  Once the robot has turned itself on the spot, all of a scan is drawn only every 10 s or after 5 cm, and the scans in between add only what was never seen: drawn as often as otherwise, a robot that looks to and fro makes its map and its place creep.
   After the robot was blind, in a mode that neither stands nor walks or without scans, its place counts as in doubt: nothing is drawn and no goal taken until five scans in a row agree with the map, and where they do not the place is lost.
 - `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
 - `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else and 0.50 m to a drop; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
+  It also knows on which cells that sensor saw the floor.
 - `navigator.h` walks the way with the robot's goal moves, plans again before each, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s for a bump.
 
 The lidar's place in the body frame is a build flag in mm, `LIDAR_X_MM`, `LIDAR_Y_MM` and `LIDAR_Z_MM` (0, -50 and 80), and its direction `LIDAR_MOUNTING_DEG`.
@@ -469,9 +471,19 @@ A VL53L5CX in the front of the body looks 25 deg down at what the lidar passes o
 
 A walk that began with the sensor seeing ends when no look has shown the floor for 0.5 s; it can be started again without, and `MappingStatus.ground` tells the app to say so.
 Near the feet the sensor sees less than the robot's width, so the outer feet can touch the end of a low box that it did not see from farther off.
-**An edge the robot has not seen before, and meets at less than some 35 deg to its way, is seen too late:** the foot next to it comes down up to 6 cm past it, and at 20 deg the simulated robot tipped over the stair in 2 of 3 walks.
-The planner's 0.50 m keep the robot from running along an edge of which it knows a stretch, but not along one it knows nothing of; close off stairs.
-It is not counted on to see glass.
+An edge met at less than some 35 deg to the way would for that reason be seen only once the foot next to it had passed it, so the robot walks on no floor that it has not seen:
+
+- A walk goes only as far as all the floor its feet can touch, 0.24 m to either side of its middle, was seen by the sensor or stood on (`RoomNavigation::floorAhead`).
+  With less than 0.10 m of that ahead the robot turns to one side and the other to look, and goes on.
+- Floor seen stays known until the map is cleared or the place on it is in doubt, so the second way over it takes no longer than without the looks.
+- Floor that no look shows is closed, and another way sought.
+- Every move is judged by the floor known as it begins, one back from an edge and the second half of a look round included.
+- Where it is set down, the robot takes the circle of its feet for floor, as it cannot look there without turning: set it down with 0.25 m of floor all round.
+  With a drop seen within that circle it does not turn; it first goes straight back, if it has seen the floor behind it.
+- `no_open_stairs` in the mapping settings switches all this off, for a home without a drop.
+  Then an edge met at a flat angle is seen too late: the simulated robot tipped over a stair met at 20 deg.
+
+It is not counted on to see glass, and none of this has been tried on a robot; close off stairs until it has.
 
 Its place is a build flag in mm, `TOF_X_MM`, `TOF_Y_MM` and `TOF_Z_MM` (0, 117 and 2, the new body's), its angle `TOF_DOWN_DEG`, and `TOF_QUARTER_TURNS` how it is turned about its line of sight (`mapping::GroundMount`).
 To try one on the present board, wire a module to 3V3 and GND, SDA to GPIO 4 and SCL to GPIO 5, the camera's bus, and LPn to GPIO 41.
@@ -484,7 +496,7 @@ To try one on the present board, wire a module to 3V3 and GND, SDA to GPIO 4 and
 - `map_pose` is a stream, once for each scan taken in: the place, the map's version and what the scan cost in time.
   The task takes the newest scan whenever it is done with the one before, so its rate follows from its speed; `scans_missed` counts the revolutions it left out.
 - `MapTilesGet` answers with the tiles of the map that changed since a version, twelve at most, so the map never goes out unasked.
-- `mapping_settings` is a settings topic with one switch, `walk_without_app`.
+- `mapping_settings` is a settings topic with two switches, `walk_without_app` and `no_open_stairs`.
 
 ### Walking by itself
 

@@ -295,7 +295,8 @@
    "value": "2 string"
   },
   "api.MappingSettings": {
-   "walk_without_app": "1 bool"
+   "walk_without_app": "1 bool",
+   "no_open_stairs": "2 bool"
   },
   "api.PeripheralSettings": {
    "sda": "1 int32",

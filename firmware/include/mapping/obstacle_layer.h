@@ -9,8 +9,9 @@
 namespace mapping {
 
 /**
- * What stands too low for the lidar, or where the floor ends, seen by another sensor, and where the robot met something
- * that none showed. Kept beside the lidar's map, whose beams pass over these cells and would clear them.
+ * What another sensor sees of the floor: where it is, where it ends, and what stands on it too low for the lidar; and
+ * where the robot met something that no sensor showed. Kept beside the lidar's map, whose beams pass over these cells
+ * and would clear them.
  */
 class ObstacleLayer {
   public:
@@ -20,6 +21,7 @@ class ObstacleLayer {
     void clear() {
         _cells.fill(0);
         _drops.reset();
+        _floor.reset();
     }
 
     /** `drop` says that the floor ends there, which counts with evidence of a hazard. */
@@ -28,6 +30,7 @@ class ObstacleLayer {
         int8_t& cell = _cells[Grid::index(c)];
         if (cell == BUMPED) return;
         cell = static_cast<int8_t>(std::clamp(cell + evidence, 0, LIMIT));
+        if (evidence > 0) _floor.reset(Grid::index(c));
         if (drop)
             _drops.set(Grid::index(c));
         else if (cell == 0)
@@ -47,11 +50,18 @@ class ObstacleLayer {
     /** Closed as the floor ends there. */
     bool drop(Cell c) const { return closed(c) && _drops.test(Grid::index(c)); }
 
+    /** The floor is there: seen, or stood on. */
+    void seeFloor(Cell c) {
+        if (Grid::contains(c) && _cells[Grid::index(c)] == 0) _floor.set(Grid::index(c));
+    }
+    bool floorSeen(Cell c) const { return Grid::contains(c) && _floor.test(Grid::index(c)); }
+    void forgetFloor() { _floor.reset(); }
+
   private:
     static constexpr int8_t BUMPED = 127;
 
     std::array<int8_t, Grid::CELLS> _cells {};
-    std::bitset<Grid::CELLS> _drops;
+    std::bitset<Grid::CELLS> _drops, _floor;
 };
 
 } // namespace mapping

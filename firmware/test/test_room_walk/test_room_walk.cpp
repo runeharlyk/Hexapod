@@ -17,6 +17,7 @@
 #include <lidar_room.h>
 #include <imu_frame.h>
 #include <mapping/room_walk.h>
+#include <settings/mapping_settings.h>
 #include <virtual_robot.h>
 
 using namespace mapping;
@@ -129,13 +130,14 @@ struct World {
         TEST_ASSERT_EQUAL(socket_message_MapState_MAP_TRACKING, walk->status().map);
     }
 
-    /** On its way up the room, well within its first move of 1 m. */
+    /** On its way up the room, well within its first move: of 1 m, or as far as it saw the floor when it looked round.
+     */
     void walkUp() {
         standOnTheMap();
         TEST_ASSERT_EQUAL(202, walk->goTo({0, 1.8f}, APP).status);
-        until([&] { return robot.odometry().y > 0.15f; }, 6);
+        until([&] { return robot.odometry().y > 0.15f; }, groundRuns ? 25 : 6);
         TEST_ASSERT_TRUE(moving());
-        TEST_ASSERT_EQUAL(1, goalMoves);
+        if (!groundRuns) TEST_ASSERT_EQUAL(1, goalMoves);
     }
 
     /** The walk is over for that reason, the robot stands, and neither starts again in what follows. */
@@ -213,6 +215,20 @@ void test_a_goal_from_the_app_is_walked_to_and_the_robot_then_stands() {
     w.run(5);
     TEST_ASSERT_EQUAL(moves, w.goalMoves);
     TEST_ASSERT_FALSE(w.moving());
+}
+
+// The scans and the ground's measurements are placed with it; a raised body has them farther below it.
+void test_the_map_gets_the_height_of_the_body_above_its_feet() {
+    World& w = newWorld();
+    for (const float slider : {0.0f, -0.5f, 0.3f}) { // counts downwards
+        w.appHeight = slider;
+        w.robot.setMode(MOTION_STATE::STAND);
+        w.run(3);
+        float lowest = 0;
+        for (const auto& foot : w.robot.bodyState().feet) lowest = std::min(lowest, foot[2]);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, bodyHeightMm(slider), w.robot.bodyState().zm);
+        TEST_ASSERT_FLOAT_WITHIN(0.001f, (-lowest - bodyHeightMm(slider)) / 1000, w.height);
+    }
 }
 
 void test_no_walk_starts_without_a_goal() {
@@ -640,32 +656,69 @@ void test_the_status_goes_out_on_a_change_alone() {
     TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.pushes.back().end);
 }
 
-void test_a_stair_across_the_room_is_not_walked_down() {
-    World& w = newWorld(GroundMount {});
-    constexpr float EDGE = 1.0f;
-    w.ground = [](float, float y) { return y > EDGE ? -0.18f : 0; };
+/** Past the edge of a stair down that starts `EDGE` ahead of the robot and runs `slope` up for each metre right. */
+struct Stair {
+    static constexpr float EDGE = 1.0f;
+    float slope;
+    float past(const Point& p) const { return (p.y - EDGE - slope * p.x) / std::hypot(1.0f, slope); }
+    float ground(float x, float y) const { return past({x, y}) > 0 ? -0.18f : 0; }
+};
+
+/** Sends the robot past the stair and returns how far a standing foot came past its edge, at most. */
+float farthestFoot(World& w, const Stair& stair, const Point& goal) {
+    w.ground = [stair](float x, float y) { return stair.ground(x, y); };
     w.standOnTheMap();
     TEST_ASSERT_EQUAL(socket_message_GroundSensorState_GROUND_SEEN, w.walk->status().ground);
-    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.8f}, APP).status);
-    float farthest = 0, foremost = 0;
+    TEST_ASSERT_EQUAL(202, w.walk->goTo(goal, APP).status);
+    float farthest = -10;
     w.until(
         [&] {
             const OdometryEstimate at = w.robot.odometry();
-            farthest = std::max(farthest, at.y);
             const auto& feet = w.robot.bodyState().feet;
             float ground = feet[0][2];
             for (const auto& foot : feet) ground = std::min(ground, foot[2]);
-            for (const auto& foot : feet) {
-                const Point p = Pose {at.x, at.y, at.yaw} * Point {foot[0] / 1000, foot[1] / 1000};
-                if (foot[2] < ground + 1) foremost = std::max(foremost, p.y);
-            }
+            for (const auto& foot : feet)
+                if (foot[2] < ground + 1)
+                    farthest = std::max(farthest,
+                                        stair.past(Pose {at.x, at.y, at.yaw} * Point {foot[0] / 1000, foot[1] / 1000}));
             return w.ended();
         },
-        240);
-    printf("the body %.2f m before the stair, a standing foot %.3f m\n", EDGE - farthest, EDGE - foremost);
-    TEST_ASSERT_GREATER_THAN_FLOAT(0.5f, farthest);
-    TEST_ASSERT_GREATER_THAN_FLOAT(0.0f, EDGE - foremost);
-    TEST_ASSERT_NOT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+        700);
+    return farthest;
+}
+
+// Straight ahead, and at 20 deg to the edge, where an outer foot reaches it long before the sensor's own strip does.
+void test_a_stair_across_the_room_is_not_walked_down() {
+    for (const float slope : {0.0f, 2.75f}) {
+        World& w = newWorld(GroundMount {});
+        const float farthest = farthestFoot(w, {slope}, {0, 1.8f});
+        printf("a standing foot %.3f m before the stair, at a slope of %.2f\n", -farthest, slope);
+        TEST_ASSERT_GREATER_THAN_FLOAT(-0.4f, farthest); // it did walk there
+        TEST_ASSERT_LESS_THAN_FLOAT(0.0f, farthest);
+        TEST_ASSERT_NOT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+    }
+}
+
+// It was set down with the edge between its front feet's circle and its body, and the goal lies behind it.
+void test_a_robot_set_down_at_an_edge_does_not_turn_on_it() {
+    World& w = newWorld(GroundMount {});
+    w.ground = [](float, float y) { return y > 0.17f ? -0.18f : 0; };
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, -1.5f}, APP).status);
+    w.until([&] { return w.ended(); }, 60);
+    TEST_ASSERT_EQUAL(0, w.goalMoves);
+}
+
+void test_with_the_users_word_that_there_is_no_stair_it_walks_without_looking_round() {
+    for (const bool word : {false, true}) {
+        World& w = newWorld(GroundMount {});
+        w.walk->setNoOpenStairs(word);
+        w.walkUp();
+        if (word)
+            TEST_ASSERT_EQUAL(1, w.goalMoves);
+        else
+            TEST_ASSERT_GREATER_THAN(3, w.goalMoves);
+    }
 }
 
 void test_a_ground_sensor_that_falls_silent_ends_the_walk_and_the_next_goes_without_it() {
@@ -686,6 +739,19 @@ void test_a_ground_sensor_that_falls_silent_ends_the_walk_and_the_next_goes_with
     }
 }
 
+void test_a_change_of_either_switch_is_stored() {
+    MappingSettings stored = MappingSettings_defaults();
+    TEST_ASSERT_FALSE(stored.no_open_stairs);
+    MappingSettings asked = stored;
+    TEST_ASSERT_EQUAL(int(StateUpdateResult::UNCHANGED), int(MappingSettings_update(asked, stored)));
+    asked.no_open_stairs = true;
+    TEST_ASSERT_EQUAL(int(StateUpdateResult::CHANGED), int(MappingSettings_update(asked, stored)));
+    TEST_ASSERT_TRUE(stored.no_open_stairs);
+    asked.walk_without_app = true;
+    TEST_ASSERT_EQUAL(int(StateUpdateResult::CHANGED), int(MappingSettings_update(asked, stored)));
+    TEST_ASSERT_TRUE(stored.walk_without_app);
+}
+
 void test_a_robot_without_the_ground_sensor_says_so() {
     World& w = newWorld();
     w.standOnTheMap();
@@ -695,6 +761,7 @@ void test_a_robot_without_the_ground_sensor_says_so() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_a_goal_from_the_app_is_walked_to_and_the_robot_then_stands);
+    RUN_TEST(test_the_map_gets_the_height_of_the_body_above_its_feet);
     RUN_TEST(test_no_walk_starts_without_a_goal);
     RUN_TEST(test_whatever_takes_the_walk_over_stops_the_robot_and_ends_the_walk);
     RUN_TEST(test_a_tilt_within_the_limit_does_not_end_it);
@@ -721,7 +788,10 @@ int main() {
     RUN_TEST(test_it_walks_no_faster_than_the_tripod_gait_at_the_neutral_posture);
     RUN_TEST(test_the_status_goes_out_on_a_change_alone);
     RUN_TEST(test_a_stair_across_the_room_is_not_walked_down);
+    RUN_TEST(test_a_robot_set_down_at_an_edge_does_not_turn_on_it);
+    RUN_TEST(test_with_the_users_word_that_there_is_no_stair_it_walks_without_looking_round);
     RUN_TEST(test_a_ground_sensor_that_falls_silent_ends_the_walk_and_the_next_goes_without_it);
+    RUN_TEST(test_a_change_of_either_switch_is_stored);
     RUN_TEST(test_a_robot_without_the_ground_sensor_says_so);
     return UNITY_END();
 }

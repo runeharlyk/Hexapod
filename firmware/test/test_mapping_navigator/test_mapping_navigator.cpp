@@ -20,18 +20,22 @@ struct Play {
     bool placeKnown = true;
     PlanResult result = PlanResult::FOUND;
     std::vector<Point> way; // the corners after the robot
+    FloorAhead floor, behind;
     int plans = 0;
     int64_t nowUs = 0;
 
     MotionRequest look() {
         nowUs += SCAN_US;
-        return navigator.update(nowUs, robot, placeKnown, motion, [this](const Point&, Path& path) {
-            plans++;
-            path.count = 0;
-            path.corners[path.count++] = {robot.x, robot.y};
-            for (const Point& p : way) path.corners[path.count++] = p;
-            return result;
-        });
+        return navigator.update(
+            nowUs, robot, placeKnown, motion,
+            [this](const Point&, Path& path) {
+                plans++;
+                path.count = 0;
+                path.corners[path.count++] = {robot.x, robot.y};
+                for (const Point& p : way) path.corners[path.count++] = p;
+                return result;
+            },
+            [this](float metres) { return metres < 0 ? behind : floor; });
     }
     MotionRequest go(Point goal) {
         navigator.goTo(goal, nowUs);
@@ -217,6 +221,134 @@ void test_a_walk_off_its_line_is_planned_again() {
     TEST_ASSERT_TRUE(play.look().cancel);
 }
 
+// The next look says what the last turn showed.
+void test_before_floor_it_has_not_seen_it_looks_to_both_sides_and_walks_as_far_as_it_then_sees() {
+    Play play;
+    play.way = {{0, 3}};
+    play.floor = {.clear = 0.05f, .left = 50 * DEG, .right = 42 * DEG};
+    MotionRequest request = play.go({0, 3});
+    for (const float expected : {-30.0f, 68.0f, -38.0f}) { // to the side with less to see, to the other, and back
+        TEST_ASSERT_TRUE(request.start.has_value());
+        TEST_ASSERT_EQUAL(int(GoalKind::TURN), int(request.start->kind));
+        TEST_ASSERT_FLOAT_WITHIN(1e-3f, expected * DEG, request.start->angle);
+        play.assertState(NavigationState::TURNING);
+        play.robot.yaw += request.start->angle;
+        play.motion = GoalState::REACHED;
+        play.floor = {.clear = 0.35f, .left = 40 * DEG, .right = 0};
+        play.look();
+        request = play.look();
+    }
+    TEST_ASSERT_EQUAL(int(GoalKind::FORWARD), int(request.start->kind));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 0.35f, request.start->distance);
+    TEST_ASSERT_EQUAL(0, play.navigator.newWays());
+}
+
+void test_floor_that_no_look_shows_is_said_to_be_unseen_and_not_walked_on_for_ever() {
+    Play play;
+    play.way = {{0, 3}};
+    play.floor = {.clear = 0, .left = 30 * DEG, .right = 5 * DEG};
+    play.navigator.goTo({0, 3}, 0);
+    int unseen = 0;
+    for (int i = 0; i < 2000 && play.navigator.active(); i++) {
+        const MotionRequest request = play.look();
+        unseen += request.unseen;
+        if (request.start) {
+            TEST_ASSERT_EQUAL(int(GoalKind::TURN), int(request.start->kind));
+            play.robot.yaw += request.start->angle;
+            play.motion = GoalState::REACHED;
+        }
+    }
+    play.assertEnded(JourneyEnd::TOO_MANY_WAYS);
+    TEST_ASSERT_EQUAL(Navigator::MOST_NEW_WAYS + 1, unseen);
+}
+
+void test_with_the_edge_of_the_floor_within_its_feet_it_does_not_turn() {
+    Play play;
+    play.floor.edge = true;
+    play.behind.clear = 0;
+    play.way = {{0, 1}};
+    TEST_ASSERT_EQUAL(int(GoalKind::FORWARD), int(play.go({0, 1}).start->kind)); // straight on it may
+    play.floor.clear = 0;
+    play.floor.left = 50 * DEG;
+    TEST_ASSERT_FALSE(play.go({0, 1}).start.has_value()); // but not look round
+    play.floor.clear = 1;
+    play.way = {{0, -1}};
+    TEST_ASSERT_FALSE(play.go({0, -1}).start.has_value());
+    for (int i = 0; i < 400; i++) TEST_ASSERT_FALSE(play.look().start.has_value());
+    play.assertEnded(JourneyEnd::NO_WAY);
+}
+
+void test_from_an_edge_it_goes_straight_back_over_floor_it_knows_and_turns_there() {
+    Play play;
+    play.floor.edge = true;
+    play.behind.clear = 0.09f;
+    play.way = {{0, -1}};
+    MotionRequest request = play.go({0, -1});
+    TEST_ASSERT_TRUE(request.start.has_value());
+    TEST_ASSERT_EQUAL(int(GoalKind::FORWARD), int(request.start->kind));
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, -0.09f, request.start->distance);
+    play.robot.y -= 0.09f;
+    play.motion = GoalState::REACHED;
+    play.floor.edge = false;
+    play.look();
+    request = play.look();
+    TEST_ASSERT_TRUE(request.start.has_value());
+    TEST_ASSERT_EQUAL(int(GoalKind::TURN), int(request.start->kind));
+}
+
+// What it knew of the floor behind it may have been taken back while it stood and waited.
+void test_it_goes_back_only_as_far_as_the_floor_is_seen_when_it_goes() {
+    for (const float clear : {1.0f, 0.08f, 0.0f}) {
+        Play play;
+        play.way = {{0, 3}};
+        play.go({0, 3});
+        play.motion = GoalState::RUNNING;
+        play.look();
+        play.robot.y = 0.6f;
+        play.look();
+        play.navigator.avoidGround(play.nowUs);
+        play.motion = GoalState::CANCELLED;
+        play.nowUs += Navigator::REST_US;
+        play.behind.clear = clear;
+        play.floor.clear = 0;
+        const MotionRequest request = play.look();
+        const bool goesBack = request.start && request.start->kind == GoalKind::FORWARD;
+        TEST_ASSERT_EQUAL(clear > 0, goesBack);
+        if (goesBack) TEST_ASSERT_FLOAT_WITHIN(1e-4f, -std::min(clear, Navigator::BACK_OFF_M), request.start->distance);
+    }
+}
+
+// The first half of the look showed the edge of the floor within its feet's reach: it does not turn there again.
+void test_the_second_half_of_a_look_is_not_begun_over_an_edge() {
+    Play play;
+    play.way = {{0, 3}};
+    play.floor.clear = 0;
+    play.floor.left = 0.8f, play.floor.right = 0.9f;
+    TEST_ASSERT_EQUAL(int(GoalKind::TURN), int(play.go({0, 3}).start->kind));
+    play.motion = GoalState::RUNNING;
+    play.look();
+    play.motion = GoalState::REACHED;
+    play.look();
+    play.floor.edge = true;
+    play.behind.clear = 0.1f;
+    const MotionRequest request = play.look();
+    TEST_ASSERT_TRUE(request.start.has_value());
+    TEST_ASSERT_EQUAL(int(GoalKind::FORWARD), int(request.start->kind));
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, -0.1f, request.start->distance);
+}
+
+void test_on_floor_seen_it_keeps_closer_to_its_line() {
+    Play play;
+    play.way = {{0, 3}};
+    play.floor.aside = 0.04f;
+    play.go({0, 3});
+    play.motion = GoalState::RUNNING;
+    play.robot = {0.03f, 0.5f, 0};
+    TEST_ASSERT_FALSE(play.look().cancel);
+    play.robot.x = 0.05f;
+    TEST_ASSERT_TRUE(play.look().cancel);
+}
+
 void test_a_move_ended_by_another_ends_the_journey() {
     Play play;
     play.way = {{0, 3}};
@@ -330,6 +462,13 @@ int main() {
     RUN_TEST(test_a_walk_that_settles_at_its_end_is_no_bump);
     RUN_TEST(test_a_lost_place_ends_the_journey);
     RUN_TEST(test_a_walk_off_its_line_is_planned_again);
+    RUN_TEST(test_before_floor_it_has_not_seen_it_looks_to_both_sides_and_walks_as_far_as_it_then_sees);
+    RUN_TEST(test_floor_that_no_look_shows_is_said_to_be_unseen_and_not_walked_on_for_ever);
+    RUN_TEST(test_with_the_edge_of_the_floor_within_its_feet_it_does_not_turn);
+    RUN_TEST(test_from_an_edge_it_goes_straight_back_over_floor_it_knows_and_turns_there);
+    RUN_TEST(test_it_goes_back_only_as_far_as_the_floor_is_seen_when_it_goes);
+    RUN_TEST(test_the_second_half_of_a_look_is_not_begun_over_an_edge);
+    RUN_TEST(test_on_floor_seen_it_keeps_closer_to_its_line);
     RUN_TEST(test_a_move_ended_by_another_ends_the_journey);
     RUN_TEST(test_a_goal_no_way_leads_to_is_given_up_at_once);
     RUN_TEST(test_a_way_that_closes_is_waited_for_and_then_given_up);

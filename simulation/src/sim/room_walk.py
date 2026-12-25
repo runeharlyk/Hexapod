@@ -52,6 +52,7 @@ class RoomWalk:
         c_float, c_double, c_int = ctypes.c_float, ctypes.c_double, ctypes.c_int
         bytes_ = np.ctypeslib.ndpointer(np.int8, flags="C")
         lib.mappingReset.argtypes = [c_float] * 8 + [ctypes.c_bool]
+        lib.mappingSetNoOpenStairs.argtypes = [ctypes.c_bool]
         lib.mappingClock.restype = c_double
         lib.mappingPacket.argtypes = [c_int, c_int, ctypes.POINTER(ctypes.c_uint16), c_double]
         lib.mappingLook.argtypes = [np.ctypeslib.ndpointer(np.uint16, shape=64, flags="C"),
@@ -61,6 +62,10 @@ class RoomWalk:
         lib.mappingCells.argtypes = [bytes_, bytes_]
         lib.mappingReset(*shape.lidar, shape.self_radius, shape.needed, shape.wished, shape.half_width, shape.front,
                          shape.ground_sensor)
+
+    def set_no_open_stairs(self, none: bool) -> None:
+        """Whether the user vouches for every floor, so that the robot does not look at it before it walks there."""
+        self._lib.mappingSetNoOpenStairs(none)
 
     def clock(self) -> float:
         return self._lib.mappingClock() * 1e-6

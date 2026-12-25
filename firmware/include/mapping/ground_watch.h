@@ -25,17 +25,22 @@ class GroundWatch {
               const Navigator& navigator, ObstacleLayer& layer) {
         _hazards *= KEPT;
         _verdicts = 0;
+        size_t zone = 0;
+        std::array<std::optional<Cell>, GroundLook::ZONES> floorAt; // from the top left, row by row
         const bool seeing = _view.sights(look, LevelFrame(then), then.height, [&](const GroundSight& sight) {
+            std::optional<Cell>& here = floorAt[zone++];
             const bool ownLegs = sight.kind == GroundSight::Kind::RAISED && sight.at.y < _footprint.front;
             if (!robot || sight.kind == GroundSight::Kind::UNSURE || ownLegs) return;
             const bool floor = sight.kind == GroundSight::Kind::FLOOR;
             const int weight = floor ? ObstacleLayer::FLOOR : ObstacleLayer::HAZARD;
+            if (floor) here = Grid::cellAt(*robot * sight.at);
             judge({.cell = Grid::cellAt(*robot * sight.at),
                    .evidence = sight.doubtful ? weight / 2 : weight,
                    .drop = sight.kind == GroundSight::Kind::DROP});
             _hazards += !floor && navigator.inGroundStrip(sight.at);
         });
         for (size_t i = 0; i < _verdicts; i++) layer.observe(_judged[i].cell, _judged[i].evidence, _judged[i].drop);
+        noteFloor(floorAt, layer);
         if (seeing) _seenUs = look.timeUs;
         if (!robot) return false;
         return _hazards >= ENOUGH ||
@@ -66,6 +71,20 @@ class GroundWatch {
             return;
         }
         _judged[_verdicts++] = of;
+    }
+
+    // Between two zones side by side or one above the other that both see the floor, it is there as well.
+    static void noteFloor(const std::array<std::optional<Cell>, GroundLook::ZONES>& at, ObstacleLayer& layer) {
+        constexpr size_t SIDE = GroundLook::SIDE;
+        const auto along = [&](size_t a, size_t b) {
+            if (at[a] && at[b]) Grid::line(*at[a], *at[b], [&](Cell c) { return layer.seeFloor(c), true; });
+        };
+        for (size_t row = 0; row < SIDE; row++)
+            for (size_t column = 0; column < SIDE; column++) {
+                const size_t zone = row * SIDE + column;
+                along(zone, column + 1 < SIDE ? zone + 1 : zone);
+                if (row + 1 < SIDE) along(zone, zone + SIDE);
+            }
     }
 
     GroundView _view;

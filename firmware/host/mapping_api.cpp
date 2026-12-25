@@ -34,6 +34,8 @@ API void mappingReset(float x, float y, float z, float selfRadius, float needed,
     walk->setMapping(true);
 }
 
+API void mappingSetNoOpenStairs(bool none) { walk->setNoOpenStairs(none); }
+
 API double mappingClock() { return static_cast<double>(esp_timer_get_time()); }
 
 // The control task's part, after each tick().

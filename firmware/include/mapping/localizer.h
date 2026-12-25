@@ -42,6 +42,11 @@ class Localizer {
     // A scan is written after so much movement, or time for what moves around a robot that stands.
     static constexpr float WRITE_M = 0.05f, WRITE_RAD = 3 * PI / 180;
     static constexpr int64_t WRITE_US = 500000;
+    // Less often once the robot has turned itself on the spot: each scan is drawn a little off and the next is matched
+    // against it, so that the place and the map of a robot that looked to and fro crept by 0.2 m. The odometry shows
+    // such a turn; it does not show a slow one by hand, whose heading only a map drawn often can follow.
+    // The scans in between only fill in what was never seen, a single cell of which closes a goal.
+    static constexpr int64_t OWN_TURN_US = 10000000;
     // Below this share of returns that agree with the map a scan is not written, and after LOST_SCANS the place is
     // lost.
     static constexpr float POOR_FIT = 0.5f;
@@ -84,6 +89,7 @@ class Localizer {
             return;
         }
         const PoseEstimate predicted = predict(scan.odometry);
+        _turned += std::fabs((inverse(_lastOdometry) * scan.odometry).yaw);
         _lastOdometry = scan.odometry;
         if (_tracking == Tracking::LOST) {
             _estimate = predicted;
@@ -105,8 +111,12 @@ class Localizer {
         _mapFromOdometry = _estimate.pose * inverse(scan.odometry);
         if (_doubted || std::hypot(_pull.x, _pull.y) > PULLED_M) return;
         const Pose moved = inverse(_writtenAt) * _estimate.pose;
-        if (std::hypot(moved.x, moved.y) >= WRITE_M || std::fabs(moved.yaw) >= WRITE_RAD ||
-            scan.timeUs - _writtenUs >= WRITE_US)
+        const int64_t since = scan.timeUs - _writtenUs;
+        if (std::hypot(moved.x, moved.y) >= WRITE_M || since >= OWN_TURN_US)
+            write(scan);
+        else if (_turned >= WRITE_RAD)
+            _map.fillIn(scan, _estimate.pose);
+        else if (std::fabs(moved.yaw) >= WRITE_RAD || since >= WRITE_US)
             write(scan);
     }
 
@@ -178,6 +188,7 @@ class Localizer {
     void write(const Scan& scan) {
         _map.write(scan, _estimate.pose);
         _writtenAt = _estimate.pose;
+        _turned = 0;
         _writtenUs = scan.timeUs;
     }
 
@@ -193,6 +204,7 @@ class Localizer {
     int _goodScans = 0; // in a row, in doubt
     bool _doubted = false;
     Pose _writtenAt;
+    float _turned = 0; // rad to either side since, as the odometry tells
     int64_t _writtenUs = 0;
 };
 

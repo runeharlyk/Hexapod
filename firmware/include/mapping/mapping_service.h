@@ -63,10 +63,11 @@ class MappingService {
         return walk ? walk->goTo(goal, client) : mapping::RoomWalk::Answer {409, "The robot has no map"};
     }
 
-    void setWalksWithoutApp(bool walks) {
+    void configure(bool walksWithoutApp, bool noOpenStairs) {
         std::lock_guard<std::mutex> lock(_making);
-        _walksWithoutApp = walks;
-        if (mapping::RoomWalk *walk = _walk) walk->setWalksWithoutApp(walks);
+        _walksWithoutApp = walksWithoutApp;
+        _noOpenStairs = noOpenStairs;
+        if (mapping::RoomWalk *walk = _walk) configure(*walk);
     }
 
     void clientHeard(GoalOwner client) {
@@ -148,9 +149,14 @@ class MappingService {
                                                  .quarterTurns = TOF_QUARTER_TURNS};
         // A search lasts seconds; the idle task, which the task watchdog watches, gets a turn within it.
         auto *walk = new (memory) mapping::RoomWalk(_robot, shape, [] { vTaskDelay(1); });
-        walk->setWalksWithoutApp(_walksWithoutApp);
+        configure(*walk);
         _walk = walk;
         return true;
+    }
+
+    void configure(mapping::RoomWalk &walk) const {
+        walk.setWalksWithoutApp(_walksWithoutApp);
+        walk.setNoOpenStairs(_noOpenStairs);
     }
 
     void wake() {
@@ -171,7 +177,7 @@ class MappingService {
     LidarService &_lidar;
     GroundService &_ground;
     std::mutex _making;
-    bool _walksWithoutApp = false;
+    bool _walksWithoutApp = false, _noOpenStairs = false;
     std::atomic<mapping::RoomWalk *> _walk {nullptr};
     TaskHandle_t _task = nullptr;
 };

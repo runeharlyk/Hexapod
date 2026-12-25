@@ -37,7 +37,8 @@ GROUND_RANGE = 2.5
 GROUND_DELAY = 0.045  # from the middle of a look to its arrival
 GROUND_RAYS = 5  # each way in a zone
 CARD_RANGE = 0.6  # m at which it just sees a card of 17 % grey: 0.4 to 0.6 in daylight, 0.6 to 0.9 in the dark
-SHADE = 0.5  # share of the light that everything here returns, but for what is black
+SHADE = 0.5  # share of the light that everything here returns, but for what is black or dark
+DARK_SHADE = 0.2
 ONE_TARGET = 0.6  # m: what lies closer together it reports as one
 
 
@@ -49,7 +50,8 @@ class Box:
     y1: float
     top: float = WALL_HEIGHT
     bottom: float = 0.0
-    # Or "glass", which the beam goes through, "black", which swallows it, or "floor", which is walked on.
+    # Or "glass", which the beam goes through, "black", which swallows it, "floor", which is walked on, or "dark floor",
+    # which only colours the one it lies on.
     kind: str = "solid"
 
 
@@ -123,12 +125,13 @@ def _scene(boxes: list[Box], person: Person | None, lower_floor: float) -> str:
     spec = mujoco.MjSpec.from_file(MODEL_PATH)
     spec.geom("ground").pos = [0, 0, lower_floor]
     colours = {"solid": [0.6, 0.5, 0.4, 1], "glass": [0.5, 0.7, 0.9, 0.3], "black": [0.05, 0.05, 0.05, 1],
-               "floor": [0.7, 0.7, 0.7, 1]}
+               "floor": [0.7, 0.7, 0.7, 1], "dark floor": [0.3, 0.2, 0.1, 1]}
     solid = dict(contype=1, conaffinity=6)
     for i, b in enumerate(boxes):
         spec.worldbody.add_geom(name=f"room_{b.kind}_{i}", type=mujoco.mjtGeom.mjGEOM_BOX, rgba=colours[b.kind],
                                 pos=[(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.bottom + b.top) / 2],
-                                size=[(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.top - b.bottom) / 2], **solid)
+                                size=[(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.top - b.bottom) / 2],
+                                **(dict(contype=0, conaffinity=0) if b.kind == "dark floor" else solid))
     for side in ("left", "right") if person else ():
         body = spec.worldbody.add_body(name=f"person_{side}", mocap=True)
         body.add_geom(name=f"room_person_{side}", type=mujoco.mjtGeom.mjGEOM_CYLINDER, pos=[0, 0, 0.5],
@@ -150,7 +153,7 @@ class RoomSim(HexapodSim):
         self.model.geom_friction[self.foot_geom_ids, 0] = errors.foot_friction
         names = [self.model.geom(g).name for g in range(self.model.ngeom)]
         self._glass = np.array(["glass" in n for n in names])
-        self._swallows = np.array(["black" in n for n in names])
+        self._shade = np.array([0 if "black" in n else DARK_SHADE if "dark" in n else SHADE for n in names])
         self._is_room = np.array([n.startswith("room_") and "floor" not in n or n == "ground" and lower_floor < 0
                                   for n in names])
         self.geom_names = names
@@ -261,7 +264,7 @@ class RoomSim(HexapodSim):
         origin = self.data.xpos[self._base] + body @ LIDAR_AT
         way, geom, _ = self._cast(origin, along, LIDAR_RANGE)
         for t, angle, r, g in zip(times, angles, way, geom, strict=True):
-            seen = g >= 0 and not self._swallows[g] and r >= 0.03
+            seen = g >= 0 and self._shade[g] > 0 and r >= 0.03
             constant, spread = (0.01, 0.002) if r < 0.5 else (0.02, 0.004) if r < 2 else (0.03, 0.015)
             r += self.errors.range_bias * constant + self._rng.normal(0, spread)
             self._gathered.append((t, float(angle), r if seen else 0.0))
@@ -288,7 +291,7 @@ class RoomSim(HexapodSim):
         body = self.data.xmat[self._base].reshape(3, 3)
         way, geom, square = self._cast(self.data.xpos[self._base] + body @ GROUND_AT, (beams / length[:, None]) @ body.T,
                                        GROUND_RANGE, glass_seen_cos=2)
-        light = np.where((geom >= 0) & ~self._swallows[geom], SHADE * square / np.maximum(way, 0.01) ** 2, 0)
+        light = np.where(geom >= 0, self._shade[geom] * square / np.maximum(way, 0.01) ** 2, 0)
 
         def by_zone(a: np.ndarray) -> np.ndarray:
             return a.reshape(8, GROUND_RAYS, 8, GROUND_RAYS).swapaxes(1, 2).reshape(64, -1)
