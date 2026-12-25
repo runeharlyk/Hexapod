@@ -60,7 +60,7 @@ VirtualRobot &standingRobot(float feetDistance) {
     held = std::make_unique<VirtualRobot>();
     held->setMode(MOTION_STATE::STAND);
     const CommandMsg posture {.fd = feetDistance};
-    for (int t = 0; t < 600; ++t) {
+    for (int t = 0; t < 1200; ++t) {
         if (t % 4 == 0) held->command(posture);
         held->tick();
     }
