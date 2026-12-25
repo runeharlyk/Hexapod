@@ -59,6 +59,13 @@ void test_an_upside_down_or_silent_accelerometer_is_refused() {
     TEST_ASSERT_TRUE(imu_calibration::check(gyro, N, silent, MPU6050) == Check::TILTED);
 }
 
+void test_a_calibration_without_a_name_is_the_mpu6050s() {
+    TEST_ASSERT_TRUE(imu_calibration::madeOn("", "MPU6050"));
+    TEST_ASSERT_TRUE(imu_calibration::madeOn("MPU6050", "MPU6050"));
+    TEST_ASSERT_FALSE(imu_calibration::madeOn("LSM6DSV16X", "MPU6050"));
+    TEST_ASSERT_FALSE(imu_calibration::madeOn("", "LSM6DSV16X"));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_a_resting_level_robot_may_be_calibrated);
@@ -66,5 +73,6 @@ int main() {
     RUN_TEST(test_a_robot_being_moved_is_refused);
     RUN_TEST(test_a_robot_tilted_past_the_limit_is_refused);
     RUN_TEST(test_an_upside_down_or_silent_accelerometer_is_refused);
+    RUN_TEST(test_a_calibration_without_a_name_is_the_mpu6050s);
     return UNITY_END();
 }

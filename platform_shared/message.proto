@@ -218,6 +218,7 @@ message ImuCalibrateRequest {}
 message ImuCalibration {
   repeated sint32 accel_offsets = 1;
   repeated sint32 gyro_offsets = 2;
+  string chip = 3; // the IMU they were made on; empty in a file from before it was named, which is the MPU6050's
 }
 
 // A firmware update over the protobuf link, for clients that cannot reach POST /api/firmware (an

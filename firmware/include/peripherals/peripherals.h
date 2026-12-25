@@ -4,6 +4,7 @@
 #include <platform_shared/message.pb.h>
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <type_traits>
 
 #include <board.h>
@@ -40,7 +41,10 @@ class Peripherals {
         else
             ESP_LOGI(TAG, "%s ready", ImuDriver::NAME);
         ImuCalibration calibration;
-        if (_imuReady && ImuCalibrationBus::peek(calibration) && calibration.accel_offsets_count == 3) {
+        const bool stored = ImuCalibrationBus::peek(calibration) && calibration.accel_offsets_count == 3;
+        if (stored && !imu_calibration::madeOn(calibration.chip, ImuDriver::NAME)) {
+            ESP_LOGW(TAG, "the stored calibration is another IMU's: calibrate this %s", ImuDriver::NAME);
+        } else if (stored && _imuReady) {
             const int16_t accel[3] = {(int16_t)calibration.accel_offsets[0], (int16_t)calibration.accel_offsets[1],
                                       (int16_t)calibration.accel_offsets[2]};
             const int16_t gyro[3] = {(int16_t)calibration.gyro_offsets[0], (int16_t)calibration.gyro_offsets[1],
@@ -145,6 +149,7 @@ class Peripherals {
         if (check == imu_calibration::Check::OK && _imu.calibrate() && _imu.readOffsets(accelOffsets, gyroOffsets)) {
             result = ImuCalibration_defaults();
             result.accel_offsets_count = result.gyro_offsets_count = 3;
+            strncpy(result.chip, ImuDriver::NAME, sizeof(result.chip) - 1);
             for (int i = 0; i < 3; ++i) {
                 result.accel_offsets[i] = accelOffsets[i];
                 result.gyro_offsets[i] = gyroOffsets[i];
