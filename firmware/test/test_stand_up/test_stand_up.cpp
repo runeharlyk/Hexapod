@@ -322,6 +322,57 @@ void test_a_sit_down_in_the_rise_lowers_from_where_it_is() {
     }
 }
 
+// The body's height, over the feet that carry it.
+float hipsStanding(const VirtualRobot &robot) {
+    float highest = 0;
+    for (int leg = 0; leg < 6; ++leg) highest = std::max(highest, footOf(robot.servoAngles() + leg * 3).below);
+    return highest;
+}
+
+void test_the_body_goes_to_a_gaits_height_and_back_slowly() {
+    for (const GaitType gait : {GaitType::WALK, GaitType::RUN}) {
+        VirtualRobot &robot = risingRobot(5.5f);
+        robot.setGait(gait);
+        const float stood = hipsStanding(robot);
+        float last = stood, fastest = 0, highest = 0;
+        for (const MOTION_STATE mode : {MOTION_STATE::WALK, MOTION_STATE::STAND}) {
+            robot.setMode(mode);
+            for (int t = 0; t < 600; ++t) {
+                if (t % 40 == 0) robot.command({});
+                robot.tick();
+                const float hips = hipsStanding(robot);
+                fastest = std::max(fastest, std::fabs(hips - last) / 0.005f);
+                highest = std::max(highest, hips);
+                last = hips;
+            }
+        }
+        TEST_ASSERT_GREATER_THAN_FLOAT(stood + 20, highest);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, stood, last);
+        TEST_ASSERT_LESS_THAN_FLOAT(65, fastest); // mm/s
+    }
+}
+
+void test_a_sit_down_from_a_walk_ends_on_the_floor() {
+    for (const GaitType gait : {GaitType::WALK, GaitType::RUN}) {
+        VirtualRobot &robot = risingRobot(5.5f);
+        Run run;
+        robot.setGait(gait);
+        robot.setMode(MOTION_STATE::WALK);
+        tick(robot, run, 4, &FORWARD);
+        TEST_ASSERT_GREATER_THAN_FLOAT(HIPS_STANDING + 15, hipsStanding(robot));
+        robot.sitDown();
+        float last = 0;
+        int ticks = 0;
+        while (++ticks < 1000) {
+            robot.tick();
+            if (!robot.servosAwake()) break;
+            last = hipsStanding(robot);
+        }
+        TEST_ASSERT_LESS_THAN_INT(800, ticks); // not cut off by the time limit
+        TEST_ASSERT_LESS_THAN_FLOAT(HIPS_AT_REST + 1.5f, last);
+    }
+}
+
 void test_a_sit_down_with_limp_servos_wakes_none() {
     VirtualRobot &robot = risingRobot(5.5f);
     robot.servoSwitch(false);
@@ -603,6 +654,8 @@ int main(int, char **) {
     RUN_TEST(test_a_goal_that_arrives_in_the_rise_is_reached_after_it);
     RUN_TEST(test_a_goal_whose_servos_go_limp_ends);
     RUN_TEST(test_a_sit_down_in_the_rise_lowers_from_where_it_is);
+    RUN_TEST(test_the_body_goes_to_a_gaits_height_and_back_slowly);
+    RUN_TEST(test_a_sit_down_from_a_walk_ends_on_the_floor);
     RUN_TEST(test_a_sit_down_with_limp_servos_wakes_none);
     RUN_TEST(test_idle_holds_the_rise_and_a_stand_goes_on_with_it);
     RUN_TEST(test_idle_reports_the_pose_a_rise_reached);

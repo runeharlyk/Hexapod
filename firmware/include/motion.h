@@ -497,7 +497,7 @@ class MotionService {
             case MOTION_STATE::STAND: {
                 body_state.xm = lerpf(body_state.xm, target_body_state.xm, smoothing_factor);
                 body_state.ym = lerpf(body_state.ym, target_body_state.ym, smoothing_factor);
-                body_state.zm = lerpf(body_state.zm, target_body_state.zm, smoothing_factor);
+                approachHeight(dt);
                 levelAttitude(body_state, target_body_state.phi, target_body_state.omega, _peripherals->angleX(),
                               _peripherals->angleY(), STAND_TILT_LIMIT_RAD);
                 // A walk left for the stand ramps out at its own lift: another lift, a falling one above all, can leave
@@ -539,7 +539,7 @@ class MotionService {
             case MOTION_STATE::WALK: {
                 body_state.xm = lerpf(body_state.xm, target_body_state.xm, smoothing_factor);
                 body_state.ym = lerpf(body_state.ym, target_body_state.ym, smoothing_factor);
-                body_state.zm = lerpf(body_state.zm, target_body_state.zm, smoothing_factor);
+                approachHeight(dt);
                 levelAttitude(body_state, target_body_state.phi, target_body_state.omega, _peripherals->angleX(),
                               _peripherals->angleY());
                 // A walk that steps before its first classic command, TUNED's, leaves the stand's posture.
@@ -1206,6 +1206,16 @@ class MotionService {
 
     // The lift a classic walk steps at in the posture.
     static float walkLiftMm(const Posture &p) { return p.climb ? gait_climb::LIFT_MM : (p.s1 + 1.f) * 20.f; }
+
+    // The new robot's gaits stand up to 37 mm above its stand. Approached by the smoothing alone, that starts at 440
+    // mm/s and drives twelve loaded servos at their stall current at once, which trips the overload alarm at a stall
+    // of 1.6 A.
+    static constexpr float NEW_LEGS_LIFT_MM_S = 60;
+    void approachHeight(float dt) {
+        const float now = body_state.zm, most = NEW_LEGS_LIFT_MM_S * dt;
+        body_state.zm = lerpf(now, target_body_state.zm, smoothing_factor);
+        if constexpr (NEW_LEGS) body_state.zm = std::clamp(body_state.zm, now - most, now + most);
+    }
 
     // Control task, classic walk. Takes a pending posture once the gait has stopped stepping, as a stand takes one,
     // and releases the walk once the robot has settled into it. Each stage waits for the one before to arrive:
