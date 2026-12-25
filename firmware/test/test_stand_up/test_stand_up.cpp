@@ -106,6 +106,9 @@ void assertSwitchedOnInTurn(VirtualRobot &robot, Run &run, float most) {
     TEST_ASSERT_GREATER_THAN_FLOAT(0, most);
 }
 
+// The body never rises faster than its height may change in any other mode.
+constexpr float LARGEST_LIFT_MM = 60 * 0.005f; // a tick
+
 // From limp servos to the stand: one servo after another every foot spread above the floor first, then set down under
 // the robot as it lies, then the rise over feet that stay where they are.
 void assertRises(VirtualRobot &robot, bool stands = true) {
@@ -119,7 +122,7 @@ void assertRises(VirtualRobot &robot, bool stands = true) {
             TEST_ASSERT_LESS_THAN_FLOAT(HIPS_AT_REST - 3, footOf(limp).below);
         }
     }
-    float spread = 0, rise = 0, fastest = 0, out = 0;
+    float spread = 0, rise = 0, fastest = 0, largestLift = 0, out = 0;
     while (hipsAboveFeet(robot) < HIPS_AT_REST - 5 && spread < 5) {
         tick(robot, run);
         spread += 0.005f;
@@ -135,7 +138,8 @@ void assertRises(VirtualRobot &robot, bool stands = true) {
             if (out == 0) out = foot.out;
             TEST_ASSERT_FLOAT_WITHIN(0.5f, out, foot.out);
         }
-        const float now = (hipsAboveFeet(robot) - hips) / 0.005f;
+        const float lift = hipsAboveFeet(robot) - hips, now = lift / 0.005f;
+        if (hips > HIPS_AT_REST + 1) largestLift = std::max(largestLift, lift);
         if (rise > 0.0075f) TEST_ASSERT_FLOAT_WITHIN(5, speed, now); // mm/s a tick, so 1 m/s^2
         speed = now;
         fastest = std::max(fastest, speed);
@@ -143,7 +147,8 @@ void assertRises(VirtualRobot &robot, bool stands = true) {
     }
     TEST_ASSERT_GREATER_OR_EQUAL_FLOAT(0.4f, spread); // the last knee's jump
     TEST_ASSERT_FLOAT_WITHIN(0.35f, 1.1f, rise);
-    TEST_ASSERT_LESS_THAN_FLOAT(80, fastest); // mm/s
+    TEST_ASSERT_LESS_THAN_FLOAT(80, fastest); // mm/s, the feet's own way down included
+    TEST_ASSERT_LESS_OR_EQUAL_FLOAT(LARGEST_LIFT_MM, largestLift);
     if (stands) {
         for (int t = 0; t < 200; ++t) {
             tick(robot, run);
