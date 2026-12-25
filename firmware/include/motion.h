@@ -1058,7 +1058,7 @@ class MotionService {
         own.goalCancelled = mail.goalCancelled || mail.goal;
         own.handheldDriving = mail.handheldDriving;
         own.goalDriveEnded = mail.goalDriveEnded;
-        const bool limp = _servoController->driven() == 0;
+        const bool limp = NEW_LEGS && _servoController->driven() == 0;
         if (stop || down || limp || !actuated(motionState) || millis() - _sitDownSince >= SIT_DOWN_MS) {
             own.modes.items[own.modes.count++] = {MOTION_STATE::DEACTIVATED};
             _sittingDown = false;
