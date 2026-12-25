@@ -104,7 +104,7 @@ class FirmwareLoop:
         gyro = self.sim.mean_gyro(end - FIRMWARE_DT, end)
         self.robot.set_imu(*imu_reading(self.sim.base_quat(), gyro))
         self.robot.tick()
-        self.sim.set_powered(self.robot.servos_driven())
+        self.sim.set_powered(self.robot.driven_servos())
         # Only a tick that wrote a pose or a joint moves the targets: in IDLE a raw PWM write holds, as on the robot.
         writes = (self.robot.servo_writes(), self.robot.joint_writes())
         if writes != self._writes:

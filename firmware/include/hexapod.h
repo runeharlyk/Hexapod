@@ -35,7 +35,8 @@ class Hexapod {
 
     void updateActuators() {
         if (updatedMotion) {
-            _servoController.setAngles(_motionService.getAngles(), _motionService.coxaTravel());
+            _servoController.setAngles(_motionService.getAngles(), _motionService.coxaTravel(),
+                                       _motionService.posedServos());
             _servoController.updateServoState();
         } else {
             _servoController.finishPose();
