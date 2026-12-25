@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <board.h>
 
 // What the legs of a robot fix: where the hips are, how long the links, how far and which way each joint turns. The
@@ -23,17 +24,29 @@ struct JointTravel {
 
 constexpr bool NEW_LEGS = board::BOARD.newLegs;
 
-// PROPOSAL: the CAD's figures of 2026-12-24, with the long tibia. Six legs alike, so one row serves them all: coxa,
-// femur, tibia.
+// PROPOSAL: the CAD's figures of 2026-12-24, with the long tibia. Six legs alike, so what is given by joint
+// serves them all: coxa, femur, tibia.
 namespace new_legs {
 
 constexpr HexapodConfig CONFIG = {
     {60, 80, 60, -60, -80, -60}, {115, 0, -115, 115, 0, -115}, {35, 0, -35, -215, -180, -145}, 0, 36, 85, 95};
 
-// Free of contact between the solids with the other joints as they stand. A coxa has room for 45 deg by itself, but two
-// neighbours turned towards each other meet between 35 and 40. A servo reaches less than some of it: ServoController
-// holds every pulse within the safe span.
-constexpr JointTravel TRAVEL[3] = {{-35, 35}, {-90, 90}, {-155, 90}};
+// Free of contact between the solids. A coxa has room for 45 deg by itself, but a middle leg and a corner leg beside it
+// meet when both turn 33 deg towards each other in some poses of the rest, and at 30 in none; the front two and the
+// rear two are clear at 45 each (cad/check_travel.py's poses, 2026-12-25). How far a knee folds depends on its femur as
+// well (foldLimit). A servo reaches less than some of it: ServoController holds every pulse within the safe span.
+constexpr JointTravel COXA_TRAVEL[6] = {{-30, 35}, {-30, 30}, {-35, 30}, {-35, 30}, {-30, 30}, {-30, 35}};
+constexpr JointTravel FEMUR_TRAVEL = {-90, 90};
+constexpr JointTravel TIBIA_TRAVEL = {-155, 90};
+
+// How far a knee folds, in deg, with its femur at `femur`, before the foot meets its own coxa or, under a femur far
+// down, the tray: at least 3 deg short of either (cad/check_travel.py of the main-board record, 2026-12-25).
+constexpr float foldLimit(float femur) {
+    return std::min({-TIBIA_TRAVEL.min, 155 + 0.32f * (femur + 20), 139 + 0.8f * (femur + 70)});
+}
+
+// foldLimit the other way round: the lowest femur over a knee folded by `fold`.
+constexpr float lowestFemur(float fold) { return std::max((fold - 155) / 0.32f - 20, (fold - 139) / 0.8f - 70); }
 
 // Follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise seen from its spline,
 // which no document states: UNPROVEN until each joint has been moved.
