@@ -44,7 +44,7 @@ GOAL_PATIENCE = 120.0  # s for one goal
 LOOKING_PATIENCE = 600.0  # where it looks at every floor first
 LOOK_ROUND = 4.0  # s that it stands before the first goal, once it is up, for the map to fill
 UP_RAD = math.radians(3)  # of every joint from its place in the stand; levelling the body takes up to 1.4
-UP_PATIENCE = 5.0  # s
+UP_PATIENCE = 8.0  # s
 LIFT = 0.4  # m
 CARRY_S = 3.0
 

@@ -38,7 +38,7 @@
     centring = true
     const result = await centreServos()
     centring = false
-    if (result.ok) notifications.success('Every servo is at its centre pulse', 3000)
+    if (result.ok) notifications.success('Every servo turns to its centre pulse', 3000)
     else notifications.error(`Servos not centred: ${result.error}`, 5000)
   }
 
