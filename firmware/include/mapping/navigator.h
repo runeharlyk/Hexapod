@@ -158,16 +158,16 @@ class Navigator {
     PlanResult lastPlan() const { return _lastPlan; }
 
     /**
-     * One look, at least once a scan: the robot's place in the map, whether the map still knows it, and the state of
-     * the motion's goal. `plan` is asked for a way as PlanResult(const Point& goal, Path&), and `floor` for the floor
+     * One look, at least once a scan: the robot's place in the map, whether that is beyond doubt, and the state of the
+     * motion's goal. `plan` is asked for a way as PlanResult(const Point& goal, Path&), and `floor` for the floor
      * along a straight walk, backwards if negative, as FloorAhead(float metres).
      */
     template <typename Plan, typename Floor>
-    MotionRequest update(int64_t nowUs, const Pose& robot, bool placeKnown, GoalState motion, Plan plan, Floor floor) {
+    MotionRequest update(int64_t nowUs, const Pose& robot, bool placeSure, GoalState motion, Plan plan, Floor floor) {
         const bool moving = motion == GoalState::RUNNING || motion == GoalState::SETTLING;
         if (!active()) return {};
         // It does not walk on by itself once the place is found again: someone has moved it.
-        if (!placeKnown) {
+        if (!placeSure) {
             end(JourneyEnd::PLACE_LOST);
             return {.start = {}, .cancel = moving, .bumped = false, .unseen = false};
         }
@@ -181,8 +181,14 @@ class Navigator {
             end(JourneyEnd::REACHED);
             return {};
         }
-        if (_backOff >= SHORTEST_WALK_M) return backOff(nowUs, robot);
-        if (_lookBack != 0 && floor(0).crowded) lookAnew();
+        if (_backOff >= SHORTEST_WALK_M) {
+            _backOff = std::min(_backOff, floor(-_backOff).clear);
+            if (_backOff >= SHORTEST_WALK_M) return backOff(nowUs, robot);
+        }
+        if (_lookBack != 0) {
+            const FloorAhead here = floor(0);
+            if (here.edge || here.crowded) lookAnew();
+        }
         if (_lookBack != 0) return turn(std::exchange(_lookBack, 0.0f), nowUs, robot);
         _lastPlan = plan(_goal, _path);
         if (_lastPlan != PlanResult::FOUND) {
@@ -454,8 +460,8 @@ class Navigator {
         return goal;
     }
 
-    const Footprint _footprint;
-    const float _speed;
+    Footprint _footprint;
+    float _speed;
     NavigationState _state = NavigationState::IDLE;
     PlanResult _lastPlan = PlanResult::FOUND;
     Path _path;

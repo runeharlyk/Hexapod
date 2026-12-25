@@ -27,8 +27,9 @@ using MapPoseBus = EventBus<socket_message_MapPose, 4, 2, 1>;
  *
  * Nothing but goTo() starts a walk. It ends for good on every takeover the motion's inbox counts, which the control
  * task stops the robot for by itself however long a step of this task takes: a stop, a stick, another mode or gait, a
- * tilt, a scan older than MotionInbox::SCAN_SILENCE_MS. It ends as well on a place lost or unsure, a client that fell
- * silent and, if the ground sensor saw when it began, on that sensor's silence.
+ * tilt, the mapping switched off or its map cleared, a scan older than MotionInbox::SCAN_SILENCE_MS. A scan that shows
+ * no more than what covers the lidar counts as none. It ends as well on a place in doubt or unsure, a client that left
+ * or fell silent and, if the ground sensor saw when it began, on that sensor's silence.
  */
 class RoomWalk {
   public:
@@ -42,6 +43,8 @@ class RoomWalk {
     static constexpr int64_t LINK_SILENCE_US = 2000000;
     static constexpr int64_t MOTION_SILENCE_US = 100000; // the IMU is read every 25 ms
     static constexpr int64_t GROUND_SILENCE_US = 500000; // 7 looks: some 5 cm of way
+    // In a row, of moves whose scan was too old once they were planned: the robot is too slow to walk by its map.
+    static constexpr int MOST_LATE_MOVES = 20;
 
     struct Answer {
         uint32_t status;
@@ -72,9 +75,16 @@ class RoomWalk {
 
     // Any task from here on.
 
-    void setMapping(bool on) { _on = on; }
+    /** Off, it ends the walk and a goal that waits, however soon it is switched on again. */
+    void setMapping(bool on) {
+        _on = on;
+        if (!on) forgetMap(socket_message_MapState_MAP_OFF, WalkTakeover::MAPPING_OFF);
+    }
     bool mapping() const { return _on; }
-    void clearMap() { _clearAsked = true; }
+    void clearMap() {
+        _clearAsked = true;
+        forgetMap(socket_message_MapState_MAP_NO_SCANS, WalkTakeover::MAP_CLEARED);
+    }
     /** Whether a walk goes on without the client that asked for it. */
     void setWalksWithoutApp(bool walks) { _walksWithoutApp = walks; }
 
@@ -112,6 +122,13 @@ class RoomWalk {
         if (client == _client || (_asked && client == _asked->client)) _clientHeardUs = esp_timer_get_time();
     }
 
+    /** The next client on its id is another one: from here on nobody can keep its walk going. */
+    void clientGone(GoalOwner client) {
+        std::lock_guard<std::mutex> lock(_mutex);
+        if (client == _client) _client = {};
+        if (_asked && client == _asked->client) _asked->client = {};
+    }
+
     socket_message_MappingStatus status() const {
         std::lock_guard<std::mutex> lock(_mutex);
         return _status;
@@ -125,14 +142,11 @@ class RoomWalk {
     void step() {
         const int64_t nowUs = esp_timer_get_time();
         const std::optional<Journey> asked = takeAsked();
-        if (!_on) {
-            endJourney(JourneyEnd::MAPPING_OFF);
+        if (!_on)
             _running = false;
-        } else if (!std::exchange(_running, true)) {
+        else if (!std::exchange(_running, true))
             start(nowUs);
-        }
         if (_clearAsked.exchange(false)) {
-            endJourney(JourneyEnd::PLACE_LOST);
             _navigation.restart();
             _tiles.clear();
         }
@@ -141,6 +155,7 @@ class RoomWalk {
             _robot.endRoomMove();
             _journey = *asked;
             _journey.watched = groundSeen(nowUs);
+            _lateMoves = 0;
             _navigation.goTo(asked->goal, nowUs, _journey.watched && !_noOpenStairs);
             _robot.beginRoomWalk(asked->takeovers);
         }
@@ -175,10 +190,21 @@ class RoomWalk {
             case WalkTakeover::TILT: return JourneyEnd::TILTED;
             case WalkTakeover::SERVOS: return JourneyEnd::SERVOS;
             case WalkTakeover::NO_SCAN: return JourneyEnd::NO_SCAN;
+            case WalkTakeover::MAPPING_OFF: return JourneyEnd::MAPPING_OFF;
+            case WalkTakeover::MAP_CLEARED: return JourneyEnd::PLACE_LOST;
             case WalkTakeover::NONE:
             case WalkTakeover::STOP: break;
         }
         return JourneyEnd::STOPPED;
+    }
+
+    // The state comes first: a goal judged by the state before it has then counted its takeovers before this one.
+    void forgetMap(socket_message_MapState now, WalkTakeover by) {
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _status.map = now;
+        }
+        _robot.takeRoomWalkOver(by);
     }
 
     std::optional<Journey> takeAsked() {
@@ -192,7 +218,7 @@ class RoomWalk {
         _packets.discard();
         _samples.discard();
         _looks.discard();
-        _packetUs = _sampleUs = nowUs;
+        _packetUs = _sampleUs = _sawUs = nowUs;
         _navigation.doubtPlace();
         _completed = _takenIn = 0;
         _pose = socket_message_MapPose_init_zero;
@@ -208,12 +234,18 @@ class RoomWalk {
         const uint32_t before = _completed;
         for (TimedPacket p; _packets.pop(p);) {
             _packetUs = p.arrivalUs;
-            _completed += _navigation.addPacket(p.packet, p.arrivalUs);
+            if (!_navigation.addPacket(p.packet, p.arrivalUs)) continue;
+            _completed++;
+            if (!_navigation.scan().covered()) _sawUs = _navigation.scan().timeUs;
         }
         // It may have been carried away unseen.
-        if (nowUs - _packetUs > LIDAR_SILENCE_US || nowUs - _sampleUs > MOTION_SILENCE_US) _navigation.doubtPlace();
+        if (nowUs - _packetUs > LIDAR_SILENCE_US || covered() || nowUs - _sampleUs > MOTION_SILENCE_US)
+            _navigation.doubtPlace();
         return _completed != before;
     }
+
+    // Of late, by the packets' own time: however long a step took, its scans came one after the other.
+    bool covered() const { return _packetUs - _sawUs > LIDAR_SILENCE_US; }
 
     void guard(int64_t nowUs) {
         if (!_navigation.navigator().active()) return;
@@ -223,7 +255,7 @@ class RoomWalk {
             endJourney(endOf(now.last));
         else if (mode != MOTION_STATE::STAND && mode != MOTION_STATE::WALK)
             endJourney(JourneyEnd::MODE);
-        else if (nowUs - _packetUs > LIDAR_SILENCE_US)
+        else if (nowUs - _packetUs > LIDAR_SILENCE_US || covered())
             endJourney(JourneyEnd::NO_SCAN);
         else if (!_walksWithoutApp && clientSilentUs(nowUs) > LINK_SILENCE_US)
             endJourney(JourneyEnd::LINK_LOST);
@@ -251,7 +283,7 @@ class RoomWalk {
     void takeIn(int64_t nowUs) {
         const auto state = static_cast<GoalState>(_robot.motion().goalStatus().state);
         const MotionRequest request = _navigation.update(nowUs, state);
-        _robot.scanTakenIn(static_cast<unsigned long>(_navigation.scan().timeUs / 1000));
+        _robot.scanTakenIn(sawMs());
         act(request);
         if (!_navigation.navigator().active()) _robot.endRoomWalk();
         _tiles.update(_navigation.localizer().map(), _navigation.low());
@@ -274,18 +306,26 @@ class RoomWalk {
         MapPoseBus::publish(_pose);
     }
 
+    unsigned long sawMs() const { return static_cast<unsigned long>(_sawUs / 1000); }
+
     void act(const MotionRequest& request) {
         if (request.cancel) _robot.endRoomMove();
         if (!request.start) return;
-        if (_robot.startRoomMove(*request.start, _journey.takeovers) == 202) return;
+        const int answer = _robot.startRoomMove(*request.start, {_journey.takeovers, sawMs()});
+        if (answer == MotionService::SCAN_TOO_OLD && ++_lateMoves < MOST_LATE_MOVES) return _navigation.notBegun();
+        if (answer == 202) {
+            _lateMoves = 0;
+            return;
+        }
         const WalkTakeovers now = _robot.motion().takeovers();
         endJourney(now.count != _journey.takeovers ? endOf(now.last) : JourneyEnd::REFUSED);
     }
 
     socket_message_MapState mapState(int64_t nowUs) const {
         if (!_on) return socket_message_MapState_MAP_OFF;
-        if (nowUs - _packetUs > LIDAR_SILENCE_US) return socket_message_MapState_MAP_NO_SCANS;
+        if (_clearAsked || nowUs - _packetUs > LIDAR_SILENCE_US) return socket_message_MapState_MAP_NO_SCANS;
         if (nowUs - _sampleUs > MOTION_SILENCE_US) return socket_message_MapState_MAP_PAUSED;
+        if (covered()) return socket_message_MapState_MAP_NO_SCANS;
         const Localizer& localizer = _navigation.localizer();
         switch (localizer.tracking()) {
             case Tracking::STARTING: return socket_message_MapState_MAP_NO_SCANS;
@@ -333,9 +373,9 @@ class RoomWalk {
     Hexapod& _robot;
     const bool _looksAtGround;
     std::atomic<bool> _on {false}, _clearAsked {false}, _walksWithoutApp {false}, _noOpenStairs {false};
-    SpscRing<TimedPacket, 256> _packets; // 0.6 s
-    SpscRing<MotionSample, 64> _samples; // 1.6 s
-    SpscRing<GroundLook, 8> _looks;      // 0.5 s
+    SpscRing<TimedPacket, 256> _packets;  // 0.6 s
+    SpscRing<MotionSample, 256> _samples; // 1.3 s
+    SpscRing<GroundLook, 8> _looks;       // 0.5 s
 
     mutable std::mutex _mutex; // from here to _published
     std::optional<Journey> _asked;
@@ -349,7 +389,9 @@ class RoomWalk {
     MapTiles _tiles;
     Journey _journey;
     bool _running = false;
+    int _lateMoves = 0;
     int64_t _packetUs = 0, _sampleUs = 0;
+    int64_t _sawUs = 0;                    // the end of the last scan that showed the room
     uint32_t _completed = 0, _takenIn = 0; // revolutions since the mapping was switched on
     socket_message_MapPose _pose = socket_message_MapPose_init_zero;
 };

@@ -43,7 +43,8 @@ class Localizer {
     // little that is seen would pull ever harder.
     static constexpr float WELL_SEEN = 0.1f;
     static constexpr float PULLED_M = 0.03f; // from here on the scans are not drawn: the pose is not sure enough
-    // One scan moves the pose by more than this, or PULLED_M, only where it was wrong: walks came to 2 cm and 0.6 deg.
+    // One scan moves the pose by more than this, or PULLED_M, only where it was wrong: walks came to 2 cm and 0.8 deg.
+    // So do the last ones together, as a match may take a few scans; what adds up slower the odometry was off by.
     static constexpr float SHIFTED_RAD = 1 * PI / 180;
     // A scan is written after so much movement, or time for what moves around a robot that stands.
     static constexpr float WRITE_M = 0.05f, WRITE_RAD = 3 * PI / 180;
@@ -71,6 +72,7 @@ class Localizer {
         _map.clear();
         _pull = {};
         _slipped = {};
+        _corrected = {};
         _tracking = Tracking::STARTING;
         _poorScans = _weakScans = 0;
         _doubted = false;
@@ -139,8 +141,7 @@ class Localizer {
             _slipped = {left[0] + kept * along.x, left[1] + kept * along.y};
         }
         _pull = {PULL_KEPT * _pull.x + pulled.x, PULL_KEPT * _pull.y + pulled.y};
-        const Pose by = inverse(byOdometry) * matched.pose;
-        _shifted = std::hypot(by.x, by.y) > PULLED_M || std::fabs(by.yaw) > SHIFTED_RAD;
+        _shifted = correctedTooFar(byOdometry, matched.pose);
         _estimate = matched;
         _mapFromOdometry = _estimate.pose * inverse(scan.odometry);
         if (_doubted || slide.elsewhere || std::hypot(_pull.x, _pull.y) > PULLED_M) return;
@@ -165,6 +166,7 @@ class Localizer {
             _tracking = Tracking::TRACKING;
             _pull = {};
             _slipped = {};
+            _corrected = {};
             _poorScans = 0;
             _doubted = false;
             _shifted = true;
@@ -180,7 +182,7 @@ class Localizer {
     float unsureBy() const { return std::hypot(_slipped.x, _slipped.y); }
     /** Whether that is too much to walk by. */
     bool unsure() const { return unsureBy() > UNSURE_M; }
-    /** Whether the last scan put the robot elsewhere than the ones before it: they were taken from a wrong place. */
+    /** Whether the last scans put the robot elsewhere than the ones before them: they were taken from a wrong place. */
     bool shifted() const { return _shifted; }
     const Fit& fit() const { return _fit; }
     const OccupancyMap& map() const { return _map; }
@@ -238,6 +240,23 @@ class Localizer {
         _slipped = {_slipped.x + share * step.x, _slipped.y + share * step.y};
     }
 
+    // Whether the scan moves the pose from `from`, where the odometry has it, by more than that may be off, or the last
+    // ones did together. Feet that push against something fall short of their step, by as much as all of it: the pose
+    // was right before and is right again.
+    bool correctedTooFar(const Pose& from, const Pose& to) {
+        const Pose by {to.x - from.x, to.y - from.y, wrapAngle(to.yaw - from.yaw)};
+        const Point ahead {from.x - _estimate.pose.x, from.y - _estimate.pose.y};
+        const float way = std::hypot(ahead.x, ahead.y);
+        const float back = way == 0 ? 0 : -(by.x * ahead.x + by.y * ahead.y) / (way * way);
+        const float held = std::clamp(back, 0.0f, 1.0f);
+        _corrected = {PULL_KEPT * _corrected.x + by.x + held * ahead.x,
+                      PULL_KEPT * _corrected.y + by.y + held * ahead.y, PULL_KEPT * _corrected.yaw + by.yaw};
+        const float off = std::hypot(_corrected.x, _corrected.y);
+        if (off <= PULLED_M && std::fabs(_corrected.yaw) <= SHIFTED_RAD) return false;
+        _corrected = {};
+        return true;
+    }
+
     // Looks along the unsure direction for where the scan fits.
     ScanMatcher::Slide findAlong(const Scan& scan, const Pose& pose) const {
         const float off = unsureBy();
@@ -282,8 +301,9 @@ class Localizer {
     PoseEstimate _estimate; // at the last scan
     Pose _lastOdometry;     // at the last scan
     Pose _mapFromOdometry;
-    Point _pull;    // in the map's frame
-    Point _slipped; // that the odometry may be off by and no scan has shown, in the map's frame
+    Point _pull;     // in the map's frame
+    Point _slipped;  // that the odometry may be off by and no scan has shown, in the map's frame
+    Pose _corrected; // by the last scans together, in the map's frame
     bool _shifted = false;
     Fit _fit;
     int _poorScans = 0; // in a row, or since the doubt began

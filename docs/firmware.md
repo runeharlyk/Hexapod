@@ -634,9 +634,11 @@ All but `mapping_service.h` is headers without ESP-IDF, so the host tests and th
   While the scans keep pulling the pose away from the odometry, which is a robot that is carried or held, the odometry counts less and nothing is drawn.
   Once the robot has turned itself on the spot, all of a scan is drawn only every 10 s or after 5 cm, and the scans in between add only what was never seen: drawn as often as otherwise, a robot that looks to and fro makes its map and its place creep.
   After the robot was blind, in a mode that neither stands nor walks or without scans, or once less than 80 % of the returns fit in five scans in a row, as when a hand moves it fast along a wall, its place counts as in doubt: nothing is drawn and no goal taken until five scans in a row agree with the map, and where they do not the place is lost.
+  A walk ends as soon as the place is in doubt.
 - `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
 - `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else and 0.50 m to a drop; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
-  It also knows on which cells that sensor saw the floor, and forgets them whenever the place jumps or was in doubt: seen from a wrong place, floor would lie on the map where a stair goes down.
+  It also knows on which cells that sensor saw the floor, and forgets them whenever the place was in doubt, or one scan or a few in a row move it by more than 3 cm or 1 deg: seen from a wrong place, floor would lie on the map where a stair goes down.
+  What feet that push against something fall short of their step does not count, nor a slip that every scan takes back: the place was right before.
 - `navigator.h` walks the way with the robot's goal moves, plans again before each, starts it while the stop of the last one fades out, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s for a bump, after which it goes back up to 0.15 m.
   It turns only while the lidar shows nothing within the circle its feet turn in; beside someone who stands there it first steps up to 0.15 m back the way it came, or ahead, or waits, for 30 s at most.
   `Footprint` holds what room the robot takes, for the robot in use and for the main board's; `simulation/tests/test_room_run.py` measures both.
@@ -664,9 +666,11 @@ An edge met at less than some 35 deg to the way would for that reason be seen on
 
 - A walk goes only as far as all the floor its feet can touch, 0.24 m to either side of its middle or 0.27 m on the main board's robot, was seen by the sensor or stood on (`RoomNavigation::floorAhead`).
   With less than 0.10 m of that ahead the robot turns to one side and the other to look, and goes on.
-- Floor seen stays known until the map is cleared or the place on it is in doubt, so the second way over it takes no longer than without the looks.
+- Floor seen stays known until the map is cleared or the place on it turns out wrong, so the second way over it takes no longer than without the looks.
 - Floor that no look shows is closed, and another way sought.
-- Where it is set down, the robot takes the circle of its feet for floor, as it cannot look there without turning: set it down with 0.30 m of floor all round.
+- A place that turns out wrong ends the move under way, and the walk plans anew from the floor it then sees.
+- Every move is judged by the floor known as it begins, one back from an edge and the second half of a look round included.
+- Where it is given a goal, the robot takes the circle of its feet for floor, once, as it cannot look there without turning: set it down with 0.30 m of floor all round.
   With a drop seen within that circle it does not turn; it first goes straight back, if it has seen the floor behind it.
 - `no_open_stairs` in the mapping settings switches all this off, for a home without a drop.
   Then an edge met at a flat angle is seen too late: the simulated robot tipped over a stair met at 20 deg.
@@ -695,20 +699,23 @@ It walks in the gait the robot starts in, the tripod gait or the main board robo
 | End | What | Seen by |
 | --- | --- | --- |
 | `STOPPED` | a `GoalCancel`, the app's stop | motion inbox |
-| `HANDHELD`, `STICK` | the handheld moves an axis, or a client's stick is off centre | motion inbox |
+| `HANDHELD`, `STICK` | the handheld moves an axis, or a client's stick is off centre, even one that does not drive yet as no client has centred its own since the handheld drove | motion inbox |
 | `MODE`, `GAIT`, `OTHER_GOAL` | another mode, gait or stance, or a `GoalMove` | motion inbox |
 | `TILTED` | the body tilts by more than 12 deg | control task |
 | `SERVOS` | the servo switch, a servo board that does not answer, or, on the main board, servos that lost their supply or are about to | control task, motion inbox |
-| `NO_SCAN` | the last scan taken in ended more than 300 ms ago, or the lidar is silent for so long | control task, mapping task |
-| `PLACE_LOST` | five scans in a row do not fit the map | mapping task |
+| `MAPPING_OFF` | the mapping is switched off, also if it is switched on again at once | motion inbox |
+| `NO_SCAN` | the last scan that showed the room ended more than 300 ms ago; one with fewer than 125 returns from beyond the robot shows only what covers the lidar | control task, mapping task |
+| `PLACE_LOST` | the place is in doubt, or the map was cleared | mapping task, motion inbox |
 | `PLACE_UNSURE` | the scans have shown only walls along the way for so long that the place may be 0.30 m off | mapping task |
-| `LINK_LOST` | the client that gave the goal sent nothing for 2 s, unless `walk_without_app` is set | mapping task |
+| `LINK_LOST` | the client that gave the goal left or sent nothing, 2 s after it was last heard and whoever has its id by then, unless `walk_without_app` is set | mapping task |
 | `GROUND_UNSEEN` | the ground sensor, seeing as the walk began, showed no floor for 0.5 s | mapping task |
 | `GOAL_CLOSED`, `NO_WAY`, `TOO_MANY_WAYS` | the goal is too near something, no way leads there, or more than ten new ways had to be found | mapping task |
+| `REFUSED` | the motion refused a move, or 20 in a row were planned too slowly to begin | mapping task |
 
 Whatever the control task or the inbox sees stops the robot within a tick or a reading of the IMU, however long the mapping's task is at work.
 A scan that comes in while the task works on another is old by the time it is taken in, so the 300 ms also bound the task's time per scan (`scan_us`): in simulation all 36 goals were reached at 80 ms a scan, and one of 36 at 100 ms.
 The inbox counts these takeovers (`MotionInbox::takeovers`), and a move is refused when there was one since the goal was given, so none can slip in behind a stop.
+A move carries the end time of the scan it was planned by: later than 300 ms after that it is not begun, and the walk plans again on the next scan.
 The app pings every 4 s, so while a walk it asked for is under way it pings every 0.5 s (`DataBroker.keepAlive`), on whatever page the user is.
 
 The first robot cannot measure its servos' supply: a supply that is cut while the boards still answer shows only as a robot that gains nothing, which counts as a bump and ends as `NO_WAY` or `TOO_MANY_WAYS`.
@@ -745,6 +752,7 @@ The app reaches the robot over three byte transports that carry the same protobu
 - **WebSocket** at `/api/ws` on the HTTP server (`Websocket`).
   A socket that stays full for longer than a stall limit is treated as gone, since TCP alone notices a vanished peer only after minutes.
 - **BLE**, the Nordic UART Service on NimBLE (`BLE`), with one connection; messages larger than the MTU travel as length-prefixed chunks and are reassembled on `BLE_Process`.
+  That task also lets a client go, so that none of its frames counts as the next one's, which has the same id.
 - **USB serial** on the native USB Serial/JTAG port (`SerialAdapter`, behind `USE_SERIAL_LINK`), framed as COBS with a CRC-16 so a reader can resynchronise after lost bytes (`include/communication/serial_frame.h`, test vectors in `platform_shared/serial_frame_vectors.json`).
   The log console stays on UART0, so log output and frames never interleave.
 

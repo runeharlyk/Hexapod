@@ -35,6 +35,9 @@ void SerialAdapter::readLoop() {
         if (present != hostPresent_) {
             hostPresent_ = present;
             if (!present) {
+                // What the host sent before it left must not count as the next one's.
+                while (usb_serial_jtag_read_bytes(buf, sizeof(buf), 0) > 0) {
+                }
                 decoder_.reset();
                 removeClient(CLIENT_ID);
                 ESP_LOGI(TAG, "host disconnected");

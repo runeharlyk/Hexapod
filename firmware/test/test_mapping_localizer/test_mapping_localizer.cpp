@@ -346,7 +346,9 @@ void test_back_from_a_long_corridor_the_robot_knows_its_place_again() {
         TEST_ASSERT_GREATER_THAN_FLOAT(off, unsure);
         TEST_ASSERT_LESS_THAN_FLOAT(0.05f, worstWhileSure);
         TEST_ASSERT_LESS_THAN_FLOAT(0.02f, walk.localizer->unsureBy());
-        TEST_ASSERT_EQUAL(1, shifts);
+        // At the jump, and at most once before it as the place creeps that way.
+        TEST_ASSERT_GREATER_THAN(0, shifts);
+        TEST_ASSERT_LESS_OR_EQUAL(2, shifts);
         // Nor has it drawn the walls beside the corridor's mouth a second time, 0.8 m off.
         for (const float x : {-1.4f, 1.4f}) TEST_ASSERT_EQUAL(0, occupiedAround(walk, {x, 0.5f}, 0.5f));
     }
