@@ -39,8 +39,8 @@ inline const char* name(ChargeState state) {
 template <typename Charger>
 class ChargeControl {
   public:
-    // A charge its timer ended starts again only once the pack has gone down this far.
-    static constexpr float RESTART_BELOW_V = 8.0f;
+    // A pack that has reached this since the timer ran out is charged again once it is below.
+    static constexpr float FULL_V = 8.0f;
 
     explicit ChargeControl(Charger& charger) : _charger(charger) {}
 
@@ -48,8 +48,8 @@ class ChargeControl {
     ChargeState poll(int inputMilliamps, bool allowed, float volts) {
         const auto status = _charger.status();
         const bool held = status && settle(*status, inputMilliamps);
-        const bool charges = held && allowed;
-        if (charges && status->timerExpired && volts > 0 && volts < RESTART_BELOW_V) _charger.setCharging(false);
+        if (status) noteTimer(*status, volts);
+        const bool charges = held && allowed && !_timedOut;
         const bool switched =
             _charger.charges() == charges || (_charger.setCharging(charges) && _charger.charges() == charges);
         const bool served = (held || switched) && _charger.serveWatchdog();
@@ -58,7 +58,7 @@ class ChargeControl {
         if (!status->plugged) return ChargeState::UNPLUGGED;
         if (!status->powerGood) return ChargeState::NOT_NOW;
         if (status->temperature) return ChargeState::TEMPERATURE;
-        if (status->timerExpired) return ChargeState::TIMER;
+        if (_timedOut) return ChargeState::TIMER;
         if (!allowed) return ChargeState::NO_PACK;
         switch (status->charging) {
             case Charger::Charging::TRICKLE:
@@ -72,6 +72,17 @@ class ChargeControl {
     }
 
   private:
+    // A pack that is not full when the timer runs out may be faulty, so only pulling the plug lets it charge again.
+    // Kept here, since each stop of the charge, the pack check's too, clears the chip's timer.
+    void noteTimer(const typename Charger::Status& status, float volts) {
+        if (status.timerExpired && !_timedOut) {
+            _timedOut = true;
+            _filled = false;
+        }
+        if (volts >= FULL_V) _filled = true;
+        if (!status.plugged || (_filled && volts > 0 && volts < FULL_V)) _timedOut = false;
+    }
+
     // Whether the chip holds every setting, those it did not hold written again with charging stopped.
     bool settle(const typename Charger::Status& status, int inputMilliamps) {
         bool stopped = false;
@@ -88,4 +99,6 @@ class ChargeControl {
     }
 
     Charger& _charger;
+    bool _timedOut = false;
+    bool _filled = false; // since the timer ran out
 };

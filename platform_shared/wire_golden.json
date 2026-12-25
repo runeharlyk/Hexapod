@@ -610,7 +610,8 @@
   "socket_message.ImuCalibrateRequest": {},
   "socket_message.ImuCalibration": {
    "accel_offsets": "1 repeated sint32",
-   "gyro_offsets": "2 repeated sint32"
+   "gyro_offsets": "2 repeated sint32",
+   "chip": "3 string"
   },
   "socket_message.JointAngleData": {
    "servo": "1 uint32",

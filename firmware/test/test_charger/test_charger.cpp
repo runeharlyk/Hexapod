@@ -3,6 +3,7 @@
 
 #include <unity.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <map>
@@ -258,22 +259,53 @@ void test_a_pack_check_leaves_the_charge_to_be_allowed_again() {
     TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll());
 }
 
-void test_a_charge_that_ran_out_of_time_starts_again_on_a_lower_pack() {
+// SLUSD89B, 8.3.4.6: stopping the charge clears the chip's expired timer.
+void clearsItsTimerWhenStopped(Chip& chip) {
+    chip.bus.writeOverride = [&chip](uint8_t, uint8_t reg, const uint8_t* data,
+                                     size_t len) -> std::optional<esp_err_t> {
+        if (reg == 0x06 && !(data[0] & 0x08)) chip.at(0x0E) &= ~0x10;
+        std::copy_n(data, len, &chip.at(reg));
+        return ESP_OK;
+    };
+}
+
+void test_a_pack_that_never_filled_is_not_charged_again_after_the_timer() {
+    clearsItsTimerWhenStopped(rig->chip);
     rig->settled();
     rig->chip.at(0x0E) = 0x10;
-    TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 8.1f));
-    TEST_ASSERT_TRUE(rig->chip.charges());
-    TEST_ASSERT_EQUAL(1, rig->chip.bus.writes.size());
-    rig->chip.bus.writes.clear();
-    rig->poll(1500, true, 7.9f);
-    std::vector<bool> charging;
-    for (const FakeWrite& w : rig->chip.bus.writes)
-        if (w.reg == 0x06) charging.push_back(w.bytes[0] & 0x08);
-    TEST_ASSERT_TRUE((charging == std::vector<bool> {false, true}));
+    for (int i = 0; i < 20; i++) {
+        TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 7.4f));
+        TEST_ASSERT_FALSE(rig->chip.charges());
+    }
+    PackCheck<Bq25887> check(rig->charger);
+    check.start(0);
+    check.step(VOLTS, 1000);
+    TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, false, 7.4f));
+    TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 7.4f));
+    TEST_ASSERT_FALSE(rig->chip.charges());
 
-    rig->chip.bus.writes.clear();
-    rig->poll(1500, true, 0.0f); // the battery cannot be read
-    TEST_ASSERT_EQUAL(1, rig->chip.bus.writes.size());
+    rig->chip.at(0x0C) = 0x00;
+    TEST_ASSERT_EQUAL(ChargeState::UNPLUGGED, rig->poll());
+    rig->chip.plugIn();
+    rig->poll();
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll());
+    TEST_ASSERT_TRUE(rig->chip.charges());
+}
+
+void test_a_pack_that_was_full_after_the_timer_is_charged_again_once_it_is_lower() {
+    clearsItsTimerWhenStopped(rig->chip);
+    rig->settled();
+    rig->chip.at(0x0E) = 0x10;
+    TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 7.9f));
+    TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 8.0f));
+    TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 0.0f)); // the battery cannot be read
+    TEST_ASSERT_FALSE(rig->chip.charges());
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll(1500, true, 7.9f));
+    TEST_ASSERT_TRUE(rig->chip.charges());
+
+    rig->chip.at(0x0E) = 0x10; // the next charge has to fill it again
+    TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 7.9f));
+    TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 7.9f));
 }
 
 void test_the_state_says_why_it_does_not_charge() {
@@ -386,7 +418,8 @@ int main(int, char**) {
     RUN_TEST(test_the_input_limit_is_written_once_the_supply_is_detected_and_at_each_plug_in);
     RUN_TEST(test_without_a_pack_a_weak_port_does_not_charge);
     RUN_TEST(test_a_pack_check_leaves_the_charge_to_be_allowed_again);
-    RUN_TEST(test_a_charge_that_ran_out_of_time_starts_again_on_a_lower_pack);
+    RUN_TEST(test_a_pack_that_never_filled_is_not_charged_again_after_the_timer);
+    RUN_TEST(test_a_pack_that_was_full_after_the_timer_is_charged_again_once_it_is_lower);
     RUN_TEST(test_the_state_says_why_it_does_not_charge);
     RUN_TEST(test_what_the_port_offers);
     RUN_TEST(test_the_ports_limit_falls_at_once_and_rises_after_equal_readings);

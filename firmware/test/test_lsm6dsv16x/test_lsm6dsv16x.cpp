@@ -27,6 +27,7 @@ struct Chip {
     std::deque<Word> fifo;
     size_t longestTransfer = 0;
     int failWordRead = -1; // counts down to the word whose read fails
+    int failRateReads = 0;
     int resets = 0;
 
     void powerOn() {
@@ -111,6 +112,10 @@ void connect() {
             if (!chip.fifo.empty()) chip.fifo.pop_front();
             std::copy_n(w.begin(), len, data);
             return ESP_OK;
+        }
+        if (reg == 0x20 && chip.failRateReads > 0) {
+            --chip.failRateReads;
+            return ESP_FAIL;
         }
         std::copy_n(chip.main.begin() + reg, len, data);
         return ESP_OK;
@@ -371,6 +376,10 @@ struct Turning {
         return rpy[2] / DEG;
     }
     void read(LSM6DSV16XDriver &imu, double wanted) {
+        turn(wanted);
+        TEST_ASSERT_TRUE(imu.update());
+    }
+    void turn(double wanted) {
         for (int i = 0; i < 3; ++i) {
             rate += std::clamp(wanted - rate, -300.0 / 120, 300.0 / 120);
             yaw += rate / 120;
@@ -379,7 +388,6 @@ struct Turning {
         }
         const double measured = rate * 1.01; // three times the data sheet's typical error of scale
         setGyro(gyroBias, measured * sin(tilt * M_PI / 180) + gyroBias, measured * cos(tilt * M_PI / 180) + gyroBias);
-        TEST_ASSERT_TRUE(imu.update());
     }
 };
 
@@ -448,6 +456,30 @@ void test_a_dropped_backlog_ends_the_carried_heading() {
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 2 * asin(z) / DEG, fabsf(imu.getYaw()) / DEG);
 }
 
+// The robot turns towards half a turn and back while the gyro does not answer: once, and until the FIFO overflows.
+void test_a_failed_gyro_read_carries_no_heading_on() {
+    for (const int failed : {1, 2, 6}) {
+        LSM6DSV16XDriver imu;
+        start(imu);
+        settle(imu);
+        Turning robot {0};
+        while (robot.yaw < 178) robot.read(imu, 60);
+        const float before = imu.getYaw();
+        const uint32_t resets = imu.fifoResets();
+        chip.failRateReads = failed;
+        for (int i = 0; i < failed; ++i) {
+            robot.turn(-60);
+            TEST_ASSERT_FALSE(imu.update());
+            TEST_ASSERT_EQUAL_FLOAT(before, imu.getYaw());
+        }
+        robot.turn(-60);
+        const bool fresh = imu.update();
+        TEST_ASSERT_EQUAL_MESSAGE(fresh, resets == imu.fifoResets(), "a heading that does not continue is counted");
+        if (!fresh) continue;
+        TEST_ASSERT_LESS_THAN_FLOAT(0.6f, apart(imu.getYaw() / DEG, robot.heading()));
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_start_leaves_the_fusion_running_into_the_fifo);
@@ -465,5 +497,6 @@ int main() {
     RUN_TEST(test_the_heading_passes_half_a_turn_without_a_jump);
     RUN_TEST(test_a_robot_resting_near_half_a_turn_keeps_its_heading);
     RUN_TEST(test_a_dropped_backlog_ends_the_carried_heading);
+    RUN_TEST(test_a_failed_gyro_read_carries_no_heading_on);
     return UNITY_END();
 }

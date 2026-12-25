@@ -21,7 +21,7 @@ struct Gait {
 
 constexpr Gait WALK = {95.517103f, 95.615804f, 18.134777f, 0.000000f, 0.500546f, 1.308587f, 76.724306f, 0.350421f};
 constexpr Gait RUN = {111.050845f, 86.299994f, 21.818996f, 0.199676f, 0.322196f, 2.234871f, 74.817286f, 0.319827f};
-constexpr Gait SPRINT = {118.817565f, 77.800670f, 51.671392f, 0.000000f, 0.480032f, 3.533701f, 116.485087f, 0.482445f};
+constexpr Gait SPRINT = {118.817565f, 77.800670f, 51.671392f, 0.000000f, 0.480032f, 3.533701f, 107.166280f, 0.443849f};
 
 // Two tripods, half a cycle apart.
 constexpr float OFFSET[6] = {0.0f, 0.5f, 0.0f, 0.5f, 0.0f, 0.5f};
