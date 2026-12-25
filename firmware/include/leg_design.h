@@ -60,6 +60,9 @@ constexpr float CENTRE_ANGLE[3] = {0, -25, 0};
 constexpr float STANCE[6][4] = {{152.6f, 179.8f, -59.1f, 1},  {193, 0, -59.1f, 1},  {152.6f, -179.8f, -59.1f, 1},
                                 {-152.6f, 179.8f, -59.1f, 1}, {-193, 0, -59.1f, 1}, {-152.6f, -179.8f, -59.1f, 1}};
 
+// The hip axes above the floor while the robot lies on its skids.
+constexpr float RESTING_HIP_HEIGHT_MM = 25.2f;
+
 // Capsules around the links for leg_clearance.h: coxa and femur half a fork's width, the foot its TPU ball, and the
 // shin as wide as the ball.
 constexpr float RADIUS_MM[4] = {18.1f, 18.1f, 8, 8};
