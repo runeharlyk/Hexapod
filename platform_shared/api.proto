@@ -168,6 +168,12 @@ message CameraSettings {
     bool hmirror = 11;
 }
 
+// The walk over the map (socket_message.RoomGoal). By default it stops once the client that asked for it has been silent
+// for 2 s; with walk_without_app set the robot walks on to its goal alone.
+message MappingSettings {
+    bool walk_without_app = 1;
+}
+
 message FileDeleteRequest {
     string path = 1;
 }

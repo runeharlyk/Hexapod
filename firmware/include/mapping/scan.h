@@ -32,12 +32,17 @@ struct ScanPoint {
 /** One revolution, seen from where the robot stood at its end. */
 struct Scan {
     static constexpr size_t MAX_POINTS = 60 * ld500::POINTS; // 6.9 Hz; a slower revolution loses its last points
+    // Fewer returns from beyond the robot, of some 500 at 10 Hz, and something covers the lidar. The simulated rooms
+    // gave 339 and more, a hall of 40 x 40 m with one wall near 217 (simulation/room_run.py).
+    static constexpr size_t LEAST_SEEN = 125;
 
     int64_t timeUs = 0;
     Pose odometry; // the robot at timeUs, in the odometry's frame
     Point lidar;   // the lidar at timeUs, in the points' frame
     size_t count = 0;
     std::array<ScanPoint, MAX_POINTS> points {};
+
+    bool covered() const { return count < LEAST_SEEN; }
 };
 
 /**

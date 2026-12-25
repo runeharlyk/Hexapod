@@ -30,13 +30,17 @@ class PlaceSearch {
     static constexpr float CLEAR_LEAD = 0.08f; // of the best place's fit over the next one's
     static constexpr int MIN_KNOWN = 100;      // returns that fall on the known map, or the fit says nothing
 
-    /** `field` is a workspace. On FOUND `pose` is where the robot stood at the scan's end. */
-    Result find(const OccupancyMap& map, const Scan& scan, DistanceField& field, Pose& pose) {
+    /**
+     * `field` is a workspace. On FOUND `pose` is where the robot stood at the scan's end. `rest` is called between the
+     * headings tried and between the candidates.
+     */
+    Result find(const OccupancyMap& map, const Scan& scan, DistanceField& field, Pose& pose, void (*rest)() = [] {}) {
         field.compute(map.low(), map.high(), [&](Cell c) { return map.occupied(c); });
-        choose(map, scan, field);
+        choose(map, scan, field, rest);
         std::optional<Pose> best;
         float bestShare = 0, nextShare = 0;
         for (size_t i = 0; i < _count; i++) {
+            rest();
             const Pose refined = refine(map, scan, field, _candidates[i].pose);
             const Fit fit = ScanMatcher::fit(map, scan, refined);
             if (fit.known() < MIN_KNOWN) continue;
@@ -78,12 +82,13 @@ class PlaceSearch {
         return sum;
     }
 
-    void choose(const OccupancyMap& map, const Scan& scan, const DistanceField& field) {
+    void choose(const OccupancyMap& map, const Scan& scan, const DistanceField& field, void (*rest)()) {
         _count = 0;
         size_t solid = 0;
         for (size_t i = 0; i < scan.count; i++) solid += scan.points[i].solid;
         const size_t every = std::max<size_t>(solid / RETURNS, 1);
         for (int heading = 0; heading < HEADINGS; heading++) {
+            rest();
             const float yaw = heading * 2 * PI / HEADINGS;
             std::array<Cell, 2 * RETURNS> offsets;
             size_t offsetCount = 0, seen = 0;

@@ -27,6 +27,38 @@ struct GoalOwner {
     bool operator==(const GoalOwner &other) const { return adapter == other.adapter && id == other.id; }
 };
 
+/** The owner of the goal moves that a walk over the map (mapping/room_walk.h) is made of: the robot itself. */
+inline constexpr char ROOM_WALK_TAG = 0;
+inline constexpr GoalOwner ROOM_WALK {&ROOM_WALK_TAG, 0};
+
+/** What ends a walk over the map, whether one of its moves is under way or the robot stands between two. */
+enum class WalkTakeover : uint8_t {
+    NONE,
+    HANDHELD,
+    STICK,
+    MODE,
+    GAIT,
+    OTHER_GOAL,
+    STOP,
+    TILT,
+    SERVOS,
+    NO_SCAN,
+    MAPPING_OFF,
+    MAP_CLEARED
+};
+
+/** How often the walk was taken over since boot, and by what last. */
+struct WalkTakeovers {
+    uint32_t count = 0;
+    WalkTakeover last = WalkTakeover::NONE;
+};
+
+/** What a move of a walk over the map rests on. */
+struct RoomMove {
+    uint32_t takeovers;   // that its walk knows of
+    unsigned long scanMs; // the end of the scan it was judged by
+};
+
 static_assert((int)GoalState::IDLE == socket_message_GoalState_GOAL_IDLE &&
                   (int)GoalState::SETTLING == socket_message_GoalState_GOAL_SETTLING &&
                   (int)GoalState::RUNNING == socket_message_GoalState_GOAL_RUNNING &&
@@ -113,6 +145,8 @@ class MotionInbox {
     // The facade and the app send every 0.2 s; an owner silent ten times as long has gone, whether or not its transport
     // has said so. A goal with no transport, the host's own, has no owner to fall silent.
     static constexpr unsigned long OWNER_SILENCE_MS = 2000;
+    // A walk over the map is heard by its scans: this long after the end of the last scan taken in, the robot stops.
+    static constexpr unsigned long SCAN_SILENCE_MS = 300;
 
     // The ESP-NOW handheld drives for this long after its last frame with a stick off centre: as long as the walk obeys
     // its last stick (MotionService's STEERING_TIMEOUT_MS), so a handheld whose link drops mid-stride is stopped by the
@@ -126,32 +160,68 @@ class MotionInbox {
     static constexpr unsigned long CLIENT_IN_FORCE_MS = 2000;
 
     // What became of a goal posted: accepted, refused while the handheld drives, refused for a gait the crab does not
-    // walk (gaitOffered), or refused for a style judged in a stance other than the one selected since.
-    enum class GoalPost { ACCEPTED, HANDHELD_DRIVES, NOT_OFFERED, STANCE_CHANGED };
+    // walk (gaitOffered), refused for a style judged in a stance other than the one selected since, or refused since
+    // the walk over the map that it belongs to was taken over, or since its scan is older than SCAN_SILENCE_MS.
+    enum class GoalPost { ACCEPTED, HANDHELD_DRIVES, NOT_OFFERED, STANCE_CHANGED, TAKEN_OVER, SCAN_TOO_OLD };
 
     // Adapter task: accepts a goal whose style was judged in `stance`, replacing one not yet taken, unless the handheld
     // drives, its gait walks only the default stance while in the crab, or the selected stance is no longer `stance`.
     // All three are decided under the lock that a stance posted meanwhile takes too. An accepted goal drives the walk's
-    // sticks until it ends or an operator takes the walk back.
+    // sticks until it ends or an operator takes the walk back. A move of a walk over the map is refused if there was
+    // another takeover than it names, and is heard from the end of its scan on, however long it took to plan.
     GoalPost postGoal(const Goal &goal, const CommandMsg &style, GaitType gait, Stance stance, GoalOwner owner,
-                      unsigned long nowMs) {
+                      unsigned long nowMs, std::optional<RoomMove> move = std::nullopt) {
         std::lock_guard<std::mutex> lock(_mutex);
+        if (move && move->takeovers != _takeover.count) return GoalPost::TAKEN_OVER;
+        if (move && static_cast<long>(nowMs - move->scanMs) > static_cast<long>(SCAN_SILENCE_MS))
+            return GoalPost::SCAN_TOO_OLD;
         if (handheldDrivingLocked(nowMs)) return GoalPost::HANDHELD_DRIVES;
         if (!gaitOfferedLocked(gait)) return GoalPost::NOT_OFFERED;
         if (stance != _stanceRequest.value_or(_stance)) return GoalPost::STANCE_CHANGED;
+        if (!(owner == ROOM_WALK)) takeOverLocked(WalkTakeover::OTHER_GOAL);
         _goal = GoalRequest {goal, style, gait, ++_goalCount, stance};
         _goalOwner = owner;
-        _ownerHeardMs = nowMs;
+        _ownerHeardMs = move ? move->scanMs : nowMs;
         _goalDrives = true;
         // Whatever ended the goal before is done with: a cancel from now on is this goal's.
         _goalCancelRequested = false;
         return GoalPost::ACCEPTED;
     }
 
-    // Any task: ends the goal driving the walk, if any.
+    // Any task: ends the goal driving the walk, if any, and a walk over the map.
     void cancelGoal() {
         std::lock_guard<std::mutex> lock(_mutex);
         cancelGoalLocked();
+        takeOverLocked(WalkTakeover::STOP);
+    }
+
+    // Mapping task: ends the move of its own walk over the map, which goes on.
+    void endRoomMove() {
+        std::lock_guard<std::mutex> lock(_mutex);
+        if (_goalOwner == ROOM_WALK) cancelGoalLocked();
+    }
+
+    // Mapping task: from here to the end of the walk over the map, or its takeover, centred commands are dropped
+    // between two of its moves as they are during one, or the app's heartbeat would change the posture at every stop.
+    void beginRoomWalk(uint32_t takeovers) {
+        std::lock_guard<std::mutex> lock(_mutex);
+        _roomWalks = takeovers == _takeover.count;
+    }
+    void endRoomWalk() {
+        std::lock_guard<std::mutex> lock(_mutex);
+        _roomWalks = false;
+    }
+
+    // Any task: ends a walk over the map and its move, and no other goal.
+    void takeOver(WalkTakeover by) {
+        std::lock_guard<std::mutex> lock(_mutex);
+        takeOverLocked(by);
+    }
+
+    // Any task.
+    WalkTakeovers takeovers() const {
+        std::lock_guard<std::mutex> lock(_mutex);
+        return _takeover;
     }
 
     // Adapter task: a client left. The goal it asked for ends; another client's does not.
@@ -174,7 +244,7 @@ class MotionInbox {
     // centred command, so neither a script's keep-alive nor a stick the app held through the drive restarts the walk
     // by itself while that client is the only one. Commands carry no client identity, so one centred command ends the
     // wait for every client; the app and the scripts are last-writer-wins between themselves anyway. A dropped command
-    // is no command to the dead-man either.
+    // is no command to the dead-man either. A stick dropped for that wait still ends a walk over the map.
     //
     // Outside the window, the handheld's centred frames, which it sends whenever it is switched on, are dropped whole
     // while a client's command that got past the handheld is in force (a heartbeat a goal swallowed included), so an
@@ -192,19 +262,24 @@ class MotionInbox {
             _handheldMovedMs = nowMs;
             _handheldMoved = true;
             _clientsWaitForCentre = true;
+            takeOverLocked(WalkTakeover::HANDHELD);
         } else if (c.origin == CommandOrigin::CLIENT) {
             if (handheldDrivingLocked(nowMs)) return;
             if (_clientsWaitForCentre) {
-                if (steers) return;
+                if (steers) {
+                    takeOverLocked(WalkTakeover::STICK);
+                    return;
+                }
                 _clientsWaitForCentre = false;
             }
             _clientHeardMs = nowMs;
             _clientHeard = true;
+            if (steers) takeOverLocked(WalkTakeover::STICK);
         } else if (!handheldDrivingLocked(nowMs) && clientInForceLocked(nowMs)) {
             return;
         }
+        if ((_goalDrives || _roomWalks) && !handheldMoving && !steers) return;
         if (_goalDrives) {
-            if (!handheldMoving && !steers) return;
             _goalDrives = false;
             _goalCancelRequested = true;
         }
@@ -228,7 +303,10 @@ class MotionInbox {
         _modes.items[_modes.count++] = m;
         const ModeArbiterDecision d = decideMode(
             {_applied.mode, _applied.borrowed, _applied.previous, m.mode, m.kind, busy, _applied.idleHeld, _crab});
-        if (d.action == ModeArbiterDecision::APPLY && d.mode != MOTION_STATE::WALK) cancelGoalLocked();
+        if (d.action == ModeArbiterDecision::APPLY && d.mode != MOTION_STATE::WALK) {
+            cancelGoalLocked();
+            takeOverLocked(WalkTakeover::MODE);
+        }
     }
 
     // Adapter task: a servo's joint angle, dragged on the app's 3D model. A joint moves the robot only in IDLE, so it
@@ -260,6 +338,7 @@ class MotionInbox {
     void postServoSwitch(bool on) {
         std::lock_guard<std::mutex> lock(_mutex);
         _servoSwitch = on;
+        takeOverLocked(WalkTakeover::SERVOS);
     }
 
     // Any task: the mode the control task applied last, which is the mode the robot reports; a mode still queued is not
@@ -289,7 +368,10 @@ class MotionInbox {
     // arrival: a newer gait replacing this one before the take ends nothing more.
     void postGait(GaitType gait) {
         std::lock_guard<std::mutex> lock(_mutex);
-        if (gait != _selection) cancelGoalLocked();
+        if (gait != _selection) {
+            cancelGoalLocked();
+            takeOverLocked(WalkTakeover::GAIT);
+        }
         _selection = gait;
         _gait = gait;
     }
@@ -312,7 +394,10 @@ class MotionInbox {
     // ends the goal driving the walk, on arrival, as a gait does: its pace was reckoned in the stance it started in.
     void postStance(Stance stance) {
         std::lock_guard<std::mutex> lock(_mutex);
-        if (stance != _stanceRequest.value_or(_stance)) cancelGoalLocked();
+        if (stance != _stanceRequest.value_or(_stance)) {
+            cancelGoalLocked();
+            takeOverLocked(WalkTakeover::GAIT);
+        }
         _stanceRequest = stance;
     }
 
@@ -354,11 +439,11 @@ class MotionInbox {
             cancelGoalLocked();
     }
 
-    // Any task: the control task zeroes the pose before its next update. Refused while a goal drives: the pose is its
-    // origin.
+    // Any task: the control task zeroes the pose before its next update. Refused while a goal drives, whose origin the
+    // pose is, and for the whole of a walk over the map.
     bool requestOdometryReset() {
         std::lock_guard<std::mutex> lock(_mutex);
-        if (_goalDrives) return false;
+        if (_goalDrives || _roomWalks) return false;
         _odometryReset = true;
         return true;
     }
@@ -392,6 +477,10 @@ class MotionInbox {
     Mail take(unsigned long nowMs) {
         std::lock_guard<std::mutex> lock(_mutex);
         const long ownerSilenceMs = static_cast<long>(nowMs - _ownerHeardMs);
+        const bool roomWalks = _goalOwner == ROOM_WALK;
+        const bool ownerSilent = _goalDrives && _goalOwner.adapter &&
+                                 ownerSilenceMs > static_cast<long>(roomWalks ? SCAN_SILENCE_MS : OWNER_SILENCE_MS);
+        if (ownerSilent && roomWalks) takeOverLocked(WalkTakeover::NO_SCAN);
         Mail mail;
         mail.modes = std::exchange(_modes, Modes {});
         mail.command = std::exchange(_command, std::nullopt);
@@ -405,9 +494,7 @@ class MotionInbox {
             _crab = _crab || *mail.stance == Stance::CRAB;
         }
         mail.goal = std::exchange(_goal, std::nullopt);
-        mail.goalCancelled =
-            std::exchange(_goalCancelRequested, false) ||
-            (_goalDrives && _goalOwner.adapter && ownerSilenceMs > static_cast<long>(OWNER_SILENCE_MS));
+        mail.goalCancelled = std::exchange(_goalCancelRequested, false) || ownerSilent;
         mail.goalDriveEnded = mail.goalCancelled && std::exchange(_goalDrives, false);
         mail.odometryReset = std::exchange(_odometryReset, false);
         mail.joints = std::exchange(_joints, Joints {});
@@ -464,6 +551,8 @@ class MotionInbox {
     // A goal drives the walk's sticks from its acceptance until it ends or an operator takes the walk back.
     bool _goalDrives = false;
     bool _goalCancelRequested = false;
+    WalkTakeovers _takeover;
+    bool _roomWalks = false;
     socket_message_GoalStatus _goalStatus = socket_message_GoalStatus_init_zero;
     bool _odometryReset = false;
     Joints _joints;
@@ -484,6 +573,12 @@ class MotionInbox {
 
     void cancelGoalLocked() {
         if (_goalDrives) _goalCancelRequested = true;
+    }
+
+    void takeOverLocked(WalkTakeover by) {
+        _takeover = {_takeover.count + 1, by};
+        _roomWalks = false;
+        if (_goalOwner == ROOM_WALK) cancelGoalLocked();
     }
 
     bool gaitOfferedLocked(GaitType gait) const {

@@ -2,7 +2,6 @@
 #include <freertos/task.h>
 #include <esp_log.h>
 #include <esp_system.h>
-#include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <nvs_flash.h>
@@ -21,21 +20,13 @@
 #include <after_reply.h>
 #include <event_bus.h>
 #include <message_types.h>
+#include <utils/heap_log.h>
 #include <utils/timing.h>
 #if MAPPING_BENCH
 #include <mapping/bench.h>
 #endif
 
 static const char *TAG = "main";
-
-// Internal DMA RAM is the binding constraint here, and total free heap hides it: PSRAM dominates.
-static void logHeap(const char *stage) {
-    ESP_LOGW(TAG, "HEAP %-18s internal=%6u largestInt=%6u DMA=%6u largestDMA=%6u", stage,
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
-}
 
 WiFiService wifiService;
 APService apService;
@@ -62,6 +53,8 @@ I2CScan i2cScan;
 EspNowAdapter espNow;
 #endif
 LidarService lidar;
+MappingService mappingService {robot, lidar};
+MappingSettingsService mappingSettingsService {mappingService};
 CpuMonitor cpuMonitor;
 TaskStats taskStats;
 EspCoreDumpStore coreDumpStore;
@@ -215,6 +208,7 @@ static void controlLoop(void *) {
         robot.readSensors();
         robot.planMotion();
         robot.updateActuators();
+        mappingService.noteMotion(startUs);
         i2cScan.step();
         if (telemetry->recording()) {
             socket_message_TickSample tick = socket_message_TickSample_init_zero;
@@ -331,6 +325,7 @@ extern "C" void app_main() {
     peripheralSettingsService.begin();
     imuCalibrationService.begin(); // before the control task applies the offsets
     cameraSettingsService.begin(); // before the service task starts the camera with them
+    mappingSettingsService.begin();
     checkCoreDump();
 
     xTaskCreate(serviceLoop, "service", 8192, nullptr, 2, nullptr);

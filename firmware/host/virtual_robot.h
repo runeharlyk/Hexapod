@@ -145,8 +145,14 @@ class VirtualRobot {
     // A transport's client sent something.
     void ownerHeard(GoalOwner owner) { _robot.goalOwnerHeard(owner); }
 
+    // For what runs beside the control loop on the robot, as the walk over the map does (mapping/room_walk.h).
+    Hexapod &hexapod() { return _robot; }
+
   private:
     Hexapod _robot;
     socket_message_TickSample _sample = socket_message_TickSample_init_zero;
     float _handheldHeight = 0.0f;
 };
+
+// The one behind the C interface (virtual_robot_api.cpp), until its next reset().
+VirtualRobot &hostRobot();

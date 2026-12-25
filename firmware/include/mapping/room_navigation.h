@@ -32,22 +32,31 @@ class RoomNavigation {
   public:
     static constexpr int64_t SEARCH_US = 2000000; // between looks for a lost place
 
-    RoomNavigation(const RobotShape& shape, float speed)
+    /** What took most of the last update(). */
+    enum class Work : uint8_t { SCAN, PLAN, SEARCH };
+
+    /** `rest` is called every few ms of a search, which can last seconds, so that other tasks get their turn. */
+    explicit RoomNavigation(
+        const RobotShape& shape, float speed, void (*rest)() = [] {})
         : _clearance(shape.clearance),
           _footprint(shape.footprint),
+          _rest(rest),
           _builder(shape.lidar),
-          _navigator(shape.footprint, speed) {
+          _navigator(shape.footprint, speed),
+          _before(_navigator) {
         restart();
     }
 
     void restart() {
         _localizer.restart();
         _low.clear();
-        _navigator.stop();
     }
 
     void goTo(const Point& goal, int64_t nowUs) { _navigator.goTo(goal, nowUs); }
-    void stop() { _navigator.stop(); }
+    void stop(JourneyEnd why) { _navigator.stop(why); }
+    /** The move that update() asked for was not begun: the next scan is judged as if there had been none. */
+    void notBegun() { _navigator = _before; }
+    void doubtPlace() { _localizer.doubt(); }
 
     void addMotion(const MotionSample& sample) { _motion.add(sample); }
 
@@ -77,17 +86,21 @@ class RoomNavigation {
     /** Takes in the scan completed last, and says what the robot is to do. `motion` is the state of its goal moves. */
     MotionRequest update(int64_t nowUs, GoalState motion) {
         // Before the map, which is slower: what is in the way is in the scan itself.
+        _work = Work::SCAN;
+        _before = _navigator;
         const bool hazard = _navigator.hazard(_scan);
         _localizer.add(_scan);
         const bool moving = motion == GoalState::RUNNING || motion == GoalState::SETTLING;
         if (_localizer.tracking() == Tracking::LOST && !moving && nowUs - _searchedUs >= SEARCH_US) {
             _searchedUs = nowUs;
-            _lastSearch = _localizer.findPlace(_scan, _field);
+            _work = Work::SEARCH;
+            _lastSearch = _localizer.findPlace(_scan, _field, _rest);
         }
         if (hazard) return _navigator.avoid(nowUs);
         const Pose robot = _localizer.pose(_scan.odometry);
         const MotionRequest request = _navigator.update(
             nowUs, robot, _localizer.tracking() == Tracking::TRACKING, motion, [&](const Point& goal, Path& path) {
+                _work = Work::PLAN;
                 return _planner.plan(_localizer.map(), _low, _clearance, {robot.x, robot.y}, goal, _field, path);
             });
         if (request.bumped)
@@ -101,12 +114,15 @@ class RoomNavigation {
     const ObstacleLayer& low() const { return _low; }
     const Scan& scan() const { return _scan; }
     PlaceSearch::Result lastSearch() const { return _lastSearch; }
+    Work lastWork() const { return _work; }
 
   private:
     static constexpr int GROUND_HAZARD = 2; // points
 
     const Clearance _clearance;
     const Footprint _footprint;
+    void (*const _rest)();
+    Work _work = Work::SCAN;
     MotionHistory _motion;
     ScanBuilder _builder;
     Scan _scan;
@@ -114,7 +130,7 @@ class RoomNavigation {
     ObstacleLayer _low;
     DistanceField _field; // of the planner and of the search for a lost place, never both at once
     PathPlanner _planner;
-    Navigator _navigator;
+    Navigator _navigator, _before; // as the last update() found it
     PlaceSearch::Result _lastSearch = PlaceSearch::Result::NOWHERE;
     int64_t _searchedUs = 0;
 };

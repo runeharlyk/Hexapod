@@ -195,6 +195,29 @@ void test_a_robot_set_down_elsewhere_is_lost_and_then_found() {
     TEST_ASSERT_EQUAL(int(Tracking::TRACKING), int(walk.localizer->tracking()));
 }
 
+void test_a_place_in_doubt_is_proved_before_the_map_is_drawn_again() {
+    Walk walk(lidar_room::furnished(), {-1.0f, 0, 0});
+    walk.begin();
+    walk.scans(60);
+    TEST_ASSERT_TRUE(walk.localizer->sure());
+    const uint32_t writes = walk.localizer->map().writes();
+    walk.localizer->doubt();
+    walk.scans(Localizer::SURE_SCANS - 1);
+    TEST_ASSERT_FALSE(walk.localizer->sure());
+    TEST_ASSERT_EQUAL(writes, walk.localizer->map().writes());
+    walk.scan();
+    TEST_ASSERT_TRUE(walk.localizer->sure());
+    walk.scans(5);
+    TEST_ASSERT_GREATER_THAN(writes, walk.localizer->map().writes());
+
+    // Moved to where the walls still lie much as they did, half of what it sees agrees with the map.
+    walk.speed = 0;
+    walk.body.x += 1.2f;
+    walk.localizer->doubt();
+    walk.scans(2 * Localizer::LOST_SCANS);
+    TEST_ASSERT_FALSE(walk.localizer->sure() && walk.error().x > 0.1f);
+}
+
 // The feet walk on against something that holds the body: at 0.2 m/s the odometry leaves the room in 20 s.
 void test_a_robot_held_in_place_does_not_drag_the_map_along() {
     Walk walk(lidar_room::furnished(), {-1.0f, 0, 0});
@@ -218,6 +241,37 @@ void test_a_robot_carried_slowly_keeps_its_place_and_its_map() {
     walk.scans(20);
     TEST_ASSERT_LESS_THAN_FLOAT(0.05f, std::hypot(walk.error().x, walk.error().y));
     TEST_ASSERT_EQUAL(0, occupiedAround(walk, {-1.0f, 0.5f}, 0.8f));
+}
+
+// Below Odometry's HAND_TURN_RATE the odometry takes the turn for its gyro's bias, and shows none of it.
+// The scans follow it, trailing the more the faster it is, and the map is drawn again as far off.
+void test_a_robot_turned_slowly_by_hand_is_followed_by_the_scans() {
+    const struct {
+        float rate, trails;
+    } turns[] = {{0.05f, 2 * DEG}, {0.10f, 3 * DEG}, {0.15f, 6.5f * DEG}};
+    for (const auto [rate, trails] : turns) {
+        for (unsigned seed = 1; seed <= SEEDS; seed++) {
+            Walk walk(lidar_room::furnished(), {-1.0f, -0.5f, 0}, seed);
+            walk.speed = 0;
+            walk.begin();
+            walk.scans(20);
+            walk.turnRate = rate, walk.drift = -rate;
+            float worst = 0;
+            for (int i = 0; i < int(PI / 2 / rate * 10); i++) {
+                walk.scan();
+                worst = std::max(worst, std::fabs(walk.error().yaw));
+            }
+            walk.turnRate = walk.drift = 0;
+            walk.scans(20);
+            const Pose e = walk.error();
+            std::printf("turned by 90 deg at %.2f rad/s, noise %u: worst %.2f deg off, %.2f deg and %.3f m after it\n",
+                        rate, seed, worst / DEG, e.yaw / DEG, std::hypot(e.x, e.y));
+            TEST_ASSERT_FLOAT_WITHIN(0.001f, 0, walk.believed.yaw);
+            TEST_ASSERT_EQUAL(int(Tracking::TRACKING), int(walk.localizer->tracking()));
+            TEST_ASSERT_LESS_THAN_FLOAT(trails, worst);
+            TEST_ASSERT_LESS_THAN_FLOAT(0.05f, std::hypot(e.x, e.y));
+        }
+    }
 }
 
 // The map holds what one place shows. Set down where it shows little, the robot fits the room turned half round, which
@@ -288,8 +342,10 @@ int main() {
     RUN_TEST(test_the_end_of_a_corridor_corrects_the_way_along_it);
     RUN_TEST(test_a_person_who_leaves_leaves_no_wall);
     RUN_TEST(test_a_robot_set_down_elsewhere_is_lost_and_then_found);
+    RUN_TEST(test_a_place_in_doubt_is_proved_before_the_map_is_drawn_again);
     RUN_TEST(test_a_robot_held_in_place_does_not_drag_the_map_along);
     RUN_TEST(test_a_robot_carried_slowly_keeps_its_place_and_its_map);
+    RUN_TEST(test_a_robot_turned_slowly_by_hand_is_followed_by_the_scans);
     RUN_TEST(test_a_lost_robot_is_hardly_ever_put_where_it_is_not);
     RUN_TEST(test_a_place_that_looks_like_another_is_not_guessed);
     RUN_TEST(test_a_robot_carried_to_another_room_is_nowhere);

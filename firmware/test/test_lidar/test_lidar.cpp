@@ -117,6 +117,12 @@ struct FakePort {
     uint64_t nowUs() const { return 5000000; }
 };
 
+// With no taker of the packets.
+template <typename Emit>
+bool step(ScanStream<FakePort> &stream, bool listening, Emit emit) {
+    return stream.step(listening, emit, [](const ld500::Packet &, int64_t) {});
+}
+
 std::vector<std::string> scansOf(const Vector &vector, size_t chunk) {
     FakePort port;
     port.stream = vector.stream;
@@ -125,7 +131,7 @@ std::vector<std::string> scansOf(const Vector &vector, size_t chunk) {
     std::vector<std::string> scans;
     while (port.at < port.stream.size())
         TEST_ASSERT_TRUE(
-            stream.step(true, [&](const socket_message_LidarScan &scan) { scans.push_back(encoded(scan)); }));
+            step(stream, true, [&](const socket_message_LidarScan &scan) { scans.push_back(encoded(scan)); }));
     return scans;
 }
 
@@ -208,7 +214,7 @@ void test_without_a_listener_the_port_stays_closed_and_nothing_is_sent() {
     ScanStream<FakePort> stream(port, 0);
     for (int i = 0; i < 100; i++)
         TEST_ASSERT_TRUE(
-            stream.step(false, [](const socket_message_LidarScan &) { TEST_FAIL_MESSAGE("sent a scan"); }));
+            step(stream, false, [](const socket_message_LidarScan &) { TEST_FAIL_MESSAGE("sent a scan"); }));
     TEST_ASSERT_EQUAL(0, port.opens);
 }
 
@@ -224,11 +230,11 @@ void test_a_new_listener_starts_with_a_whole_revolution() {
                            stream.begin() + endPacket * ld500::PACKET_SIZE);
         port.at = 0;
         while (port.at < port.stream.size())
-            scans.step(true,
-                       [&](const socket_message_LidarScan &scan) { sent.push_back(scan.packet_angles_count / 2); });
+            step(scans, true,
+                 [&](const socket_message_LidarScan &scan) { sent.push_back(scan.packet_angles_count / 2); });
     };
     listenTo(0, 60);
-    scans.step(false, [](const socket_message_LidarScan &) { TEST_FAIL_MESSAGE("sent a scan"); });
+    step(scans, false, [](const socket_message_LidarScan &) { TEST_FAIL_MESSAGE("sent a scan"); });
     TEST_ASSERT_FALSE(port.isOpen);
     listenTo(75, 120);
     TEST_ASSERT_EQUAL(2, port.opens);
@@ -247,11 +253,11 @@ void test_a_listener_leaving_within_a_packet_damages_none() {
     const auto listen = [&] {
         port.at = 0;
         while (port.at < port.stream.size())
-            scans.step(true, [&](const socket_message_LidarScan &scan) { bad.push_back(scan.bad_packets); });
+            step(scans, true, [&](const socket_message_LidarScan &scan) { bad.push_back(scan.bad_packets); });
     };
     port.stream.assign(stream.begin(), stream.begin() + ld500::PACKET_SIZE / 2);
     listen();
-    scans.step(false, [](const socket_message_LidarScan &) {});
+    step(scans, false, [](const socket_message_LidarScan &) {});
     port.stream = stream;
     listen();
     TEST_ASSERT_EQUAL(1, bad.size());
@@ -263,9 +269,27 @@ void test_a_port_that_does_not_open_is_reported_and_tried_again() {
     port.refuses = true;
     ScanStream<FakePort> stream(port, 0);
     const auto ignore = [](const socket_message_LidarScan &) {};
-    TEST_ASSERT_FALSE(stream.step(true, ignore));
+    TEST_ASSERT_FALSE(step(stream, true, ignore));
     port.refuses = false;
-    TEST_ASSERT_TRUE(stream.step(true, ignore));
+    TEST_ASSERT_TRUE(step(stream, true, ignore));
+}
+
+// Read 6 ms late and in clumps, or half a second late after a send, a packet still counts as come when it came; a lidar
+// switched off and on is followed anew.
+void test_a_packets_arrival_does_not_hang_on_when_it_is_read() {
+    LidarClock clock;
+    int64_t worst = 0;
+    for (int i = 0; i < 40000; i++) { // 96 s, over three turns of the lidar's own clock
+        const int64_t came = 7000000 + i * 2400LL;
+        const int64_t read = came + (i % 417 < 60 ? (60 - i % 417) * 2400 : (4 - i % 5) * 1200);
+        const int64_t lidarMs = (came + came / 10000) / 1000; // it runs 100 ppm fast
+        const int64_t said = clock.arrivedUs(lidarMs % ld500::TIMESTAMP_PERIOD_MS, read);
+        TEST_ASSERT_LESS_OR_EQUAL_INT64(read, said);
+        if (i > 100) worst = std::max<int64_t>(worst, std::llabs(said - came));
+    }
+    TEST_ASSERT_LESS_THAN_INT64(1700, worst);
+    TEST_ASSERT_EQUAL_INT64(900000000, clock.arrivedUs(17, 900000000));
+    TEST_ASSERT_EQUAL_INT64(900002000, clock.arrivedUs(19, 900004000));
 }
 
 // The largest scan the assembler makes goes out of the adapters' static encode buffer, not a heap one that can fail.
@@ -297,6 +321,7 @@ int main() {
     RUN_TEST(test_a_new_listener_starts_with_a_whole_revolution);
     RUN_TEST(test_a_listener_leaving_within_a_packet_damages_none);
     RUN_TEST(test_a_port_that_does_not_open_is_reported_and_tried_again);
+    RUN_TEST(test_a_packets_arrival_does_not_hang_on_when_it_is_read);
     RUN_TEST(test_the_largest_scan_fits_the_encode_buffer);
     return UNITY_END();
 }

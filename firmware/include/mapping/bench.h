@@ -109,13 +109,10 @@ void run(Clock clockUs, Print print) {
     print("MAPPING matching and drawing: mean %d us, most %d us", map.mean(), int(map.most));
 
     walk.room().goTo({3.3f, 0.0f}, walk.nowUs());
-    int64_t planning = 0;
-    for (int look = 0; look < 2; look++) { // the first only ends what was under way
-        walk.nextScan(clockUs);
-        const int64_t before = clockUs();
-        walk.room().update(walk.nowUs(), GoalState::IDLE);
-        planning = clockUs() - before;
-    }
+    walk.nextScan(clockUs);
+    const int64_t begun = clockUs();
+    walk.room().update(walk.nowUs(), GoalState::IDLE);
+    const int64_t planning = clockUs() - begun;
     print("MAPPING a scan with a plan: %d us, %d corners", int(planning), int(walk.room().navigator().path().count));
 
     auto search = std::make_unique<PlaceSearch>();
