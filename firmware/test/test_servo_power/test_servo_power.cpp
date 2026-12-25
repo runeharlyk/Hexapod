@@ -8,8 +8,10 @@
 #include <unity.h>
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <string>
+#include <servos_in_turn.h>
 #include "../../include/peripherals/servo_controller.h"
 
 namespace {
@@ -713,6 +715,66 @@ void test_the_servo_page_cannot_send_a_pulse_past_the_chips_last_count() {
     TEST_ASSERT_EQUAL(3520 + 300, off(6));
 }
 
+// What the chips hold of the 18 servos: the counts a pulse lasts, 0 for a channel that is off.
+std::array<int, NUM_SERVO> pulses() {
+    std::array<int, NUM_SERVO> held;
+    for (int servo = 0; servo < NUM_SERVO; servo++) {
+        const auto& chip = bus().registers[servo < 9 ? RIGHT_BOARD : LEFT_BOARD];
+        const uint8_t* led = &chip[LED0_ON_L + 4 * (servo % 9)];
+        held[servo] = led[3] & 0x10 ? 0 : (led[2] | led[3] << 8) - (led[0] | led[1] << 8);
+    }
+    return held;
+}
+
+// `write` gives the servos of a mask their pulse. Each gets its first with no other in the tick; before, its channel is
+// off, or holds what a dragged joint left on it.
+template <typename Write>
+void assertPulsesComeInTurn(Write&& write) {
+    constexpr int DRAGGED = 7;
+    controller->activate();
+    for (int servo = 0; servo < 9; servo++) bus().registers[RIGHT_BOARD][LED0_ON_L + 4 * servo + 3] = 0x10;
+    for (int servo = 0; servo < 9; servo++) bus().registers[LEFT_BOARD][LED0_ON_L + 4 * servo + 3] = 0x10;
+    host_clock::advance(TICK_US);
+    controller->startTick();
+    controller->setJointAngle(DRAGGED, 60);
+    controller->endTick();
+    const int dragged = pulses()[DRAGGED];
+    int turns = 0;
+    for (int t = 0; t < 600; t++) {
+        const auto before = pulses();
+        const uint32_t servos = ServosInTurn::startedBy(t * 0.005f);
+        host_clock::advance(TICK_US);
+        controller->startTick();
+        write(servos);
+        controller->endTick();
+        const auto now = pulses();
+        int changed = 0;
+        for (int servo = 0; servo < NUM_SERVO; servo++) {
+            changed += now[servo] != before[servo];
+            if (!(servos & (1u << servo))) TEST_ASSERT_EQUAL_INT(servo == DRAGGED ? dragged : 0, now[servo]);
+        }
+        TEST_ASSERT_LESS_OR_EQUAL_INT(1, changed);
+        TEST_ASSERT_EQUAL_HEX32(servos | 1u << DRAGGED, controller->driven());
+        turns += changed;
+    }
+    TEST_ASSERT_EQUAL_INT(NUM_SERVO, turns);
+    TEST_ASSERT_TRUE(supplied());
+}
+
+void test_a_pose_for_some_servos_leaves_the_others_without_a_pulse() {
+    assertPulsesComeInTurn([](uint32_t servos) {
+        float pose[NUM_SERVO];
+        for (int j = 0; j < NUM_SERVO; j++) pose[j] = j % 3 == 1 ? 75.0f : j % 3 == 2 ? -97.0f : 0.0f;
+        controller->setAngles(pose, CoxaTravel::SERVO, servos);
+        controller->updateServoState();
+    });
+}
+
+void test_centring_some_servos_leaves_the_others_without_a_pulse() {
+    assertPulsesComeInTurn([](uint32_t servos) { controller->setCenterPwm(servos); });
+    for (const int pulse : pulses()) TEST_ASSERT_EQUAL_INT(306, pulse);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_supply_comes_up_only_onto_two_boards_running_with_every_channel_off);
@@ -750,5 +812,7 @@ int main() {
     RUN_TEST(test_the_robot_is_still_when_no_pulse_has_moved_for_a_second);
     RUN_TEST(test_a_boards_pulses_start_one_after_the_other_and_never_move);
     RUN_TEST(test_the_servo_page_cannot_send_a_pulse_past_the_chips_last_count);
+    RUN_TEST(test_a_pose_for_some_servos_leaves_the_others_without_a_pulse);
+    RUN_TEST(test_centring_some_servos_leaves_the_others_without_a_pulse);
     return UNITY_END();
 }
