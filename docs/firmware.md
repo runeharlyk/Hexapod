@@ -144,7 +144,7 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A board the all-off does not reach is left asleep and counts as a failed write, in the backoff and the tick's telemetry, until a later write reaches it and wakes it so before its own pulses.
   The servo page's switch (`ServoStateData`) wakes the boards or puts them to sleep whatever the mode: it reaches the control task through `MotionInbox`, the only task that writes the cached pulses and the driven servos, which applies it at its next tick before the modes taken with it and publishes the angles with the servos it leaves limp.
   `STAND`, `WALK`, `WALK_NN` and `ANIMATE` write all 18 on their first tick, as a stand-up from `DEACTIVATED` always did.
-  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the servos are switched on one after another, 0.15 s apart (`include/servos_in_turn.h`), which spreads the feet above the floor within 3 s, the feet are set down in 0.6 s, and the body rises over them in 1 s.
+  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the servos are switched on one after another, 0.15 s apart (`include/servos_in_turn.h`), which spreads the feet above the floor within 3 s, the feet are set down in 0.6 s, and the body rises over them in 1.05 s, no faster than the 60 mm/s its height may change at.
   All 18 at once would draw up to 20 times a servo's stall current and trip the overload alarm.
   A servo that goes limp meanwhile starts the stand-up over.
   For the same reason `STAND` and `WALK` change the body's height at 60 mm/s at most, as between the stand and a gait.
