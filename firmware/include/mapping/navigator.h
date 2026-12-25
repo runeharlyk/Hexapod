@@ -244,8 +244,8 @@ class Navigator {
         return {.start = goal, .cancel = false, .bumped = false};
     }
 
-    const Footprint _footprint;
-    const float _speed;
+    Footprint _footprint;
+    float _speed;
     NavigationState _state = NavigationState::IDLE;
     PlanResult _lastPlan = PlanResult::FOUND;
     Path _path;

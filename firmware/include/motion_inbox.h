@@ -53,6 +53,12 @@ struct WalkTakeovers {
     WalkTakeover last = WalkTakeover::NONE;
 };
 
+/** What a move of a walk over the map rests on. */
+struct RoomMove {
+    uint32_t takeovers;   // that its walk knows of
+    unsigned long scanMs; // the end of the scan it was judged by
+};
+
 static_assert((int)GoalState::IDLE == socket_message_GoalState_GOAL_IDLE &&
                   (int)GoalState::SETTLING == socket_message_GoalState_GOAL_SETTLING &&
                   (int)GoalState::RUNNING == socket_message_GoalState_GOAL_RUNNING &&
@@ -155,25 +161,27 @@ class MotionInbox {
 
     // What became of a goal posted: accepted, refused while the handheld drives, refused for a gait the crab does not
     // walk (gaitOffered), refused for a style judged in a stance other than the one selected since, or refused since
-    // the walk over the map that it belongs to was taken over.
-    enum class GoalPost { ACCEPTED, HANDHELD_DRIVES, NOT_OFFERED, STANCE_CHANGED, TAKEN_OVER };
+    // the walk over the map that it belongs to was taken over, or since its scan is older than SCAN_SILENCE_MS.
+    enum class GoalPost { ACCEPTED, HANDHELD_DRIVES, NOT_OFFERED, STANCE_CHANGED, TAKEN_OVER, SCAN_TOO_OLD };
 
     // Adapter task: accepts a goal whose style was judged in `stance`, replacing one not yet taken, unless the handheld
     // drives, its gait walks only the default stance while in the crab, or the selected stance is no longer `stance`.
     // All three are decided under the lock that a stance posted meanwhile takes too. An accepted goal drives the walk's
-    // sticks until it ends or an operator takes the walk back. A move of a walk over the map names the takeovers that
-    // walk knows of, and is refused if there was another since.
+    // sticks until it ends or an operator takes the walk back. A move of a walk over the map is refused if there was
+    // another takeover than it names, and is heard from the end of its scan on, however long it took to plan.
     GoalPost postGoal(const Goal &goal, const CommandMsg &style, GaitType gait, Stance stance, GoalOwner owner,
-                      unsigned long nowMs, std::optional<uint32_t> takeovers = std::nullopt) {
+                      unsigned long nowMs, std::optional<RoomMove> move = std::nullopt) {
         std::lock_guard<std::mutex> lock(_mutex);
-        if (takeovers && *takeovers != _takeover.count) return GoalPost::TAKEN_OVER;
+        if (move && move->takeovers != _takeover.count) return GoalPost::TAKEN_OVER;
+        if (move && static_cast<long>(nowMs - move->scanMs) > static_cast<long>(SCAN_SILENCE_MS))
+            return GoalPost::SCAN_TOO_OLD;
         if (handheldDrivingLocked(nowMs)) return GoalPost::HANDHELD_DRIVES;
         if (!gaitOfferedLocked(gait)) return GoalPost::NOT_OFFERED;
         if (stance != _stanceRequest.value_or(_stance)) return GoalPost::STANCE_CHANGED;
         if (!(owner == ROOM_WALK)) takeOverLocked(WalkTakeover::OTHER_GOAL);
         _goal = GoalRequest {goal, style, gait, ++_goalCount, stance};
         _goalOwner = owner;
-        _ownerHeardMs = nowMs;
+        _ownerHeardMs = move ? move->scanMs : nowMs;
         _goalDrives = true;
         // Whatever ended the goal before is done with: a cancel from now on is this goal's.
         _goalCancelRequested = false;

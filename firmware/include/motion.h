@@ -618,9 +618,10 @@ class MotionService {
     // client changed meanwhile; a style whose speed envelope is empty 422: TUNED, which has none, AUTO in the crab, or
     // a posture none of whose cells walks the goal's axes, and a goal while the handheld drives 423. The style's
     // posture is clamped as the sliders' is, in the stance selected, and its sticks are the goal's. A goal accepted
-    // while another runs replaces it. `takeovers` is MotionInbox::postGoal's.
+    // while another runs replaces it. `move` is MotionInbox::postGoal's, and refused with SCAN_TOO_OLD.
+    static constexpr int SCAN_TOO_OLD = 408;
     int startGoal(const Goal &goal, const CommandMsg &style, GaitType gait, GoalOwner owner,
-                  std::optional<uint32_t> takeovers = std::nullopt) {
+                  std::optional<RoomMove> move = std::nullopt) {
         CommandMsg s = style;
         if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || (int)gait > (int)GaitType::AUTO)
             return 400;
@@ -635,11 +636,12 @@ class MotionService {
         // A full stick walks the gait's top speed, which the goal's speed is a share of.
         s.lx = s.ly = s.rx = s.ry = 0.f;
         s.s = 1.f;
-        switch (_inbox.postGoal(goal, s, gait, stance, owner, millis(), takeovers)) {
+        switch (_inbox.postGoal(goal, s, gait, stance, owner, millis(), move)) {
             case MotionInbox::GoalPost::ACCEPTED: return 202;
             case MotionInbox::GoalPost::NOT_OFFERED: return 422;
             case MotionInbox::GoalPost::STANCE_CHANGED:
             case MotionInbox::GoalPost::TAKEN_OVER: return 409;
+            case MotionInbox::GoalPost::SCAN_TOO_OLD: return SCAN_TOO_OLD;
             case MotionInbox::GoalPost::HANDHELD_DRIVES: return 423;
         }
         return 423;
@@ -651,8 +653,8 @@ class MotionService {
     // Mapping task, for its walk over the map (mapping/room_walk.h): one move of it on the tripod gait at the neutral
     // posture, the end of that move, the whole walk's beginning and end, the end of the scan taken in last, and what
     // took the walk over.
-    int startRoomMove(const Goal &goal, uint32_t takeovers) {
-        return startGoal(goal, {}, GaitType::TRI_GATE, ROOM_WALK, takeovers);
+    int startRoomMove(const Goal &goal, const RoomMove &move) {
+        return startGoal(goal, {}, GaitType::TRI_GATE, ROOM_WALK, move);
     }
     void endRoomMove() { _inbox.endRoomMove(); }
     void beginRoomWalk(uint32_t takeovers) { _inbox.beginRoomWalk(takeovers); }

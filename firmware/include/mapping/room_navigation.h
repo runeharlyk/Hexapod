@@ -42,7 +42,8 @@ class RoomNavigation {
           _footprint(shape.footprint),
           _rest(rest),
           _builder(shape.lidar),
-          _navigator(shape.footprint, speed) {
+          _navigator(shape.footprint, speed),
+          _before(_navigator) {
         restart();
     }
 
@@ -53,6 +54,8 @@ class RoomNavigation {
 
     void goTo(const Point& goal, int64_t nowUs) { _navigator.goTo(goal, nowUs); }
     void stop(JourneyEnd why) { _navigator.stop(why); }
+    /** The move that update() asked for was not begun: the next scan is judged as if there had been none. */
+    void notBegun() { _navigator = _before; }
     void doubtPlace() { _localizer.doubt(); }
 
     void addMotion(const MotionSample& sample) { _motion.add(sample); }
@@ -84,6 +87,7 @@ class RoomNavigation {
     MotionRequest update(int64_t nowUs, GoalState motion) {
         // Before the map, which is slower: what is in the way is in the scan itself.
         _work = Work::SCAN;
+        _before = _navigator;
         const bool hazard = _navigator.hazard(_scan);
         _localizer.add(_scan);
         const bool moving = motion == GoalState::RUNNING || motion == GoalState::SETTLING;
@@ -126,7 +130,7 @@ class RoomNavigation {
     ObstacleLayer _low;
     DistanceField _field; // of the planner and of the search for a lost place, never both at once
     PathPlanner _planner;
-    Navigator _navigator;
+    Navigator _navigator, _before; // as the last update() found it
     PlaceSearch::Result _lastSearch = PlaceSearch::Result::NOWHERE;
     int64_t _searchedUs = 0;
 };

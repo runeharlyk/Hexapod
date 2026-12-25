@@ -38,6 +38,7 @@ struct World {
         MappingStatusBus::subscribe([this](const socket_message_MappingStatus& s) { pushes.push_back(s); });
 
     bool lidarRuns = true, taskRuns = true, appSends = true;
+    float stepTakes = 0; // s, of the mapping's task, while the robot and its lidar go on
     float tilt = 0;      // of the gravity the IMU reads, forwards
     float aside = 0;     // m along x that the robot was carried, unseen by its odometry
     float appHeight = 0; // the app's slider, in each of its heartbeats
@@ -62,7 +63,7 @@ struct World {
         _been.push_back({host_clock::nowUs(), {at.x + aside, at.y, at.yaw}});
         turnLidar();
         if (taskRuns && host_clock::nowUs() / STEP_US != (host_clock::nowUs() - VirtualRobot::TICK_US) / STEP_US)
-            walk->step();
+            step();
         const uint32_t id = robot.goalStatus().id;
         goalMoves += id != _goalId;
         _goalId = id;
@@ -80,6 +81,21 @@ struct World {
         }
         TEST_FAIL_MESSAGE("it never came to that");
         return limit;
+    }
+
+    void step() {
+        // What the lidar sends meanwhile comes too late for this step.
+        std::vector<std::pair<ld500::Packet, int64_t>> late;
+        if (stepTakes > 0)
+            host_clock::afterRead = [&] {
+                _late = &late;
+                taskRuns = false;
+                run(stepTakes);
+                taskRuns = true;
+                _late = nullptr;
+            };
+        walk->step();
+        for (const auto& [packet, arrival] : late) walk->addPacket(packet, arrival);
     }
 
     bool moving() const {
@@ -112,7 +128,7 @@ struct World {
         TEST_ASSERT_TRUE(ended());
         TEST_ASSERT_FALSE(moving());
         lidarRuns = taskRuns = appSends = true;
-        tilt = 0;
+        tilt = stepTakes = 0;
         const unsigned moves = goalMoves;
         const float y = robot.odometry().y;
         run(8);
@@ -134,13 +150,18 @@ struct World {
         };
         while (_lidarFromUs + lidar.timeUs() + 5000 <= host_clock::nowUs()) {
             const auto [packet, arrival] = lidar.next([&](int64_t t) { return truth(_lidarFromUs + t); });
-            if (lidarRuns) walk->addPacket(packet, _lidarFromUs + arrival);
+            if (!lidarRuns) continue;
+            if (_late)
+                _late->push_back({packet, _lidarFromUs + arrival});
+            else
+                walk->addPacket(packet, _lidarFromUs + arrival);
         }
         if (_been.size() > 100) _been.erase(_been.begin(), _been.begin() + 50);
     }
 
     const int64_t _lidarFromUs = host_clock::nowUs();
     std::vector<Been> _been;
+    std::vector<std::pair<ld500::Packet, int64_t>>* _late = nullptr;
     uint32_t _goalId = robot.goalStatus().id;
 };
 
@@ -276,6 +297,42 @@ void test_no_scan_for_300_ms_stops_the_robot() {
         w.taskRuns = true;
         w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_NO_SCAN);
     }
+}
+
+// The robot must not set off on what its scan showed so long ago. The walk is not over: it plans again.
+void test_a_move_planned_too_long_is_not_begun() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.stepTakes = 0.35f;
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.0f}, APP).status);
+    w.run(0.1f); // 10 of the mapping's steps, so 3.5 s
+    TEST_ASSERT_EQUAL(0, w.goalMoves);
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_UNDER_WAY, w.walk->status().end);
+    w.stepTakes = 0;
+    w.until([&] { return w.ended(); }, 20);
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+    TEST_ASSERT_EQUAL(0, w.walk->status().new_ways);
+}
+
+void test_a_task_always_too_slow_gives_the_walk_up() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.stepTakes = 0.35f;
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.0f}, APP).status);
+    w.until([&] { return w.ended(); }, 20);
+    w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_REFUSED);
+    TEST_ASSERT_EQUAL(0, w.goalMoves);
+}
+
+// The scan's age counts from its end, not from the move: a hung task is noticed as soon as in the middle of a walk.
+void test_a_move_begun_on_an_old_scan_is_stopped_300_ms_after_that_scan() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.stepTakes = 0.15f;
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.0f}, APP).status);
+    w.until([&] { return w.moving(); }, 2);
+    w.taskRuns = false;
+    TEST_ASSERT_LESS_THAN_FLOAT(0.16f, w.until([&] { return !w.moving(); }, 1));
 }
 
 // The next client gets the same id, as a WebSocket gets the socket of the one before.
@@ -536,6 +593,9 @@ int main() {
     RUN_TEST(test_a_tilt_within_the_limit_does_not_end_it);
     RUN_TEST(test_another_goal_move_replaces_the_walk);
     RUN_TEST(test_no_scan_for_300_ms_stops_the_robot);
+    RUN_TEST(test_a_move_planned_too_long_is_not_begun);
+    RUN_TEST(test_a_task_always_too_slow_gives_the_walk_up);
+    RUN_TEST(test_a_move_begun_on_an_old_scan_is_stopped_300_ms_after_that_scan);
     RUN_TEST(test_another_client_on_the_same_id_does_not_keep_the_walk);
     RUN_TEST(test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on);
     RUN_TEST(test_a_lost_place_ends_the_walk_and_finding_it_does_not_resume_it);

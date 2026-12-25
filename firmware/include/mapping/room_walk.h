@@ -36,6 +36,8 @@ class RoomWalk {
     static constexpr int64_t LIDAR_SILENCE_US = 300000;
     static constexpr int64_t LINK_SILENCE_US = 2000000;
     static constexpr int64_t MOTION_SILENCE_US = 100000; // the IMU is read every 25 ms
+    // In a row, of moves whose scan was too old once they were planned: the robot is too slow to walk by its map.
+    static constexpr int MOST_LATE_MOVES = 20;
 
     struct Answer {
         uint32_t status;
@@ -132,6 +134,7 @@ class RoomWalk {
         if (asked) {
             _robot.endRoomMove();
             _journey = *asked;
+            _lateMoves = 0;
             _navigation.goTo(asked->goal, nowUs);
             _robot.beginRoomWalk(asked->takeovers);
         }
@@ -275,7 +278,13 @@ class RoomWalk {
     void act(const MotionRequest& request) {
         if (request.cancel) _robot.endRoomMove();
         if (!request.start) return;
-        if (_robot.startRoomMove(*request.start, _journey.takeovers) == 202) return;
+        const auto scanMs = static_cast<unsigned long>(_navigation.scan().timeUs / 1000);
+        const int answer = _robot.startRoomMove(*request.start, {_journey.takeovers, scanMs});
+        if (answer == MotionService::SCAN_TOO_OLD && ++_lateMoves < MOST_LATE_MOVES) return _navigation.notBegun();
+        if (answer == 202) {
+            _lateMoves = 0;
+            return;
+        }
         const WalkTakeovers now = _robot.motion().takeovers();
         endJourney(now.count != _journey.takeovers ? endOf(now.last) : JourneyEnd::REFUSED);
     }
@@ -326,8 +335,8 @@ class RoomWalk {
 
     Hexapod& _robot;
     std::atomic<bool> _on {false}, _clearAsked {false}, _walksWithoutApp {false};
-    SpscRing<TimedPacket, 256> _packets; // 0.6 s
-    SpscRing<MotionSample, 64> _samples; // 1.6 s
+    SpscRing<TimedPacket, 256> _packets;  // 0.6 s
+    SpscRing<MotionSample, 256> _samples; // 1.3 s
 
     mutable std::mutex _mutex; // from here to _published
     std::optional<Journey> _asked;
@@ -341,6 +350,7 @@ class RoomWalk {
     MapTiles _tiles;
     Journey _journey;
     bool _running = false;
+    int _lateMoves = 0;
     int64_t _packetUs = 0, _sampleUs = 0;
     uint32_t _completed = 0, _takenIn = 0; // revolutions since the mapping was switched on
     socket_message_MapPose _pose = socket_message_MapPose_init_zero;
