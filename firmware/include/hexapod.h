@@ -71,11 +71,12 @@ class Hexapod {
         return _motionService.startGoal(goal, style, gait, owner);
     }
     void cancelGoal() { _motionService.cancelGoal(); }
-    int startRoomMove(const Goal &goal, uint32_t takeovers) { return _motionService.startRoomMove(goal, takeovers); }
+    int startRoomMove(const Goal &goal, const RoomMove &move) { return _motionService.startRoomMove(goal, move); }
     void endRoomMove() { _motionService.endRoomMove(); }
     void beginRoomWalk(uint32_t takeovers) { _motionService.beginRoomWalk(takeovers); }
     void endRoomWalk() { _motionService.endRoomWalk(); }
     void scanTakenIn(unsigned long endedMs) { _motionService.scanTakenIn(endedMs); }
+    void takeRoomWalkOver(WalkTakeover by) { _motionService.takeRoomWalkOver(by); }
     // Control task, after the tick: how the body stands, on a tick that read the IMU.
     std::optional<mapping::MotionSample> bodyMotion(int64_t timeUs) const {
         return imuFresh ? _motionService.bodyMotion(timeUs) : std::nullopt;

@@ -274,10 +274,11 @@ void setupComm() {
     settings_topics::pushOnChange(cameraSettingsService, [](const api_CameraSettings &s) { emitAll(s); });
     settings_topics::pushOnChange(mappingSettingsService, [](const api_MappingSettings &s) { emitAll(s); });
 
-    // A client that leaves ends the goal it asked for; losing the last client on every transport stops an animation,
-    // so nothing walks or plays unattended.
+    // A client that leaves ends the goal it asked for, and nobody keeps its walk over the map going; losing the last
+    // client on every transport stops an animation, so nothing walks or plays unattended.
     const auto onClientGone = [](const CommAdapterBase *adapter, int clientId) {
         robot.goalClientGone({adapter, clientId});
+        mappingService.clientGone({adapter, clientId});
         mdnsScan.clientGone({adapter, clientId});
         if (!anyClientConnected()) robot.animationControlLost();
     };
