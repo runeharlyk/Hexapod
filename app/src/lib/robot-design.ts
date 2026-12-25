@@ -87,7 +87,7 @@ export const MAIN_BOARD: RobotDesign = {
       [-30, 30],
       [-30, 35]
     ] as const
-  ).map(coxa => [coxa, [-90, 90], [-155, 90]] as const),
+  ).map(coxa => [coxa, [-80, 90], [-155, 20]] as const),
   footRadius: 8,
   stand: sixLegs([0, 25, -115]).flat()
 }

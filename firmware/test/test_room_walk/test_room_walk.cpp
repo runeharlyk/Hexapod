@@ -126,6 +126,7 @@ struct World {
     void standOnTheMap() {
         robot.setMode(MOTION_STATE::STAND);
         run(1);
+        until([&] { return robot.hexapod().bodyMotion(host_clock::nowUs()).has_value(); }, 4); // the new legs' rise
         walk->setMapping(true);
         run(2);
         TEST_ASSERT_EQUAL(socket_message_MapState_MAP_TRACKING, walk->status().map);
@@ -301,6 +302,19 @@ void test_whatever_takes_the_walk_over_stops_the_robot_and_ends_the_walk() {
         ServoController::setAnswering(true);
         w.taskRuns = true;
         w.assertOver(c.end);
+    }
+}
+
+// The new robot stands up again by itself then, and the present one goes on from the pose it had.
+void test_servos_switched_off_and_on_again_do_not_take_the_walk_up_again() {
+    for (const float seconds : {0.005f, 1.0f}) {
+        World& w = newWorld();
+        w.walkUp();
+        w.robot.servoSwitch(false);
+        w.run(seconds);
+        w.robot.servoSwitch(true);
+        w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_SERVOS);
+        TEST_ASSERT_TRUE(w.robot.servosDriven());
     }
 }
 
@@ -772,6 +786,7 @@ int main() {
     RUN_TEST(test_the_map_gets_the_height_of_the_body_above_the_floor);
     RUN_TEST(test_no_walk_starts_without_a_goal);
     RUN_TEST(test_whatever_takes_the_walk_over_stops_the_robot_and_ends_the_walk);
+    RUN_TEST(test_servos_switched_off_and_on_again_do_not_take_the_walk_up_again);
     RUN_TEST(test_a_tilt_within_the_limit_does_not_end_it);
     RUN_TEST(test_another_goal_move_replaces_the_walk);
     RUN_TEST(test_no_scan_for_300_ms_stops_the_robot);

@@ -44,6 +44,8 @@ enum class SERVO_CONTROL_STATE { DEACTIVATED, PWM, ANGLE };
 
 class ServoController {
   public:
+    static constexpr uint32_t ALL_SERVOS = (1u << NUM_SERVO) - 1;
+
     ServoController()
         : _left(board::BOARD.leftServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY,
                 starts(9)),
@@ -550,7 +552,6 @@ class ServoController {
 
     uint16_t left_pwm[16] = {0};
     uint16_t right_pwm[16] = {0};
-    static constexpr uint32_t ALL_SERVOS = (1u << NUM_SERVO) - 1;
     static constexpr uint32_t RIGHT_SERVOS = (1u << 9) - 1;
     ServoBoard *_owed = nullptr; // the board the newest pose has not been written to
     uint32_t _driven = 0;

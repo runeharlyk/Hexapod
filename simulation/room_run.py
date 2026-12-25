@@ -42,7 +42,8 @@ SCAN_MS = 50.0  # that the task takes over a scan, an estimate for the S3
 HEARD_S = 0.5  # between two signs of life of the app
 GOAL_PATIENCE = 120.0  # s for one goal
 LOOKING_PATIENCE = 600.0  # where it looks at every floor first
-LOOK_ROUND = 4.0  # s that it stands before the first goal, for the map to fill
+LOOK_ROUND = 4.0  # s that it stands before the first goal, once it is up, for the map to fill
+UP_RAD = math.radians(3)  # of every joint from its place in the stand; levelling the body takes up to 1.4
 LIFT = 0.4  # m
 CARRY_S = 3.0
 
@@ -226,8 +227,11 @@ class Run:
 
     def go(self) -> Result:
         self.loop.stand()
-        while self.now() < LOOK_ROUND:
+        up = 0.0
+        while self.now() < up + LOOK_ROUND:
             self.tick()
+            if np.abs(np.radians(self.loop.robot.servo_angles()) - self.sim.stand_pose).max() > UP_RAD:
+                up = self.now()
         for number, goal in enumerate(self.goals):
             self.head_for(number, goal)
         self.finish()

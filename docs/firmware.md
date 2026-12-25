@@ -152,6 +152,8 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A board the all-off does not reach is left asleep and counts as a failed write, in the backoff and the tick's telemetry, until a later write reaches it and wakes it so before its own pulses.
   The servo page's switch (`ServoStateData`) wakes the boards or puts them to sleep whatever the mode: it reaches the control task through `MotionInbox`, the only task that writes the cached pulses and the driven servos, which applies it at its next tick before the modes taken with it and publishes the angles with the servos it leaves limp.
   `STAND`, `WALK`, `WALK_NN` and `ANIMATE` write all 18 on their first tick, as a stand-up from `DEACTIVATED` always did.
+  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the feet are spread just above the floor for 0.8 s and set down in 0.3 s, and the body rises over them in 1 s.
+  The mode is reported at once and takes over from the neutral stand, with the sticks, the posture, the goal or the play that arrived meanwhile; limp servos end a goal under way.
 - `IDLE` keeps the boards powered and computes no pose.
   Entered from a mode that drives the servos, every servo holds the pulse it had when the motion stopped and the first write after it moves nothing else; activated from `DEACTIVATED`, every servo stays limp until a joint or the centring writes it.
   Two writes are taken in IDLE alone, through `MotionInbox` and by the control task: a joint dragged on the app's 3D model (`JointAngleData`, `Message` 212) and the calibration page's "Centre all servos" (`ServoCentreRequest`, request 82).
@@ -482,6 +484,7 @@ While the servos run the sensors measure currents alone, so a leg whose voltage 
 - a low battery: under 6.9 V at the start, or under 6.5 V for 3 s, latched until the next start.
 
 When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
+A robot that was standing up is lowered from the height it had reached, and one whose servos are limp already wakes none.
 Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice; and what the charge does, below.
 A reason or a change of the charge is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
 On the robot in use the message stays zero and the app shows nothing.
@@ -497,6 +500,10 @@ A low battery on battery power then ends in deep sleep, half a second after its 
   40 s after the firmware stops, the chip goes back to its own defaults, 4.20 V, 1.5 A and charging, and a stopped charge starts again: **only pulling the plug surely stops one**.
   Every page of the app says to pull it while a setting does not hold, while the supply's voltage or the charger is out of its limits, and while the cells' temperature is.
 - Without a proven pack it charges only from a port of more than 500 mA, to wake a pack its protector has cut off.
+  It does so for 2 h in all from one plug to the next, then stops until the plug is pulled, and the app says so (`ChargeControl::UNPROVEN_MS`).
+  That is the chip's own fixed precharge time (SLUSD89B, 8.3.4.6), which the firmware counts because the pack check, every 10 s, stops the charge and so clears the chip's timer.
+  A restart of the firmware starts the 2 h anew.
+  If the battery or the overload alarm cannot be watched, no pack check runs and the chip's own timers hold.
 - With the robot on a charge does not end, since the logic's current hides the chip's end point; one that ran out of the chip's 12 h starts again below 8.0 V if the pack has been at 8.0 V or more since then, and otherwise only after the plug was pulled.
   A restart of the firmware forgets this and starts a new 12 h, as the chip's own watchdog does without the firmware.
 - With the robot on, a weak port or an empty pack may not charge at all, since the robot takes what the charger gives.
@@ -573,6 +580,7 @@ Only the built robot can show the rest:
 
 `include/gait_new_legs.h` holds each gait's feet, height, lift, duty, cadence and stroke.
 `simulation/export_new_gaits.py` generates it from `simulation/src/resources/new_leg_gaits.json`, a copy of the tuner's result, and a build for other legs than the gaits were tuned on fails.
+The sprint walks 92 % of its tuned stroke (`SHARE_OF_STROKE` there), which keeps its coxas within the 30 degrees they turn towards the middle legs; the figures of sprints below were taken at the full one.
 A new tuning is one command, `python simulation/export_new_gaits.py --tuned <final.json>`, which replaces the copy and the header.
 The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to be tuned again once that is measured.
 

@@ -686,6 +686,7 @@ enum ChargeState {
   CHARGE_STATE_TIMER = 6;        // the charge took longer than the charger allows
   CHARGE_STATE_FAULT = 7;        // the supply's voltage or the charger's temperature is too high
   CHARGE_STATE_SETTINGS = 8;     // the charger does not hold its settings or does not answer: only the plug ends the charge
+  CHARGE_STATE_PACK_TIMER = 9;   // no pack was found in the 2 h an unproven one is charged; ends when the plug is pulled
 }
 
 // The power of a robot that switches its servos' supply; another robot's stays all zero.
