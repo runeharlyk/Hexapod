@@ -510,7 +510,11 @@ A low battery on battery power then ends in deep sleep, half a second after its 
   That is the chip's own fixed precharge time (SLUSD89B, 8.3.4.6), which the firmware counts because the pack check, every 10 s, stops the charge and so clears the chip's timer.
   A restart of the firmware starts the 2 h anew.
   If the battery or the overload alarm cannot be watched, no pack check runs and the chip's own timers hold.
-- With the robot on a charge does not end, since the logic's current hides the chip's end point; one that ran out of the chip's 12 h starts again below 8.0 V if the pack has been at 8.0 V or more since then, and otherwise only after the plug was pulled.
+- Any pack is charged for 12 h at the most from one plug to the next, or since the chip last ended a charge by itself (`ChargeControl::CHARGE_MS`).
+  The firmware counts them, and this time ends the charge: every stop, for a pack check or to write a setting, clears the chip's own timer, and that one runs at half the rate while the input is limited, so an undisturbed charge would last up to 24 h (SLUSD89B, 8.3.4.6).
+  The chip's timer stays at its default as the backup.
+  A 0.5 A port may not fill an empty pack in that time.
+- With the robot on a charge does not end by itself, since the logic's current hides the chip's end point; one that has used up its 12 h starts again below 8.0 V if the pack has been at 8.0 V or more at rest since then, and otherwise only after the plug was pulled.
   A restart of the firmware forgets this and starts a new 12 h, as the chip's own watchdog does without the firmware.
 - With the robot on, a weak port or an empty pack may not charge at all, since the robot takes what the charger gives.
   If the battery has not gained 10 mV in five minutes with USB in, the app says once on any page, and as long as it lasts on the servo page, to switch the robot off to charge (`ChargeProgress`; the figures are proposals).
