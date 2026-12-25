@@ -308,6 +308,47 @@ void test_from_an_edge_it_goes_straight_back_over_floor_it_knows_and_turns_there
     TEST_ASSERT_EQUAL(int(GoalKind::TURN), int(request.start->kind));
 }
 
+// What it knew of the floor behind it may have been taken back while it stood and waited.
+void test_it_goes_back_only_as_far_as_the_floor_is_seen_when_it_goes() {
+    for (const float clear : {1.0f, 0.08f, 0.0f}) {
+        Play play;
+        play.way = {{0, 3}};
+        play.go({0, 3});
+        play.motion = GoalState::RUNNING;
+        play.look();
+        play.robot.y = 0.6f;
+        play.look();
+        play.navigator.avoidGround(play.nowUs);
+        play.motion = GoalState::CANCELLED;
+        play.nowUs += Navigator::REST_US;
+        play.behind.clear = clear;
+        play.floor.clear = 0;
+        const MotionRequest request = play.look();
+        const bool goesBack = request.start && request.start->kind == GoalKind::FORWARD;
+        TEST_ASSERT_EQUAL(clear > 0, goesBack);
+        if (goesBack) TEST_ASSERT_FLOAT_WITHIN(1e-4f, -std::min(clear, Navigator::BACK_OFF_M), request.start->distance);
+    }
+}
+
+// The first half of the look showed the edge of the floor within its feet's reach: it does not turn there again.
+void test_the_second_half_of_a_look_is_not_begun_over_an_edge() {
+    Play play;
+    play.way = {{0, 3}};
+    play.floor.clear = 0;
+    play.floor.left = 0.8f, play.floor.right = 0.9f;
+    TEST_ASSERT_EQUAL(int(GoalKind::TURN), int(play.go({0, 3}).start->kind));
+    play.motion = GoalState::RUNNING;
+    play.look();
+    play.motion = GoalState::REACHED;
+    play.look();
+    play.floor.edge = true;
+    play.behind.clear = 0.1f;
+    const MotionRequest request = play.look();
+    TEST_ASSERT_TRUE(request.start.has_value());
+    TEST_ASSERT_EQUAL(int(GoalKind::FORWARD), int(request.start->kind));
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, -0.1f, request.start->distance);
+}
+
 void test_on_floor_seen_it_keeps_closer_to_its_line() {
     Play play;
     play.way = {{0, 3}};
@@ -438,6 +479,8 @@ int main() {
     RUN_TEST(test_floor_that_no_look_shows_is_said_to_be_unseen_and_not_walked_on_for_ever);
     RUN_TEST(test_with_the_edge_of_the_floor_within_its_feet_it_does_not_turn);
     RUN_TEST(test_from_an_edge_it_goes_straight_back_over_floor_it_knows_and_turns_there);
+    RUN_TEST(test_it_goes_back_only_as_far_as_the_floor_is_seen_when_it_goes);
+    RUN_TEST(test_the_second_half_of_a_look_is_not_begun_over_an_edge);
     RUN_TEST(test_on_floor_seen_it_keeps_closer_to_its_line);
     RUN_TEST(test_a_move_ended_by_another_ends_the_journey);
     RUN_TEST(test_a_goal_no_way_leads_to_is_given_up_at_once);

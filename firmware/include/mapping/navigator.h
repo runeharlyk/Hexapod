@@ -157,7 +157,11 @@ class Navigator {
             end(JourneyEnd::REACHED);
             return {};
         }
-        if (_backOff >= SHORTEST_WALK_M) return backOff(nowUs, robot);
+        if (_backOff >= SHORTEST_WALK_M) {
+            _backOff = std::min(_backOff, floor(-_backOff).clear);
+            if (_backOff >= SHORTEST_WALK_M) return backOff(nowUs, robot);
+        }
+        if (_lookBack != 0 && floor(0).edge) _lookBack = 0, _looks = 0;
         if (_lookBack != 0) return turn(std::exchange(_lookBack, 0.0f), nowUs, robot);
         _lastPlan = plan(_goal, _path);
         if (_lastPlan != PlanResult::FOUND) {
@@ -364,8 +368,8 @@ class Navigator {
         return goal;
     }
 
-    const Footprint _footprint;
-    const float _speed;
+    Footprint _footprint;
+    float _speed;
     NavigationState _state = NavigationState::IDLE;
     PlanResult _lastPlan = PlanResult::FOUND;
     Path _path;
