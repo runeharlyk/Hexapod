@@ -89,7 +89,8 @@ class ServoController {
     // As the robot's controller holds a joint: a coxa within its calibration's travel, at the factory one its leg's
     // full JOINT_LIMIT_DEG.
     static float withinTravel(int servo, float angleDeg, CoxaTravel travel = CoxaTravel::SERVO) {
-        return jointWithinTravel(angleDeg, servo, state().coxa[servo / 3], travel);
+        const float *leg = &state().angles[servo / 3 * 3];
+        return jointWithinLeg(angleDeg, servo, state().coxa[servo / 3], travel, leg[1], leg[2]);
     }
     // As the robot's controller does: a pulse sent to sleeping boards drives no servo.
     void setCenterPwm() {
@@ -110,7 +111,11 @@ class ServoController {
     // As the robot's controller does: each joint held within its travel, and a non-finite command ignored.
     void setAngles(float angles[NUM_SERVO], CoxaTravel travel) {
         for (int i = 0; i < NUM_SERVO; ++i)
-            if (std::isfinite(angles[i])) state().angles[i] = withinTravel(i, angles[i], travel);
+            if (std::isfinite(angles[i]))
+                state().angles[i] = jointWithinTravel(angles[i], i, state().coxa[i / 3], travel);
+        for (int leg = 0; leg < 6; ++leg)
+            state().angles[leg * 3 + 2] =
+                std::max(state().angles[leg * 3 + 2], tibiaTravel(leg, state().angles[leg * 3 + 1]).min);
         state().writes++;
         if (state().awake) state().driven = ALL_SERVOS;
         _right = _left = socket_message_ServoWrite_SERVO_WRITE_OK;

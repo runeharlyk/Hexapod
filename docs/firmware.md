@@ -144,6 +144,8 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A board the all-off does not reach is left asleep and counts as a failed write, in the backoff and the tick's telemetry, until a later write reaches it and wakes it so before its own pulses.
   The servo page's switch (`ServoStateData`) wakes the boards or puts them to sleep whatever the mode: it reaches the control task through `MotionInbox`, the only task that writes the cached pulses and the driven servos, which applies it at its next tick before the modes taken with it and publishes the angles with the servos it leaves limp.
   `STAND`, `WALK`, `WALK_NN` and `ANIMATE` write all 18 on their first tick, as a stand-up from `DEACTIVATED` always did.
+  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the feet are spread just above the floor for 0.8 s and set down in 0.3 s, and the body rises over them in 1 s.
+  The mode is reported at once and takes over from the neutral stand, with the sticks, the posture, the goal or the play that arrived meanwhile; limp servos end a goal under way.
 - `IDLE` keeps the boards powered and computes no pose.
   Entered from a mode that drives the servos, every servo holds the pulse it had when the motion stopped and the first write after it moves nothing else; activated from `DEACTIVATED`, every servo stays limp until a joint or the centring writes it.
   Two writes are taken in IDLE alone, through `MotionInbox` and by the control task: a joint dragged on the app's 3D model (`JointAngleData`, `Message` 212) and the calibration page's "Centre all servos" (`ServoCentreRequest`, request 82).
@@ -470,6 +472,7 @@ While the servos run the sensors measure currents alone, so a leg whose voltage 
 - a low battery: under 6.9 V at the start, or under 6.5 V for 3 s, latched until the next start.
 
 When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
+A robot that was standing up is lowered from the height it had reached, and one whose servos are limp already wakes none.
 Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice.
 A reason is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
 On the robot in use the message stays zero and the app shows nothing.
@@ -535,13 +538,16 @@ Only the built robot can show the rest:
 - **Signs:** (+, -, +) for coxa, femur and tibia follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise, which no document states.
   Move each joint alone, with the legs off the ground, before the first stand.
 - **Travel:** the femur's and the tibia's mechanical travel is wider than a servo's, so on this robot every joint's pulse, and not a coxa's alone, is held within the servos' safe span.
-  A coxa is held within 35 degrees of straight out, since two neighbours turned towards each other meet between 35 and 40.
+  A coxa is held within 30 degrees of straight out towards a middle leg, and a middle leg's within 30 to either side, since the two meet in some poses of the other joints when both turn 33 towards each other and at 30 in none; a corner coxa turns 35 the other way.
+  A knee folds at most 155 degrees, and less the lower its femur (`foldLimit`: 145 with the femur at -50, 139 at -70), before the foot meets its own coxa or the tray.
+  A pose that asks for more has its knee held, a dragged knee stops there, and a femur dragged down stops where its knee begins to hold it; only the servo page's raw pulses, which know no angle, are free of it.
 - **Walking:** the robot walks `WALK`, `RUN` and `SPRINT`, tripods tuned in MuJoCo for these legs, and starts in `WALK`.
 
 ### Gaits of the main board's robot
 
 `include/gait_new_legs.h` holds each gait's feet, height, lift, duty, cadence and stroke.
 `simulation/export_new_gaits.py` generates it from `simulation/src/resources/new_leg_gaits.json`, a copy of the tuner's result, and a build for other legs than the gaits were tuned on fails.
+The sprint walks 92 % of its tuned stroke (`SHARE_OF_STROKE` there), which keeps its coxas within the 30 degrees they turn towards the middle legs; the figures of sprints below were taken at the full one.
 A new tuning is one command, `python simulation/export_new_gaits.py --tuned <final.json>`, which replaces the copy and the header.
 The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to be tuned again once that is measured.
 

@@ -44,6 +44,8 @@ enum class SERVO_CONTROL_STATE { DEACTIVATED, PWM, ANGLE };
 
 class ServoController {
   public:
+    static constexpr uint32_t ALL_SERVOS = (1u << NUM_SERVO) - 1;
+
     ServoController()
         : _left(board::BOARD.leftServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY,
                 starts(9)),
@@ -181,9 +183,10 @@ class ServoController {
 
     // A joint angle held within its travel at this servo's calibration: a coxa within its leg's JOINT_LIMIT_DEG and
     // its pulses within the servo's safe span (and for TUNED and WALK_NN within the travel they were searched and
-    // trained in), a femur's and a tibia's within JOINT_LIMIT_DEG.
+    // trained in), a femur's and a tibia's within the travel its leg's other one leaves it, where that one is held.
     float withinTravel(int servo, float angleDeg, CoxaTravel travel = CoxaTravel::SERVO) const {
-        return jointWithinTravel(angleDeg, servo, _coxaTravel[servo / 3], travel);
+        const float *leg = &target_angles[servo / 3 * 3];
+        return jointWithinLeg(angleDeg, servo, _coxaTravel[servo / 3], travel, leg[1], leg[2] - 90.0f);
     }
 
     // The coxa angles of a leg within its JOINT_LIMIT_DEG whose pulses lie within its servo's safe span, at its own
@@ -206,9 +209,16 @@ class ServoController {
                 _peakAbs[joint] = requested;
                 _peakLeg[joint] = (uint8_t)(i / 3);
             }
-            const float angle = withinTravel(i, new_angles[i], travel);
+            const float angle = jointWithinTravel(new_angles[i], i, _coxaTravel[i / 3], travel);
             if (angle != new_angles[i]) _clampedSinceLog[joint]++;
             target_angles[i] = angle + (joint == 2 ? 90.0f : 0.0f);
+        }
+        // Also where a tibia keeps its angle over a femur that moves on.
+        for (int leg = 0; leg < 6; leg++) {
+            const float folded = tibiaTravel(leg, target_angles[leg * 3 + 1]).min + 90.0f;
+            if (target_angles[leg * 3 + 2] >= folded) continue;
+            _clampedSinceLog[2]++;
+            target_angles[leg * 3 + 2] = folded;
         }
         reportJointTravel();
     }
@@ -296,6 +306,7 @@ class ServoController {
     // Control task, IDLE: every servo to its calibrated centre pulse, the pose the calibration page lines joints up in.
     // The settings refuse a coxa centre outside the servo's safe pulses; one stored before they did is held to them.
     void setCenterPwm() {
+        for (int i = 0; i < NUM_SERVO; i++) target_angles[i] = centreAngle(i) + (i % 3 == 2 ? 90.0f : 0.0f);
         for (int i = 0; i < 9; i++) {
             right_pwm[CHANNEL[i]] = centrePulse(i);
             left_pwm[CHANNEL[i + 9]] = centrePulse(i + 9);
@@ -537,7 +548,6 @@ class ServoController {
 
     uint16_t left_pwm[16] = {0};
     uint16_t right_pwm[16] = {0};
-    static constexpr uint32_t ALL_SERVOS = (1u << NUM_SERVO) - 1;
     static constexpr uint32_t RIGHT_SERVOS = (1u << 9) - 1;
     ServoBoard *_owed = nullptr; // the board the newest pose has not been written to
     uint32_t _driven = 0;

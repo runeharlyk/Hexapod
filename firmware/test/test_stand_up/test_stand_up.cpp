@@ -1,0 +1,413 @@
+// The native env compiles only the test directory, so the host sources are pulled in here.
+#include <filesystem_host.cpp>
+// Host tests of how the new robot stands up from limp servos (stand_up.h), on the firmware's own motion
+// (firmware/host/virtual_robot.h).
+
+#define HEXAPOD_BOARD MAIN_BOARD
+#define ANIMATION_DIRECTORY "animations/fixtures"
+#define USE_POLICY 1
+#define USE_MPU6050 1
+
+#include <unity.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <leg_clearance.h>
+#include <virtual_robot.h>
+
+namespace {
+
+constexpr float HIPS_AT_REST = 25.2f, HIPS_STANDING = 67.1f; // above the floor, mm
+constexpr float STAND_FEMUR = 25, STAND_TIBIA = -115;
+constexpr CommandMsg FORWARD = {0, 1, 0, 0, 0, 0, 0, 0};
+
+std::unique_ptr<VirtualRobot> held;
+VirtualRobot &freshRobot() {
+    held.reset();
+    held = std::make_unique<VirtualRobot>();
+    return *held;
+}
+
+// The feet's balls above the floor of a robot whose hips are `hips` above it, and how far out they are from the hip.
+struct Foot {
+    float below, out;
+};
+Foot footOf(const float *leg) {
+    constexpr float DEG = PI_F / 180;
+    const float knee = (leg[1] + leg[2]) * DEG;
+    return {-(85 * std::sin(leg[1] * DEG) + 95 * std::sin(knee)) + 8,
+            85 * std::cos(leg[1] * DEG) + 95 * std::cos(knee)};
+}
+float hipsAboveFeet(const VirtualRobot &robot) { return footOf(robot.servoAngles()).below; }
+
+struct Run {
+    float largestStep = 0; // deg a tick, from the second tick servos were driven on
+    float leastRoom = INFINITY;
+    float beyondTravel = 0;
+};
+void tick(VirtualRobot &robot, Run &run) {
+    const bool before = robot.servosDriven();
+    float old[18];
+    std::copy_n(robot.servoAngles(), 18, old);
+    robot.tick();
+    if (!before || !robot.servosDriven()) return;
+    for (int j = 0; j < 18; ++j) {
+        run.largestStep = std::max(run.largestStep, std::fabs(robot.servoAngles()[j] - old[j]));
+        run.beyondTravel = std::max(run.beyondTravel, std::fabs(robot.servoAngles()[j] - robot.angles()[j]));
+    }
+    run.leastRoom = std::min(run.leastRoom, legClearance(robot.servoAngles()));
+}
+void tick(VirtualRobot &robot, Run &run, float seconds, const CommandMsg *stick = nullptr) {
+    for (int t = 0; t < static_cast<int>(seconds * 200); ++t) {
+        if (stick && t % 40 == 0) robot.command(*stick);
+        tick(robot, run);
+    }
+}
+
+void assertSmooth(const Run &run) {
+    TEST_ASSERT_LESS_THAN_FLOAT(3.75f, run.largestStep); // what a servo turns in a tick
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0, run.beyondTravel);
+    TEST_ASSERT_GREATER_OR_EQUAL_FLOAT(LEG_CLEARANCE_MM, run.leastRoom);
+}
+void assertStands(const VirtualRobot &robot) {
+    for (int leg = 0; leg < 6; ++leg) {
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, 0, robot.servoAngles()[leg * 3]);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, STAND_FEMUR, robot.servoAngles()[leg * 3 + 1]);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, STAND_TIBIA, robot.servoAngles()[leg * 3 + 2]);
+    }
+}
+
+// From limp servos to the stand: every foot spread above the floor first, then set down under the robot as it lies,
+// then the rise over feet that stay where they are.
+void assertRises(VirtualRobot &robot, bool stands = true) {
+    Run run;
+    tick(robot, run);
+    TEST_ASSERT_TRUE(robot.servosDriven());
+    TEST_ASSERT_LESS_THAN_FLOAT(HIPS_AT_REST - 5, hipsAboveFeet(robot));
+    float spread = 0, rise = 0, fastest = 0, out = 0;
+    while (hipsAboveFeet(robot) < HIPS_AT_REST - 5 && spread < 5) {
+        tick(robot, run);
+        spread += 0.005f;
+    }
+    float hips = hipsAboveFeet(robot), speed = 0;
+    while (hips < HIPS_STANDING - 0.5f && rise < 5) {
+        tick(robot, run);
+        rise += 0.005f;
+        for (int leg = 0; leg < 6; ++leg) {
+            const Foot foot = footOf(robot.servoAngles() + leg * 3);
+            TEST_ASSERT_FLOAT_WITHIN(0.5f, hipsAboveFeet(robot), foot.below);
+            if (foot.below < HIPS_AT_REST + 1) continue; // still being set down
+            if (out == 0) out = foot.out;
+            TEST_ASSERT_FLOAT_WITHIN(0.5f, out, foot.out);
+        }
+        const float now = (hipsAboveFeet(robot) - hips) / 0.005f;
+        if (rise > 0.0075f) TEST_ASSERT_FLOAT_WITHIN(5, speed, now); // mm/s a tick, so 1 m/s^2
+        speed = now;
+        fastest = std::max(fastest, speed);
+        hips = hipsAboveFeet(robot);
+    }
+    TEST_ASSERT_GREATER_OR_EQUAL_FLOAT(0.7f, spread); // a servo's half turn at 3/4 of its speed
+    TEST_ASSERT_FLOAT_WITHIN(0.35f, 1.1f, rise);
+    TEST_ASSERT_LESS_THAN_FLOAT(80, fastest); // mm/s
+    if (stands) {
+        for (int t = 0; t < 200; ++t) {
+            tick(robot, run);
+            TEST_ASSERT_GREATER_THAN_FLOAT(HIPS_STANDING - 0.6f, hipsAboveFeet(robot));
+        }
+        assertStands(robot);
+    }
+    assertSmooth(run);
+}
+
+VirtualRobot &risingRobot(float seconds) {
+    VirtualRobot &robot = freshRobot();
+    Run run;
+    robot.setMode(MOTION_STATE::STAND);
+    tick(robot, run, seconds);
+    return robot;
+}
+
+} // namespace
+
+void setUp() {}
+void tearDown() { held.reset(); }
+
+void test_it_spreads_its_feet_and_rises_slowly_from_boot() {
+    VirtualRobot &robot = freshRobot();
+    robot.setMode(MOTION_STATE::STAND);
+    assertRises(robot);
+}
+
+void test_it_rises_again_after_a_sit_down() {
+    VirtualRobot &robot = risingRobot(3);
+    Run run;
+    robot.sitDown();
+    tick(robot, run, 4);
+    TEST_ASSERT_FALSE(robot.servosAwake());
+    robot.setMode(MOTION_STATE::STAND);
+    assertRises(robot);
+}
+
+void test_a_stop_in_mid_rise_starts_over_from_the_floor() {
+    for (const float at : {0.4f, 1.0f, 1.6f, 2.0f}) {
+        VirtualRobot &robot = risingRobot(at);
+        robot.setMode(MOTION_STATE::DEACTIVATED);
+        robot.tick();
+        TEST_ASSERT_FALSE(robot.servosAwake());
+        robot.setMode(MOTION_STATE::STAND);
+        assertRises(robot);
+    }
+}
+
+// The switch leaves the mode as it is, so the robot rises again once its servos are back, however long they were off.
+void test_servos_switched_off_and_on_start_over_from_the_floor() {
+    for (const float at : {0.4f, 1.6f, 3.0f}) {
+        VirtualRobot &robot = risingRobot(at);
+        Run off;
+        robot.servoSwitch(false);
+        tick(robot, off, 3);
+        TEST_ASSERT_FALSE(robot.servosAwake());
+        robot.servoSwitch(true);
+        assertRises(robot);
+    }
+}
+
+void test_a_low_stand_whose_servos_went_limp_rises_to_the_neutral_one() {
+    VirtualRobot &robot = risingRobot(3);
+    Run run;
+    const CommandMsg low = {0, 0, 0, 0, 0.4f, 0, 0, 0};
+    tick(robot, run, 1, &low);
+    robot.servoSwitch(false);
+    robot.tick();
+    robot.servoSwitch(true);
+    assertRises(robot);
+}
+
+void test_servos_switched_off_in_a_walk_rise_and_walk_on() {
+    VirtualRobot &robot = risingRobot(3);
+    Run walk, off, run;
+    robot.setMode(MOTION_STATE::WALK);
+    tick(robot, walk, 2.13f, &FORWARD);
+    TEST_ASSERT_TRUE(gaitIsCommanded(robot.gaitState()));
+    const float height = robot.bodyState().zm, distance = robot.odometry().distance;
+    robot.servoSwitch(false);
+    tick(robot, off, 1, &FORWARD);
+    robot.servoSwitch(true);
+    tick(robot, run, 2, &FORWARD);
+    TEST_ASSERT_FALSE(gaitIsCommanded(robot.gaitState()));
+    TEST_ASSERT_LESS_THAN_FLOAT(HIPS_STANDING, hipsAboveFeet(robot));
+    tick(robot, run, 0.12f, &FORWARD);
+    TEST_ASSERT_FLOAT_WITHIN(0.002f, distance, robot.odometry().distance);
+    tick(robot, run, 3, &FORWARD);
+    TEST_ASSERT_TRUE(gaitIsCommanded(robot.gaitState()));
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, height, robot.bodyState().zm);
+    assertSmooth(run);
+}
+
+// The stand rested in the walk's own posture, which the robot no longer has once its servos were limp.
+void test_a_walk_after_limp_servos_takes_its_posture_again() {
+    VirtualRobot &robot = risingRobot(3);
+    Run run;
+    const new_leg_gaits::Gait &walk = newLegGait(GaitType::WALK);
+    const CommandMsg posture = {0, 0, 0, 0, newLegBodyHeight(walk), 0, walk.lift / 20 - 1, newLegFeetDistance(walk)};
+    tick(robot, run, 3, &posture);
+    robot.servoSwitch(false);
+    robot.tick();
+    robot.setMode(MOTION_STATE::WALK);
+    robot.servoSwitch(true);
+    tick(robot, run, 6, &FORWARD);
+    TEST_ASSERT_TRUE(gaitIsCommanded(robot.gaitState()));
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, bodyHeightMm(newLegBodyHeight(walk)), robot.bodyState().zm);
+}
+
+void test_a_stick_that_arrives_in_the_rise_walks_after_it() {
+    VirtualRobot &robot = risingRobot(0.5f);
+    Run run;
+    robot.setMode(MOTION_STATE::WALK);
+    tick(robot, run, 1.5f, &FORWARD);
+    TEST_ASSERT_FALSE(gaitIsCommanded(robot.gaitState()));
+    TEST_ASSERT_EQUAL_FLOAT(0, robot.odometry().distance);
+    tick(robot, run, 3, &FORWARD);
+    TEST_ASSERT_TRUE(gaitIsCommanded(robot.gaitState()));
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.05f, robot.odometry().distance);
+    assertSmooth(run);
+}
+
+void test_a_walk_asked_of_limp_servos_rises_first() {
+    VirtualRobot &robot = freshRobot();
+    robot.setMode(MOTION_STATE::WALK);
+    assertRises(robot, false); // to the walk's own height
+}
+
+void test_a_goal_that_arrives_in_the_rise_is_reached_after_it() {
+    VirtualRobot &robot = risingRobot(0.5f);
+    Run run;
+    TEST_ASSERT_EQUAL_INT(202, robot.goalMove({GoalKind::FORWARD, 0.3f, 0, 0, 1}, {}, GaitType::WALK));
+    tick(robot, run, 1.4f);
+    TEST_ASSERT_EQUAL_INT(socket_message_GoalState_GOAL_SETTLING, robot.goalStatus().state);
+    TEST_ASSERT_EQUAL_FLOAT(0, robot.odometry().distance);
+    tick(robot, run, 10);
+    TEST_ASSERT_EQUAL_INT(socket_message_GoalState_GOAL_REACHED, robot.goalStatus().state);
+    assertSmooth(run);
+}
+
+// What it had walked is measured by feet that then went limp.
+void test_a_goal_whose_servos_go_limp_ends() {
+    VirtualRobot &robot = risingRobot(3);
+    Run run, back;
+    TEST_ASSERT_EQUAL_INT(202, robot.goalMove({GoalKind::FORWARD, 1, 0, 0, 1}, {}, GaitType::WALK));
+    tick(robot, run, 3);
+    TEST_ASSERT_EQUAL_INT(socket_message_GoalState_GOAL_RUNNING, robot.goalStatus().state);
+    robot.servoSwitch(false);
+    tick(robot, run, 0.1f);
+    robot.servoSwitch(true);
+    tick(robot, back, 5);
+    TEST_ASSERT_EQUAL_INT(socket_message_GoalState_GOAL_CANCELLED, robot.goalStatus().state);
+    TEST_ASSERT_FALSE(gaitIsCommanded(robot.gaitState()));
+    assertSmooth(back);
+}
+
+void test_a_sit_down_in_the_rise_lowers_from_where_it_is() {
+    for (const float at : {0.4f, 1.0f, 1.6f, 2.0f}) {
+        VirtualRobot &robot = risingRobot(at);
+        const float reached = std::max(hipsAboveFeet(robot), HIPS_AT_REST);
+        robot.sitDown();
+        float highest = 0, last = 0;
+        int ticks = 0;
+        while (++ticks < 800) {
+            robot.tick();
+            if (!robot.servosAwake()) break;
+            last = hipsAboveFeet(robot);
+            highest = std::max(highest, last);
+        }
+        TEST_ASSERT_LESS_THAN_INT(200, ticks);
+        TEST_ASSERT_LESS_THAN_FLOAT(reached + 0.5f, highest);
+        TEST_ASSERT_LESS_THAN_FLOAT(HIPS_AT_REST, last);
+        TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::DEACTIVATED, (int)robot.mode());
+    }
+}
+
+void test_a_sit_down_with_limp_servos_wakes_none() {
+    VirtualRobot &robot = risingRobot(3);
+    robot.servoSwitch(false);
+    robot.tick();
+    robot.sitDown();
+    for (int t = 0; t < 100; ++t) {
+        robot.tick();
+        TEST_ASSERT_FALSE(robot.servosAwake());
+    }
+    TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::DEACTIVATED, (int)robot.mode());
+}
+
+void test_idle_holds_the_rise_and_a_stand_goes_on_with_it() {
+    VirtualRobot &robot = risingRobot(1.6f);
+    Run run;
+    const float reached = hipsAboveFeet(robot);
+    robot.setMode(MOTION_STATE::IDLE);
+    tick(robot, run, 1);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, reached, hipsAboveFeet(robot));
+    robot.setMode(MOTION_STATE::STAND);
+    tick(robot, run, 0.1f);
+    TEST_ASSERT_LESS_THAN_FLOAT(reached + 10, hipsAboveFeet(robot));
+    tick(robot, run, 1.5f);
+    assertStands(robot);
+    assertSmooth(run);
+}
+
+// IDLE reports the angles its servos hold as it is entered, after a rise that left it as well.
+void test_idle_reports_the_pose_a_rise_reached() {
+    VirtualRobot &robot = freshRobot();
+    Run run;
+    robot.setMode(MOTION_STATE::IDLE);
+    robot.tick();
+    robot.setMode(MOTION_STATE::STAND);
+    tick(robot, run, 1.6f);
+    robot.setMode(MOTION_STATE::IDLE);
+    robot.tick();
+    ServoAnglesMsg reported {};
+    TEST_ASSERT_TRUE(EventBus<ServoAnglesMsg>::peek(reported));
+    for (int j = 0; j < 18; ++j) TEST_ASSERT_FLOAT_WITHIN(0.01f, robot.servoAngles()[j], reported.angles[j]);
+}
+
+// A joint dragged while the robot idles leaves the others limp.
+void test_a_stand_after_one_dragged_joint_rises_too() {
+    VirtualRobot &robot = freshRobot();
+    robot.setMode(MOTION_STATE::IDLE);
+    robot.tick();
+    robot.setJoint(4, 40);
+    robot.tick();
+    TEST_ASSERT_EQUAL_UINT32(1u << 4, robot.drivenServos());
+    robot.setMode(MOTION_STATE::STAND);
+    assertRises(robot);
+    TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
+}
+
+void test_a_joint_dragged_in_mid_rise_is_eased_home() {
+    VirtualRobot &robot = risingRobot(1.6f);
+    Run run;
+    robot.setMode(MOTION_STATE::IDLE);
+    robot.tick();
+    robot.setJoint(4, 70);
+    robot.tick();
+    robot.setMode(MOTION_STATE::STAND);
+    tick(robot, run, 4);
+    assertStands(robot);
+    assertSmooth(run);
+    TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
+}
+
+void test_an_animation_asked_of_limp_servos_rises_first() {
+    VirtualRobot &robot = freshRobot();
+    robot.setMode(MOTION_STATE::ANIMATE);
+    assertRises(robot);
+}
+
+void test_servos_switched_off_in_a_clip_end_it() {
+    VirtualRobot &robot = risingRobot(3);
+    Run run;
+    AnimationCommandMsg play {};
+    std::snprintf(play.name, sizeof(play.name), "fx_mixed_legs");
+    robot.animationPlay(play);
+    tick(robot, run, 1.5f);
+    TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::ANIMATE, (int)robot.mode());
+    robot.servoSwitch(false);
+    robot.tick();
+    robot.servoSwitch(true);
+    assertRises(robot);
+    TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
+}
+
+void test_a_posture_asked_in_the_rise_is_taken_after_it() {
+    VirtualRobot &robot = risingRobot(0.5f);
+    Run run;
+    const CommandMsg low = {0, 0, 0, 0, 0.4f, 0, 0, 0};
+    tick(robot, run, 3.5f, &low);
+    TEST_ASSERT_FLOAT_WITHIN(1, HIPS_STANDING - 20, hipsAboveFeet(robot));
+    assertSmooth(run);
+}
+
+int main(int, char **) {
+    UNITY_BEGIN();
+    RUN_TEST(test_it_spreads_its_feet_and_rises_slowly_from_boot);
+    RUN_TEST(test_it_rises_again_after_a_sit_down);
+    RUN_TEST(test_a_stop_in_mid_rise_starts_over_from_the_floor);
+    RUN_TEST(test_servos_switched_off_and_on_start_over_from_the_floor);
+    RUN_TEST(test_a_low_stand_whose_servos_went_limp_rises_to_the_neutral_one);
+    RUN_TEST(test_servos_switched_off_in_a_walk_rise_and_walk_on);
+    RUN_TEST(test_a_walk_after_limp_servos_takes_its_posture_again);
+    RUN_TEST(test_a_stick_that_arrives_in_the_rise_walks_after_it);
+    RUN_TEST(test_a_walk_asked_of_limp_servos_rises_first);
+    RUN_TEST(test_a_goal_that_arrives_in_the_rise_is_reached_after_it);
+    RUN_TEST(test_a_goal_whose_servos_go_limp_ends);
+    RUN_TEST(test_a_sit_down_in_the_rise_lowers_from_where_it_is);
+    RUN_TEST(test_a_sit_down_with_limp_servos_wakes_none);
+    RUN_TEST(test_idle_holds_the_rise_and_a_stand_goes_on_with_it);
+    RUN_TEST(test_idle_reports_the_pose_a_rise_reached);
+    RUN_TEST(test_a_stand_after_one_dragged_joint_rises_too);
+    RUN_TEST(test_a_joint_dragged_in_mid_rise_is_eased_home);
+    RUN_TEST(test_an_animation_asked_of_limp_servos_rises_first);
+    RUN_TEST(test_servos_switched_off_in_a_clip_end_it);
+    RUN_TEST(test_a_posture_asked_in_the_rise_is_taken_after_it);
+    return UNITY_END();
+}
