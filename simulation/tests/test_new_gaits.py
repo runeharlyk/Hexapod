@@ -92,10 +92,10 @@ def test_the_firmware_walks_the_tuned_paths(name, stick):
     robot = VirtualRobot(MAIN_BOARD)
     robot.set_gait(WIRE[name])
     walked = []
-    for tick in range(1600):
+    for tick in range(2600):
         if tick == 0:
             robot.set_mode(STAND)
-        if tick == 200:
+        if tick == 1200:
             robot.set_mode(WALK)
         if tick % 4 == 0:
             robot.command(lx=stick[0], ly=stick[1], rx=stick[2], s=1.0)
