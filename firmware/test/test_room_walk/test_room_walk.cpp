@@ -33,6 +33,17 @@ constexpr int64_t STEP_US = 10000, LOOK_US = 66667;
 const int transport = 0;
 const GoalOwner APP {&transport, 1, true}, OTHER_CLIENT {&transport, 2, true};
 
+/** What hides the room from the lidar, in deg clockwise from its front. It returns the beam, or swallows it. */
+struct Cover {
+    float from = 0, to = 0;
+    uint16_t mm = 60; // within what counts as the robot itself
+    bool hides(int angle100) const {
+        const float past = std::fmod(angle100 / 100.0f - from + 720, 360.0f);
+        return past < to - from;
+    }
+};
+constexpr uint16_t NO_RETURN = 0;
+
 /** The robot in the room, on feet that do not slip, and its mapping task beside the control loop. */
 struct World {
     explicit World(std::optional<GroundMount> groundSensor)
@@ -51,8 +62,7 @@ struct World {
     bool groundRuns;
     bool lidarRuns = true, taskRuns = true, appSends = true;
     float stepTakes = 0; // s, of the mapping's task, while the robot and its lidar go on
-    // Of a revolution, that is covered from right before the lidar: the robot's own returns.
-    float covered = 0;
+    Cover cover {};
     float tilt = 0;      // of the gravity the IMU reads, forwards
     float aside = 0;     // m along x that the robot was carried, unseen by its odometry
     float appHeight = 0; // the app's slider, in each of its heartbeats
@@ -150,7 +160,8 @@ struct World {
         TEST_ASSERT_TRUE(ended());
         TEST_ASSERT_FALSE(moving());
         lidarRuns = taskRuns = appSends = true;
-        tilt = covered = stepTakes = 0;
+        tilt = stepTakes = 0;
+        cover = {};
         const unsigned moves = goalMoves;
         const float y = robot.odometry().y;
         run(8);
@@ -172,8 +183,8 @@ struct World {
         };
         while (_lidarFromUs + lidar.timeUs() + 5000 <= host_clock::nowUs()) {
             auto [packet, arrival] = lidar.next([&](int64_t t) { return truth(_lidarFromUs + t); });
-            if (packet.startAngle < covered * 36000)
-                std::fill(std::begin(packet.distanceMm), std::end(packet.distanceMm), 60);
+            for (size_t i = 0; i < ld500::POINTS; i++)
+                if (cover.hides(packet.startAngle + 72 * i)) packet.distanceMm[i] = cover.mm;
             if (!lidarRuns) continue;
             if (_late)
                 _late->push_back({packet, _lidarFromUs + arrival});
@@ -441,14 +452,14 @@ void test_no_scan_for_300_ms_stops_the_robot() {
 
 // A hand or a cloth over the lidar: it runs, and shows the robot itself, or a sliver of the room.
 void test_a_covered_lidar_counts_as_none() {
-    for (const float share : {1.0f, 0.85f}) {
+    for (const float to : {360.0f, 300.0f}) {
         World& w = newWorld();
         w.walkUp();
-        w.covered = share;
+        w.cover = {0, to};
         const float after = w.until([&] { return !w.moving(); }, 1);
         // The revolution under way as it was covered may still show enough of the room.
         TEST_ASSERT_FLOAT_WITHIN(0.12f, 0.27f, after);
-        w.run(0.1f);
+        w.run(0.2f); // the walk ends on the way ahead, up to a revolution before all counts as covered
         TEST_ASSERT_EQUAL(socket_message_MapState_MAP_NO_SCANS, w.walk->status().map);
         TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1}, APP).status);
         w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_NO_SCAN);
@@ -459,7 +470,7 @@ void test_a_covered_lidar_counts_as_none() {
 void test_no_walk_starts_with_a_covered_lidar() {
     World& w = newWorld();
     w.standOnTheMap();
-    w.covered = 1;
+    w.cover = {0, 360};
     w.run(0.25f);
     w.walk->goTo({0, 1.5f}, APP);
     w.run(0.3f);
@@ -467,12 +478,69 @@ void test_no_walk_starts_with_a_covered_lidar() {
 }
 
 // What crosses its view, or a leg beside it, hides a part of the room at any time.
-void test_a_lidar_covered_in_part_goes_on() {
+void test_a_lidar_covered_at_the_side_and_behind_goes_on() {
     World& w = newWorld();
     w.walkUp();
-    w.covered = 0.5f;
+    w.cover = {45, 315};
     w.run(1);
     TEST_ASSERT_TRUE(w.moving());
+}
+
+// A cable over it, or a hand before it. What stands in the gap would be met unseen.
+void test_a_lidar_covered_ahead_stops_the_robot() {
+    for (const Cover cover : {Cover {-8, 8}, Cover {-45, -20}, Cover {-90, 90}, Cover {-18, 18, NO_RETURN}}) {
+        World& w = newWorld();
+        w.walkUp();
+        w.cover = cover;
+        const float after = w.until([&] { return !w.moving(); }, 1);
+        // The revolution under way as it was covered may still show the way.
+        TEST_ASSERT_FLOAT_WITHIN(0.12f, 0.30f, after);
+        w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_NO_SCAN);
+    }
+}
+
+// Dark things return nothing either, and now and then a packet of 9 deg is lost.
+void test_a_gap_ahead_as_a_black_cupboard_leaves_goes_on() {
+    for (const Cover cover : {Cover {-13, 13, NO_RETURN}, Cover {-4.5f, 4.5f}}) {
+        World& w = newWorld();
+        w.walkUp();
+        w.cover = cover;
+        w.run(1);
+        TEST_ASSERT_TRUE(w.moving());
+    }
+}
+
+// It may still turn, on what its scans show round it.
+void test_a_robot_that_does_not_see_ahead_begins_no_walk() {
+    for (const bool ahead : {true, false}) {
+        World& w = newWorld();
+        w.standOnTheMap();
+        w.cover = ahead ? Cover {-20, 20} : Cover {160, 200};
+        w.run(0.5f);
+        TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.0f}, APP).status);
+        w.until([&] { return w.ended(); }, 20);
+        TEST_ASSERT_EQUAL(ahead ? 0 : 1, w.goalMoves);
+        TEST_ASSERT_EQUAL(
+            ahead ? socket_message_RoomWalkEnd_ROOM_WALK_NO_SCAN : socket_message_RoomWalkEnd_ROOM_WALK_REACHED,
+            w.walk->status().end);
+    }
+}
+
+// It backs off from a low thing that is put before it, and must see what stands behind it.
+void test_a_robot_that_goes_back_must_see_behind_it() {
+    for (const bool behind : {true, false}) {
+        World& w = newWorld(GroundMount {});
+        w.walk->setNoOpenStairs(true); // else it may turn away where it has seen too little floor behind it
+        w.walkUp();
+        const float at = w.robot.odometry().y + 0.40f;
+        w.ground = [at](float, float y) { return y > at && y < at + 0.2f ? 0.08f : 0; };
+        w.until([&] { return w.walk->navigation().navigator().walksBackwards() == std::optional(true) && w.moving(); },
+                4);
+        w.cover = behind ? Cover {160, 200} : Cover {-20, 20};
+        w.run(0.5f);
+        TEST_ASSERT_EQUAL(behind, w.ended());
+        if (behind) w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_NO_SCAN);
+    }
 }
 
 // The robot must not set off on what its scan showed so long ago. The walk is not over: it plans again.
@@ -936,7 +1004,11 @@ int main() {
     RUN_TEST(test_no_scan_for_300_ms_stops_the_robot);
     RUN_TEST(test_a_covered_lidar_counts_as_none);
     RUN_TEST(test_no_walk_starts_with_a_covered_lidar);
-    RUN_TEST(test_a_lidar_covered_in_part_goes_on);
+    RUN_TEST(test_a_lidar_covered_at_the_side_and_behind_goes_on);
+    RUN_TEST(test_a_lidar_covered_ahead_stops_the_robot);
+    RUN_TEST(test_a_gap_ahead_as_a_black_cupboard_leaves_goes_on);
+    RUN_TEST(test_a_robot_that_does_not_see_ahead_begins_no_walk);
+    RUN_TEST(test_a_robot_that_goes_back_must_see_behind_it);
     RUN_TEST(test_a_move_planned_too_long_is_not_begun);
     RUN_TEST(test_a_task_always_too_slow_gives_the_walk_up);
     RUN_TEST(test_a_move_begun_on_an_old_scan_is_stopped_300_ms_after_that_scan);

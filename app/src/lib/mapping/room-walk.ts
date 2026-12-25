@@ -42,7 +42,7 @@ export const WALK_ENDS: Record<RoomWalkEnd, string> = {
   [RoomWalkEnd.ROOM_WALK_SERVOS]:
     'Stopped: the servos were switched, or a servo board does not answer.',
   [RoomWalkEnd.ROOM_WALK_NO_SCAN]:
-    'Stopped: the last scan of the lidar was too old, or something covers it.',
+    'Stopped: the last scan of the lidar was too old, or showed nothing where the robot was to walk.',
   [RoomWalkEnd.ROOM_WALK_PLACE_LOST]: 'Stopped: the robot lost its place on the map, or doubts it.',
   [RoomWalkEnd.ROOM_WALK_PLACE_UNSURE]:
     'Stopped: the robot saw only walls along its way, and is unsure how far it has come.',

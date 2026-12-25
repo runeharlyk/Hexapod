@@ -723,7 +723,7 @@ It walks in the gait the robot starts in, the tripod gait or the main board robo
 | `TILTED` | the body tilts by more than 12 deg | control task |
 | `SERVOS` | the servo switch, a servo board that does not answer, or, on the main board, servos that lost their supply or are about to | control task, motion inbox |
 | `MAPPING_OFF` | the mapping is switched off, also if it is switched on again at once | motion inbox |
-| `NO_SCAN` | the last scan that showed the room ended more than 300 ms ago; one with fewer than 125 returns from beyond the robot shows only what covers the lidar | control task, mapping task |
+| `NO_SCAN` | the last scan that showed the room, and for a straight walk what lies where it leads, ended more than 300 ms ago (Seeing the way, below) | control task, mapping task |
 | `PLACE_LOST` | the place is in doubt, or the map was cleared | mapping task, motion inbox |
 | `PLACE_UNSURE` | the scans have shown only walls along the way for so long that the place may be 0.30 m off | mapping task |
 | `LINK_LOST` | the client that gave the goal left or sent nothing, 2 s after it was last heard and whoever has its id by then, unless `walk_without_app` is set | mapping task |
@@ -733,6 +733,16 @@ It walks in the gait the robot starts in, the tripod gait or the main board robo
 
 Whatever the control task or the inbox sees stops the robot within a tick or a reading of the IMU, however long the mapping's task is at work.
 A scan that comes in while the task works on another is old by the time it is taken in, so the 300 ms also bound the task's time per scan (`scan_us`): in simulation all 36 goals were reached at 80 ms a scan, and one of 36 at 100 ms.
+
+**Seeing the way.**
+A scan with fewer than 125 returns from beyond the robot shows only what covers the lidar.
+For a straight walk the scan must also show the room in every direction in which the robot would have to stop: some 40 deg to either side of its front, or 53 deg of its rear when it backs off (`Navigator::seesWay`).
+A gap there of 32 deg without returns counts as covered, or of 12 deg if the lidar sees the robot itself in it, which is how a cable or a hand within 0.22 m of the body's middle looks (`Scan::shows`).
+In the simulated rooms the gaps ahead stay under 10 deg, and none of their goals ends by this.
+Black surfaces leave wider ones: round a black cupboard 2 m wide it ends 2 of 45 goals, along a black wall 2 of 114, and between two black walls nearly every one.
+What hides less than 32 deg without returning the beam goes unnoticed, and a thing of up to 0.24 m can then stand unseen behind it.
+A turn asks for the 125 returns alone.
+
 The inbox counts these takeovers (`MotionInbox::takeovers`), and a move is refused when there was one since the goal was given, so none can slip in behind a stop.
 A move carries the end time of the scan it was planned by: later than 300 ms after that it is not begun, and the walk plans again on the next scan.
 The app pings every 4 s, so while a walk it asked for is under way it pings every 0.5 s (`DataBroker.keepAlive`), on whatever page the user is.
