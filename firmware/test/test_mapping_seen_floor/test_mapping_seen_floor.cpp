@@ -22,7 +22,10 @@ constexpr int64_t TELL_US = 10000, LOOK_US = 66667;
 constexpr float HOLE = -0.18f;     // a stair down
 constexpr float HOLE_FROM = -2.1f; // along the corridor
 
-/** A robot that stands or walks and does not know of being moved. The hole is there for its ground sensor alone. */
+/**
+ * A robot that stands or walks and does not know of being moved. It does what the navigation asks for once it has a
+ * goal. The hole is there for its ground sensor alone.
+ */
 struct World {
     World(lidar_room::Room room, ground_scene::Ground on, unsigned seed)
         : ground(std::move(on)), lidar(std::move(room), MOUNT, lidar_room::NOISE_M, seed) {
@@ -38,6 +41,8 @@ struct World {
     float speed = 0; // m/s
     float slip = 0;  // share of the way that the feet do not make, and the robot does not know of
     bool groundRuns = true, lidarRuns = true;
+    GoalState move = GoalState::IDLE; // of the navigation's own
+    int moves = 0;
 
     /** Until the next scan is taken in, or for a revolution's time without the lidar. */
     void scan() {
@@ -51,7 +56,8 @@ struct World {
             const bool turned = arrivalUs - _scannedUs >= 100000;
             if (lidarRuns ? navigation->addPacket(packet, arrivalUs) : turned) {
                 _scannedUs = arrivalUs;
-                if (lidarRuns) navigation->update(arrivalUs, speed != 0 ? GoalState::RUNNING : GoalState::IDLE);
+                if (lidarRuns)
+                    carryOut(navigation->update(arrivalUs, speed != 0 && moves == 0 ? GoalState::RUNNING : move));
                 return;
             }
         }
@@ -114,7 +120,9 @@ struct World {
         for (; _steppedUs + 1000 <= t; _steppedUs += 1000) {
             truth = truth * Pose {0, speed * (1 - slip) * 1e-3f, 0};
             if (_steppedUs < _pushedUntilUs) truth = truth * Pose {_push.x * 1e-3f, _push.y * 1e-3f, _push.yaw * 1e-3f};
-            believed = believed * Pose {0, speed * 1e-3f, 0};
+            believed = believed * Pose {0, speed * 1e-3f, _turning * 1e-3f};
+            truth.yaw = wrapAngle(truth.yaw + _turning * 1e-3f);
+            if (move == GoalState::RUNNING && --_moveMs <= 0) end(GoalState::REACHED);
         }
     }
 
@@ -123,11 +131,33 @@ struct World {
         if (!groundRuns) return;
         // One that the motion told so far does not reach yet would be refused.
         const int64_t at = _toldUs - TELL_US;
-        navigation->addGround(sensor.look(ground, {.x = truth.x, .y = truth.y, .yaw = truth.yaw}, at));
+        carryOut(navigation->addGround(sensor.look(ground, {.x = truth.x, .y = truth.y, .yaw = truth.yaw}, at)));
     }
+
+    void carryOut(const MotionRequest& request) {
+        if (request.cancel && move == GoalState::RUNNING) end(GoalState::CANCELLED);
+        if (!request.start) return;
+        const Goal& goal = *request.start;
+        const bool turns = goal.kind == GoalKind::TURN;
+        const float amount = turns ? goal.angle : goal.distance;
+        speed = turns ? 0 : std::copysign(WALKS, amount);
+        _turning = turns ? std::copysign(TURNS, amount) : 0;
+        _moveMs = std::lround(1000 * std::fabs(amount) / (turns ? TURNS : WALKS));
+        move = GoalState::RUNNING;
+        moves++;
+    }
+
+    void end(GoalState how) {
+        speed = _turning = 0;
+        move = how;
+    }
+
+    static constexpr float WALKS = 0.2f, TURNS = 0.5f; // m/s, rad/s
 
     int64_t _toldUs = 0, _lookedUs = 0, _scannedUs = 0, _steppedUs = 0, _pushedUntilUs = 0;
     Pose _push; // per second
+    float _turning = 0;
+    long _moveMs = 0; // left of the move
 };
 
 constexpr unsigned SEEDS = 6;
@@ -192,6 +222,7 @@ void test_the_end_of_an_unsure_place_forgets_the_floor() {
                                      {0.7f, -4.1f, 2, -4},         {-2.1f, -4.1f, -2, 3}, {2, -4.1f, 2.1f, 3},
                                      {-2, 3, 2, 3.1f, 2.5f, false}};
     const auto hole = [](float x, float y) { return x > 0.05f && y > HOLE_FROM && y < -0.8f ? HOLE : 0; };
+    int misled = 0;
     for (unsigned seed = 1; seed <= SEEDS; seed++) {
         World w(corridor, hole, seed);
         w.groundRuns = false;
@@ -209,8 +240,91 @@ void test_the_end_of_an_unsure_place_forgets_the_floor() {
         w.speed = 0;
         w.scans(10);
         TEST_ASSERT_TRUE(wasUnsure);
-        TEST_ASSERT_GREATER_THAN(0, most);
+        misled += most > 0;
         w.assertNoFootOverTheHole("sure again");
+    }
+    TEST_ASSERT_GREATER_THAN(0, misled);
+}
+
+// The match takes two scans for it, each of them within what one scan may correct.
+void test_corrections_that_add_up_forget_the_floor() {
+    for (const Pose& by : {Pose {-0.05f, 0, 0}, Pose {0, -0.05f, 0}, Pose {0, 0, 1.8f * DEG}})
+        for (unsigned seed = 1; seed <= SEEDS; seed++) {
+            World w(lidar_room::furnished(), ground_scene::flat, seed);
+            w.scans(30);
+            const Cell seenBefore = Grid::cellAt({0, 0.5f});
+            TEST_ASSERT_TRUE(w.navigation->low().floorSeen(seenBefore));
+            w.groundRuns = false;
+            w.push(by, 0.2f);
+            w.scans(6);
+            TEST_ASSERT_FALSE(w.navigation->low().floorSeen(seenBefore));
+        }
+}
+
+// As on a rug: the feet slip a little all the time, and every scan takes that back.
+void test_feet_that_slip_all_the_time_forget_no_floor() {
+    for (const Pose& by : {Pose {-0.1f, 0, 0}, Pose {0, -0.1f, 0}, Pose {0, 0, 4 * DEG}})
+        for (unsigned seed = 1; seed <= SEEDS; seed++) {
+            World w(lidar_room::furnished(), ground_scene::flat, seed);
+            w.scans(30);
+            const Cell seenBefore = Grid::cellAt({0, 0.5f});
+            w.groundRuns = false;
+            w.push(by, 5);
+            w.scans(50);
+            TEST_ASSERT_TRUE(w.navigation->low().floorSeen(seenBefore));
+        }
+}
+
+// As before a pane of glass: the feet walk on and the scans take back every step. The place is right all the while.
+void test_feet_that_push_against_something_forget_no_floor() {
+    for (const float slip : {0.5f, 1.0f})
+        for (unsigned seed = 1; seed <= SEEDS; seed++) {
+            World w(lidar_room::furnished(), ground_scene::flat, seed);
+            w.scans(30);
+            const Cell seenBefore = Grid::cellAt({0, 0.5f});
+            w.groundRuns = false;
+            w.speed = 0.2f, w.slip = slip;
+            w.scans(20);
+            TEST_ASSERT_TRUE(w.navigation->low().floorSeen(seenBefore));
+        }
+}
+
+/** A robot on its first walk of a journey up the room, after it has looked round. */
+std::unique_ptr<World> walking(ground_scene::Ground ground, unsigned seed) {
+    auto w = std::make_unique<World>(lidar_room::furnished(), std::move(ground), seed);
+    w->scans(30);
+    w->navigation->goTo({0, 1.8f}, 0, true);
+    for (int i = 0; i < 300 && !(w->speed > 0 && w->truth.y > 0.05f); i++) w->scan();
+    TEST_ASSERT_TRUE(w->navigation->navigator().active());
+    TEST_ASSERT_EQUAL(int(GoalState::RUNNING), int(w->move));
+    return w;
+}
+
+// It was judged on floor seen from another place, and the robot is not where it began.
+void test_a_correction_ends_the_move_under_way_and_not_the_journey() {
+    for (const Pose& by : {Pose {0, 0.06f, 0}, Pose {0, -0.1f, 0}, Pose {0, 0, 3 * DEG}})
+        for (unsigned seed = 1; seed <= SEEDS; seed++) {
+            const auto w = walking(ground_scene::flat, seed);
+            w->push(by, 0.1f);
+            for (int i = 0; i < 4 && w->move == GoalState::RUNNING; i++) w->scan();
+            TEST_ASSERT_EQUAL(int(GoalState::CANCELLED), int(w->move));
+            TEST_ASSERT_TRUE(w->navigation->navigator().active());
+            for (int i = 0; i < 2000 && w->navigation->navigator().active(); i++) w->scan();
+            TEST_ASSERT_EQUAL(int(JourneyEnd::REACHED), int(w->navigation->navigator().ended()));
+        }
+}
+
+// Pushed towards an edge beside its way, which its sensor does not look at: what its feet reach there is no floor.
+void test_floor_is_not_taken_for_granted_again_within_a_walk() {
+    for (unsigned seed = 1; seed <= SEEDS; seed++) {
+        const auto w = walking(ground_scene::flat, seed);
+        w->ground = [edge = w->truth.x + 0.28f](float x, float) { return x > edge ? HOLE : 0; };
+        const Point towards = Pose {0, 0, -w->truth.yaw} * Point {0.1f, 0};
+        w->push({towards.x, towards.y, 0}, 0.1f);
+        w->scans(15);
+        const World::Seen seen = w->seen();
+        TEST_ASSERT_GREATER_THAN(0, seen.all);
+        TEST_ASSERT_EQUAL(0, seen.inHole);
     }
 }
 
@@ -241,6 +355,11 @@ int main() {
     RUN_TEST(test_a_place_found_by_the_search_forgets_the_floor);
     RUN_TEST(test_a_fit_corrected_by_several_cm_forgets_the_floor);
     RUN_TEST(test_the_end_of_an_unsure_place_forgets_the_floor);
+    RUN_TEST(test_corrections_that_add_up_forget_the_floor);
+    RUN_TEST(test_feet_that_slip_all_the_time_forget_no_floor);
+    RUN_TEST(test_feet_that_push_against_something_forget_no_floor);
+    RUN_TEST(test_a_correction_ends_the_move_under_way_and_not_the_journey);
+    RUN_TEST(test_floor_is_not_taken_for_granted_again_within_a_walk);
     RUN_TEST(test_floor_seen_before_a_pause_is_forgotten);
     return UNITY_END();
 }

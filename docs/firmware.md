@@ -621,7 +621,8 @@ All but `mapping_service.h` is headers without ESP-IDF, so the host tests and th
   A walk ends as soon as the place is in doubt.
 - `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
 - `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else and 0.50 m to a drop; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
-  It also knows on which cells that sensor saw the floor, and forgets them whenever the place jumps or was in doubt: seen from a wrong place, floor would lie on the map where a stair goes down.
+  It also knows on which cells that sensor saw the floor, and forgets them whenever the place was in doubt, or one scan or a few in a row move it by more than 3 cm or 1 deg: seen from a wrong place, floor would lie on the map where a stair goes down.
+  What feet that push against something fall short of their step does not count, nor a slip that every scan takes back: the place was right before.
 - `navigator.h` walks the way with the robot's goal moves, plans again before each, starts it while the stop of the last one fades out, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s for a bump, after which it goes back up to 0.15 m.
   It turns only while the lidar shows nothing within the circle its feet turn in; beside someone who stands there it first steps up to 0.15 m back the way it came, or ahead, or waits, for 30 s at most.
   `Footprint` holds what room the robot takes, for the robot in use and for the main board's; `simulation/tests/test_room_run.py` measures both.
@@ -649,10 +650,11 @@ An edge met at less than some 35 deg to the way would for that reason be seen on
 
 - A walk goes only as far as all the floor its feet can touch, 0.24 m to either side of its middle or 0.27 m on the main board's robot, was seen by the sensor or stood on (`RoomNavigation::floorAhead`).
   With less than 0.10 m of that ahead the robot turns to one side and the other to look, and goes on.
-- Floor seen stays known until the map is cleared or the place on it is in doubt, so the second way over it takes no longer than without the looks.
+- Floor seen stays known until the map is cleared or the place on it turns out wrong, so the second way over it takes no longer than without the looks.
 - Floor that no look shows is closed, and another way sought.
+- A place that turns out wrong ends the move under way, and the walk plans anew from the floor it then sees.
 - Every move is judged by the floor known as it begins, one back from an edge and the second half of a look round included.
-- Where it is set down, the robot takes the circle of its feet for floor, as it cannot look there without turning: set it down with 0.30 m of floor all round.
+- Where it is given a goal, the robot takes the circle of its feet for floor, once, as it cannot look there without turning: set it down with 0.30 m of floor all round.
   With a drop seen within that circle it does not turn; it first goes straight back, if it has seen the floor behind it.
 - `no_open_stairs` in the mapping settings switches all this off, for a home without a drop.
   Then an edge met at a flat angle is seen too late: the simulated robot tipped over a stair met at 20 deg.

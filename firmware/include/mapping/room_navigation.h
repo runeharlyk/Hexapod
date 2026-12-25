@@ -97,17 +97,16 @@ class RoomNavigation {
             _lastSearch = _localizer.findPlace(_scan, _field, _rest);
         }
         const Pose robot = _localizer.pose(_scan.odometry);
-        // What it saw is only as good as its place on the map.
-        if (!_localizer.sure() || _localizer.shifted())
-            _low.forgetFloor(), _placed = true;
-        else
-            standOn(robot);
+        // What it saw is only as good as its place on the map, and so is the move under way.
+        const bool misplaced = _localizer.shifted();
+        if (misplaced || !_localizer.sure()) _low.forgetFloor();
+        if (!misplaced && _localizer.sure()) standOn(robot);
         // Its way led it along the direction in which nothing shows its place, or it would not have become unsure.
         if (_localizer.unsure() && _navigator.active()) {
             _navigator.stop(JourneyEnd::PLACE_UNSURE);
             return {.start = {}, .cancel = moving, .bumped = false, .unseen = false};
         }
-        if (hazard) return _navigator.avoid(nowUs);
+        if (hazard || (misplaced && _onSeenFloor)) return _navigator.avoid(nowUs);
         const MotionRequest request = _navigator.update(
             nowUs, robot, _localizer.sure(), motion,
             [&](const Point& goal, Path& path) {
@@ -172,8 +171,8 @@ class RoomNavigation {
         });
     }
 
-    // Under a robot that stands or walks there is floor. Where it was set down, that is taken for granted of all its
-    // feet reach: it cannot look there without turning. So it is where it lost its place, on floor it had seen.
+    // Under a robot that stands or walks there is floor. Where it is as it gets a goal, that is taken for granted of
+    // all its feet reach: it cannot look there without turning.
     void standOn(const Pose& robot) {
         inCircle(robot, std::exchange(_placed, false) ? _footprint.circle : _footprint.standing,
                  [&](Cell c) { _low.seeFloor(c); });
