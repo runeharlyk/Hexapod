@@ -378,6 +378,24 @@ void test_servos_switched_off_in_a_clip_end_it() {
     TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
 }
 
+// The map would place its scans at a height the body does not have yet.
+void test_the_map_gets_no_pose_of_the_body_in_the_rise() {
+    VirtualRobot &robot = freshRobot();
+    robot.setMode(MOTION_STATE::STAND);
+    const auto samples = [&](float seconds) {
+        int seen = 0;
+        for (int t = 0; t < static_cast<int>(seconds * 200); ++t) {
+            robot.tick();
+            seen += robot.hexapod().bodyMotion(host_clock::nowUs()).has_value();
+        }
+        return seen;
+    };
+    TEST_ASSERT_EQUAL_INT(0, samples(2.05f));
+    TEST_ASSERT_LESS_THAN_FLOAT(HIPS_STANDING, hipsAboveFeet(robot));
+    samples(0.1f);
+    TEST_ASSERT_GREATER_THAN_INT(5, samples(0.5f));
+}
+
 void test_a_posture_asked_in_the_rise_is_taken_after_it() {
     VirtualRobot &robot = risingRobot(0.5f);
     Run run;
@@ -408,6 +426,7 @@ int main(int, char **) {
     RUN_TEST(test_a_joint_dragged_in_mid_rise_is_eased_home);
     RUN_TEST(test_an_animation_asked_of_limp_servos_rises_first);
     RUN_TEST(test_servos_switched_off_in_a_clip_end_it);
+    RUN_TEST(test_the_map_gets_no_pose_of_the_body_in_the_rise);
     RUN_TEST(test_a_posture_asked_in_the_rise_is_taken_after_it);
     return UNITY_END();
 }
