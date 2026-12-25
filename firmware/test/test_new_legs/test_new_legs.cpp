@@ -161,6 +161,30 @@ void test_it_refuses_the_policy_and_the_crab() {
     TEST_ASSERT_EQUAL_INT((int)GaitType::WALK, (int)robot.gait());
 }
 
+// As the checker and the player judge a clip, and as the robot's servos hold what it sends them.
+void test_a_clips_pose_that_folds_a_knee_onto_its_coxa_is_marked_and_held() {
+    Kinematics kinematics;
+    const struct {
+        float femur, asked, held;
+    } cases[] = {{-65, -155, -140.6f}, {-50, -155, -145.4f}, {-20, -155, -155}, {-65, -140, -140}};
+    for (const auto &c : cases) {
+        anim::Pose pose {};
+        for (auto &leg : pose.legs) leg = {true, {0, c.femur, c.asked}};
+        float angles[18];
+        const uint32_t mask = anim::poseToAngles(pose, kinematics, new_legs::STANCE, angles);
+        for (int leg = 0; leg < 6; ++leg) {
+            TEST_ASSERT_EQUAL((mask >> (leg * 3 + 2)) & 1, c.held != c.asked);
+            TEST_ASSERT_FLOAT_WITHIN(0.01f, c.held, angles[leg * 3 + 2]);
+        }
+        ServoController servos;
+        float sent[18];
+        for (int j = 0; j < 18; ++j) sent[j] = pose.legs[j / 3].v[j % 3];
+        servos.setAngles(sent, CoxaTravel::SERVO);
+        for (int leg = 0; leg < 6; ++leg)
+            TEST_ASSERT_FLOAT_WITHIN(0.01f, c.held, ServoController::output().angles[leg * 3 + 2]);
+    }
+}
+
 void test_a_calibration_from_the_first_robot_is_refused() {
     const ServoSettings stored = ServoSettings_defaults();
     TEST_ASSERT_EQUAL_STRING("main-board", stored.robot);
@@ -182,6 +206,7 @@ int main(int, char **) {
     RUN_TEST(test_half_a_stick_poses_the_stand_within_travel);
     RUN_TEST(test_it_refuses_the_first_robots_gaits_and_the_sprint);
     RUN_TEST(test_it_refuses_the_policy_and_the_crab);
+    RUN_TEST(test_a_clips_pose_that_folds_a_knee_onto_its_coxa_is_marked_and_held);
     RUN_TEST(test_a_calibration_from_the_first_robot_is_refused);
     return UNITY_END();
 }
