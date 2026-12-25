@@ -44,6 +44,7 @@ GOAL_PATIENCE = 120.0  # s for one goal
 LOOKING_PATIENCE = 600.0  # where it looks at every floor first
 LOOK_ROUND = 4.0  # s that it stands before the first goal, once it is up, for the map to fill
 UP_RAD = math.radians(3)  # of every joint from its place in the stand; levelling the body takes up to 1.4
+UP_PATIENCE = 5.0  # s
 LIFT = 0.4  # m
 CARRY_S = 3.0
 
@@ -204,7 +205,7 @@ class Run:
         self.sim = RoomSim(self.case.boxes, self.case.person, self.errors, self.rng, self.case.ground_sensor,
                            self.case.lower_floor, board)
         self.sim.start(*self.case.start, self.rng.uniform(-math.pi, math.pi))
-        self.gait = GAITS[board]
+        self.board, self.gait = board, GAITS[board]
         self.loop = FirmwareLoop(self.sim, self.gait, board)
         self.nav = RoomWalk(room.LIDAR_AT, self.case.ground_sensor, board)
         self.nav.set_no_open_stairs(self.case.no_open_stairs)
@@ -227,15 +228,22 @@ class Run:
 
     def go(self) -> Result:
         self.loop.stand()
-        up = 0.0
+        self.await_rise()
+        up = self.now()
         while self.now() < up + LOOK_ROUND:
             self.tick()
-            if np.abs(np.radians(self.loop.robot.servo_angles()) - self.sim.stand_pose).max() > UP_RAD:
-                up = self.now()
         for number, goal in enumerate(self.goals):
             self.head_for(number, goal)
         self.finish()
         return self.result
+
+    def await_rise(self) -> None:
+        """The new robot stands up slowly (stand_up.h); the first one stands at once."""
+        while (self.board != virtual_robot.FIRST_ROBOT
+               and np.abs(np.radians(self.loop.robot.servo_angles()) - self.sim.stand_pose).max() > UP_RAD):
+            if self.now() > UP_PATIENCE:
+                raise RuntimeError(f"the robot is not up after {UP_PATIENCE} s")
+            self.tick()
 
     def head_for(self, number: int, goal: tuple[float, float]) -> None:
         carry = self.case.carry if self.case.carry and self.case.carry.goal == number else None
