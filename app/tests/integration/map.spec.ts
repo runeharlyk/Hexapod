@@ -187,6 +187,19 @@ test('a walk ends along bare walls, and the page takes the next goal once the ro
   await expect.poll(() => robot.requests('roomGoal').length).toBe(2)
 })
 
+test('Timing shows the widest gaps in the view of the lidar', async ({ page }) => {
+  const { room } = await mapPage(page)
+  await button(page, 'Start mapping').click()
+  await page.getByText('Timing', { exact: true }).click()
+  room.scan(0, 0)
+  await expect(
+    page.getByText(
+      'ahead 8 deg, 0 deg with the robot itself in it; behind 10 deg, 4 deg with the robot itself in it',
+      { exact: true }
+    )
+  ).toBeVisible()
+})
+
 test('clearing the map empties the page, also while the mapping is off', async ({ page }) => {
   const { room } = await mapPage(page)
   await button(page, 'Start mapping').click()

@@ -8,6 +8,7 @@
 #include <platform_shared/message.pb.h>
 #include <telemetry/spsc_ring.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -183,6 +184,23 @@ class RoomWalk {
         int64_t arrivalUs;
     };
 
+    // The widest gaps that lasted three scans, as only those end a walk (LIDAR_SILENCE_US).
+    class LastingGaps {
+      public:
+        void add(const Gaps& gaps) {
+            _last[_next++ % _last.size()] = gaps;
+            const auto [a, b, c] = _last;
+            _widest.unseen = std::max(_widest.unseen, std::min({a.unseen, b.unseen, c.unseen}));
+            _widest.selfFilled = std::max(_widest.selfFilled, std::min({a.selfFilled, b.selfFilled, c.selfFilled}));
+        }
+        const Gaps& widest() const { return _widest; }
+
+      private:
+        std::array<Gaps, 3> _last {};
+        unsigned _next = 0;
+        Gaps _widest;
+    };
+
     static JourneyEnd endOf(WalkTakeover by) {
         switch (by) {
             case WalkTakeover::HANDHELD: return JourneyEnd::HANDHELD;
@@ -225,6 +243,7 @@ class RoomWalk {
         _navigation.doubtPlace();
         _completed = _takenIn = 0;
         _pose = socket_message_MapPose_init_zero;
+        _gapsAhead = _gapsBehind = {};
     }
 
     // True when at least one revolution was completed; only the newest is kept, so a slow task takes in fewer.
@@ -241,8 +260,12 @@ class RoomWalk {
             _completed++;
             const Scan& scan = _navigation.scan();
             if (!scan.covered()) _sawUs = scan.timeUs;
-            if (_navigation.navigator().seesWay(scan, false)) _sawAheadUs = scan.timeUs;
-            if (_navigation.navigator().seesWay(scan, true)) _sawBehindUs = scan.timeUs;
+            const Gaps ahead = _navigation.navigator().gapsInWay(scan, false);
+            const Gaps behind = _navigation.navigator().gapsInWay(scan, true);
+            if (Scan::shows(ahead)) _sawAheadUs = scan.timeUs;
+            if (Scan::shows(behind)) _sawBehindUs = scan.timeUs;
+            _gapsAhead.add(ahead);
+            _gapsBehind.add(behind);
         }
         // It may have been carried away unseen.
         if (nowUs - _packetUs > LIDAR_SILENCE_US || covered() || nowUs - _sampleUs > MOTION_SILENCE_US)
@@ -317,6 +340,10 @@ class RoomWalk {
         _pose.map_version = _tiles.version();
         _pose.fit_percent = static_cast<uint32_t>(std::lround(100 * localizer.fit().share()));
         _pose.scans_missed = _completed - _takenIn;
+        _pose.gap_ahead_deg = Scan::SIGHT_DEG * _gapsAhead.widest().unseen;
+        _pose.self_ahead_deg = Scan::SIGHT_DEG * _gapsAhead.widest().selfFilled;
+        _pose.gap_behind_deg = Scan::SIGHT_DEG * _gapsBehind.widest().unseen;
+        _pose.self_behind_deg = Scan::SIGHT_DEG * _gapsBehind.widest().selfFilled;
         MapPoseBus::publish(_pose);
     }
 
@@ -408,6 +435,7 @@ class RoomWalk {
     int64_t _packetUs = 0, _sampleUs = 0;
     // The end of the last scan that showed the room, and that showed what lies ahead of the robot and behind it.
     int64_t _sawUs = 0, _sawAheadUs = 0, _sawBehindUs = 0;
+    LastingGaps _gapsAhead, _gapsBehind;
     uint32_t _completed = 0, _takenIn = 0; // revolutions since the mapping was switched on
     socket_message_MapPose _pose = socket_message_MapPose_init_zero;
 };

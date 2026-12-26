@@ -30,6 +30,12 @@ struct ScanPoint {
     Point across;       // a unit vector across the surface it lies on; none where its neighbours show no surface
 };
 
+/** The widest gaps in a part of the lidar's view, in Scan::SIGHTS. */
+struct Gaps {
+    int unseen = 0;     // that returned nothing at all
+    int selfFilled = 0; // in which the robot saw itself
+};
+
 /** One revolution, seen from where the robot stood at its end. */
 struct Scan {
     static constexpr size_t MAX_POINTS = 60 * ld500::POINTS; // 6.9 Hz; a slower revolution loses its last points
@@ -39,7 +45,8 @@ struct Scan {
 
     /** What a direction from the lidar showed; the robot itself only where nothing else did. */
     enum class Sight : uint8_t { NOTHING, ITSELF, ROOM };
-    static constexpr int SIGHTS = 180; // 2 deg each, clockwise from the body's front
+    static constexpr int SIGHTS = 180; // clockwise from the body's front
+    static constexpr int SIGHT_DEG = 360 / SIGHTS;
     // A wider gap without returns where the robot walks, and something may cover the lidar: 32 deg, or 12 deg where it
     // sees itself instead. On straight walks in the simulated rooms the gaps stayed under 10 deg, as with a packet
     // lost. A black cupboard 2 m wide across the way leaves some 30 deg, by which 2 of 45 goals round it ended; and
@@ -55,21 +62,25 @@ struct Scan {
 
     bool covered() const { return count < LEAST_SEEN; }
 
-    /** Whether it shows the room round `bearing`, clockwise from the front, to `half` on either side; both in rad. */
-    bool shows(float bearing, float half) const {
+    /** Where it does not show the room round `bearing`, clockwise from the front, to `half` on either side, in rad. */
+    Gaps gaps(float bearing, float half) const {
         constexpr float PER_RAD = SIGHTS / (2 * PI);
         const int from = static_cast<int>(std::floor((bearing - half) * PER_RAD));
         const int to = static_cast<int>(std::ceil((bearing + half) * PER_RAD));
+        Gaps widest;
         int gap = 0;
         bool itself = false;
         for (int i = from; i < to; i++) {
             const Sight sight = sights[(i + SIGHTS) % SIGHTS];
             gap = sight == Sight::ROOM ? 0 : gap + 1;
             itself = gap > 0 && (itself || sight == Sight::ITSELF);
-            if (gap > (itself ? MOST_SELF_SEEN : MOST_UNSEEN)) return false;
+            int& most = itself ? widest.selfFilled : widest.unseen;
+            most = std::max(most, gap);
         }
-        return true;
+        return widest;
     }
+
+    static bool shows(const Gaps& gaps) { return gaps.unseen <= MOST_UNSEEN && gaps.selfFilled <= MOST_SELF_SEEN; }
 };
 
 /**

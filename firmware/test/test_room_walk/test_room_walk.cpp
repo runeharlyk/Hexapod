@@ -56,6 +56,8 @@ struct World {
     std::vector<socket_message_MappingStatus> pushes;
     MappingStatusBus::Handle listener =
         MappingStatusBus::subscribe([this](const socket_message_MappingStatus& s) { pushes.push_back(s); });
+    socket_message_MapPose pose = socket_message_MapPose_init_zero;
+    MapPoseBus::Handle poseListener = MapPoseBus::subscribe([this](const socket_message_MapPose& p) { pose = p; });
 
     ground_scene::Ground ground = ground_scene::flat;
     ground_scene::Sensor groundSensor;
@@ -508,6 +510,36 @@ void test_a_gap_ahead_as_a_black_cupboard_leaves_goes_on() {
         w.run(1);
         TEST_ASSERT_TRUE(w.moving());
     }
+}
+
+void test_the_page_gets_the_widest_gaps_since_the_mapping_started() {
+    World& w = newWorld();
+    const auto shows = [&](unsigned ahead, unsigned selfAhead, unsigned behind, unsigned selfBehind) {
+        TEST_ASSERT_UINT_WITHIN(4, ahead, w.pose.gap_ahead_deg);
+        TEST_ASSERT_UINT_WITHIN(2, selfAhead, w.pose.self_ahead_deg);
+        TEST_ASSERT_UINT_WITHIN(4, behind, w.pose.gap_behind_deg);
+        TEST_ASSERT_UINT_WITHIN(2, selfBehind, w.pose.self_behind_deg);
+    };
+    const auto covered = [&](const Cover& cover, float seconds) {
+        w.cover = cover;
+        w.run(seconds);
+        w.cover = {};
+        w.run(0.5f);
+    };
+    w.standOnTheMap();
+    covered({60, 110}, 0.5f);
+    covered({-20, 20, NO_RETURN}, 0.1f); // parts of two scans, as a revolution begins at the front
+    shows(0, 0, 0, 0);
+    covered({-13, 13, NO_RETURN}, 0.5f);
+    shows(26, 0, 0, 0);
+    covered({170, 190}, 0.5f);
+    covered({-5, 5, NO_RETURN}, 0.5f);
+    shows(26, 0, 0, 20);
+    w.walk->setMapping(false);
+    w.run(0.1f);
+    w.walk->setMapping(true);
+    w.run(1);
+    shows(0, 0, 0, 0);
 }
 
 // It may still turn, on what its scans show round it.
@@ -1007,6 +1039,7 @@ int main() {
     RUN_TEST(test_a_lidar_covered_at_the_side_and_behind_goes_on);
     RUN_TEST(test_a_lidar_covered_ahead_stops_the_robot);
     RUN_TEST(test_a_gap_ahead_as_a_black_cupboard_leaves_goes_on);
+    RUN_TEST(test_the_page_gets_the_widest_gaps_since_the_mapping_started);
     RUN_TEST(test_a_robot_that_does_not_see_ahead_begins_no_walk);
     RUN_TEST(test_a_robot_that_goes_back_must_see_behind_it);
     RUN_TEST(test_a_move_planned_too_long_is_not_begun);

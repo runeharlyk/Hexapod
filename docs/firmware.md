@@ -702,7 +702,7 @@ To try one on the present board, wire a module to 3V3 and GND, SDA to GPIO 4 and
 
 - `MappingControl` starts, stops and clears the mapping; the map lies in RAM alone and is gone after a restart.
 - `mapping_status` is a state topic: whether the robot knows its place, the walk under way or why the last one ended, and the way in corners.
-- `map_pose` is a stream, once for each scan taken in: the place, the map's version and what the scan cost in time.
+- `map_pose` is a stream, once for each scan taken in: the place, the map's version, what the scan cost in time, and the widest gaps in the lidar's view since the mapping was switched on (Seeing the way, below).
   The task takes the newest scan whenever it is done with the one before, so its rate follows from its speed; `scans_missed` counts the revolutions it left out.
 - `MapTilesGet` answers with the tiles of the map that changed since a version, twelve at most, so the map never goes out unasked.
 - `mapping_settings` is a settings topic with two switches, `walk_without_app` and `no_open_stairs`.
@@ -713,6 +713,7 @@ A `RoomGoal` from a client is the only thing that starts a walk over the map; a 
 It is refused unless the robot stands or walks, has an IMU and knows its place, and while the handheld drives or an update runs.
 It is refused over the USB serial link too: the chip sees that a computer is there, not whether the app's port is open, so another program on that port within 2 s would keep the walk of a closed app going (`CommAdapterBase::reportsLeaving`).
 The map itself and the stop work over that link.
+A plain `GoalMove` is still taken there: a closed app falls silent, which ends the move after 2 s, and only a second program on the same port within that time could keep it going.
 It walks in the gait the robot starts in, the tripod gait or the main board robot's `WALK`, at the neutral posture, and ends for good, with the reason in `mapping_status`, on each of these:
 
 | End | What | Seen by |
@@ -736,12 +737,13 @@ A scan that comes in while the task works on another is old by the time it is ta
 
 **Seeing the way.**
 A scan with fewer than 125 returns from beyond the robot shows only what covers the lidar.
-For a straight walk the scan must also show the room in every direction in which the robot would have to stop: some 40 deg to either side of its front, or 53 deg of its rear when it backs off (`Navigator::seesWay`).
+For a straight walk the scan must also show the room in every direction in which the robot would have to stop: some 40 deg to either side of its front, or 53 deg of its rear when it backs off (`Navigator::gapsInWay`).
 A gap there of 32 deg without returns counts as covered, or of 12 deg if the lidar sees the robot itself in it, which is how a cable or a hand within 0.22 m of the body's middle looks (`Scan::shows`).
 In the simulated rooms the gaps ahead stay under 10 deg, and none of their goals ends by this.
 Black surfaces leave wider ones: round a black cupboard 2 m wide it ends 2 of 45 goals, along a black wall 2 of 114, and between two black walls nearly every one.
 What hides less than 32 deg without returning the beam goes unnoticed, and a thing of up to 0.24 m can then stand unseen behind it.
 A turn asks for the 125 returns alone.
+The widest gaps of either kind that lasted three scans, ahead and behind, whether the robot walked or not, stand under Timing on the map page (`gap_ahead_deg` and its three neighbours in `MapPose`): they tell what a real room does to a real lidar.
 
 The inbox counts these takeovers (`MotionInbox::takeovers`), and a move is refused when there was one since the goal was given, so none can slip in behind a stop.
 A move carries the end time of the scan it was planned by: later than 300 ms after that it is not begun, and the walk plans again on the next scan.
