@@ -38,7 +38,9 @@ struct PowerPins {
 enum class Imu { MPU6050, LSM6DSV16X };
 
 struct Board {
-    const char* target;       // the release image the app's update page installs
+    const char* target; // the release image the app's update page installs, and the board an image names
+    // Whether an update may name no board, as the images from before they named one do (ota_image.h).
+    bool takesUnnamedImages = false;
     I2cPins servoBus;         // the servo boards and the motion sensors; the defaults of the peripheral settings
     uint8_t rightServoBoard;  // PCA9685 address, servos 0-8: legs 0-2
     uint8_t leftServoBoard;   // PCA9685 address, servos 9-17: legs 3-5
@@ -65,6 +67,7 @@ struct Board {
 // clang-format off
 inline constexpr Board FREENOVE_S3_CAM = {
     .target = "esp32-wroom-camera",
+    .takesUnnamedImages = true,
     .servoBus = {.sda = 47, .scl = 21},
     .rightServoBoard = 0x41,
     .leftServoBoard = 0x40,

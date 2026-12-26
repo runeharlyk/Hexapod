@@ -9,6 +9,7 @@ set(SRCS
     "request_handlers.cpp"
     "transport_setup.cpp"
     "features.cpp"
+    "board_description.cpp"
     "filesystem.cpp"
     "wifi/wifi_idf.cpp"
     "wifi_service.cpp"
@@ -67,3 +68,6 @@ idf_component_register(
     INCLUDE_DIRS "../include" "platform_shared" "../../submodules/nanopb" "../vendor/vl53l5cx"
     REQUIRES ${COMPONENT_REQUIRES}
 )
+
+# Nothing refers to the board's description, so the linker is told to keep it.
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u board_description")

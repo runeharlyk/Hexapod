@@ -109,6 +109,25 @@ void test_a_factory_image_is_refused_at_its_first_chunk() {
     TEST_ASSERT_TRUE(flash.aborted);
 }
 
+void test_another_boards_image_is_refused_before_any_of_it_is_written() {
+    FakeFlash flash;
+    SupplyClaim claim;
+    OtaSession session(flash, claim, board::MAIN_BOARD);
+    auto image = appImage(512);
+    const ota_image::BoardDescription firstRobot = ota_image::describe(board::FREENOVE_S3_CAM);
+    memcpy(image.data() + ota_image::BOARD_DESC_OFFSET, &firstRobot, sizeof(firstRobot));
+
+    session.start(512, ALICE, 0);
+    const OtaReply reply = session.chunk(0, image.data(), 512, ALICE, 0);
+    TEST_ASSERT_EQUAL(415, reply.status);
+    TEST_ASSERT_EQUAL_STRING("The image is for another board", reply.reason);
+    TEST_ASSERT_TRUE(flash.image.empty());
+    TEST_ASSERT_TRUE(flash.aborted);
+    TEST_ASSERT_TRUE(claim.heldBy(SupplyUser::NOBODY));
+    TEST_ASSERT_EQUAL(409, session.finish(ALICE).status);
+    TEST_ASSERT_FALSE(flash.activated);
+}
+
 void test_an_image_the_robot_rejects_is_not_activated() {
     FakeFlash flash;
     flash.validates = false;
@@ -199,6 +218,7 @@ int main() {
     RUN_TEST(test_a_chunk_out_of_order_aborts_and_keeps_the_running_firmware);
     RUN_TEST(test_more_data_than_announced_or_too_little_is_refused);
     RUN_TEST(test_a_factory_image_is_refused_at_its_first_chunk);
+    RUN_TEST(test_another_boards_image_is_refused_before_any_of_it_is_written);
     RUN_TEST(test_an_image_the_robot_rejects_is_not_activated);
     RUN_TEST(test_only_the_starting_client_drives_an_update);
     RUN_TEST(test_an_update_over_http_blocks_one_over_the_link);

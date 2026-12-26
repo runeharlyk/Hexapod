@@ -46,7 +46,8 @@ class OtaSession {
         bool operator==(const Client& other) const { return adapter == other.adapter && id == other.id; }
     };
 
-    OtaSession(OtaFlash& flash, SupplyClaim& claim) : flash_(flash), claim_(claim) {}
+    OtaSession(OtaFlash& flash, SupplyClaim& claim, const board::Board& board = board::BOARD)
+        : flash_(flash), claim_(claim), board_(board) {}
 
     OtaReply start(uint32_t size, Client client, uint32_t nowMs) {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -69,8 +70,8 @@ class OtaSession {
         if (!owns(client)) return NOT_RUNNING;
         lastActivityMs_ = nowMs;
         if (index != nextChunk_) return abort({400, "A chunk arrived out of order"});
-        if (index == 0 && !ota_image::isAppImage(data, size)) {
-            return abort({415, "Not an app image; a factory image goes through the web flasher"});
+        if (index == 0) {
+            if (const char* refusal = ota_image::refusal(data, size, board_)) return abort({415, refusal});
         }
         if (size > size_ - written_) return abort({400, "More data than announced"});
         if (!flash_.write(data, size)) return abort({500, "Writing the update slot failed"});
@@ -116,6 +117,7 @@ class OtaSession {
 
     OtaFlash& flash_;
     SupplyClaim& claim_;
+    const board::Board& board_;
     std::mutex mutex_;
     std::atomic<bool> running_ {false};
     Client client_ {nullptr, -1};

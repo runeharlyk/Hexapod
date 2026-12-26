@@ -101,13 +101,14 @@ inline esp_err_t upload(httpd_req_t *req) {
     publish(socket_message_OtaState_OTA_PROGRESS, 0);
 
     char buf[1460]; // one TCP segment; larger buffers do not speed up a socket-bound write
-    uint8_t head[ota_image::HEAD_SIZE];
+    int held = 0;   // bytes of it not written yet: the image's head, until all of that is there to be checked
+    bool checked = false;
     int received = 0;
     uint32_t lastPercent = 0;
     int timeouts = 0;
 
     while (received < total) {
-        int chunk = httpd_req_recv(req, buf, sizeof(buf) < (size_t)(total - received) ? sizeof(buf) : total - received);
+        int chunk = httpd_req_recv(req, buf + held, std::min((int)sizeof(buf) - held, total - received));
         if (chunk == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < MAX_CONSECUTIVE_RECV_TIMEOUTS) continue;
         if (chunk == HTTPD_SOCK_ERR_TIMEOUT) {
             esp_ota_abort(handle);
@@ -122,24 +123,26 @@ inline esp_err_t upload(httpd_req_t *req) {
             publish(socket_message_OtaState_OTA_ERROR, 0, "upload aborted");
             return WebServer::sendError(req, 400, "recv failed");
         }
-        err = esp_ota_write(handle, buf, chunk);
+        received += chunk;
+        held += chunk;
+        if (!checked) {
+            if (held < (int)ota_image::HEAD_SIZE && received < total) continue;
+            if (const char *refusal = ota_image::refusal((const uint8_t *)buf, held, board::BOARD)) {
+                esp_ota_abort(handle);
+                ended();
+                publish(socket_message_OtaState_OTA_ERROR, 0, refusal);
+                return WebServer::sendError(req, 400, refusal);
+            }
+            checked = true;
+        }
+        err = esp_ota_write(handle, buf, held);
         if (err != ESP_OK) {
             esp_ota_abort(handle);
             ended();
             publish(socket_message_OtaState_OTA_ERROR, 0, esp_err_to_name(err));
             return WebServer::sendError(req, 500, "flash write failed");
         }
-        if (received < (int)sizeof(head)) {
-            const int take = std::min(chunk, (int)sizeof(head) - received);
-            memcpy(head + received, buf, take);
-            if (received + take == (int)sizeof(head) && !ota_image::isAppImage(head, sizeof(head))) {
-                esp_ota_abort(handle);
-                ended();
-                publish(socket_message_OtaState_OTA_ERROR, 0, "not an app image");
-                return WebServer::sendError(req, 400, "not an app image (a factory image goes through the flasher)");
-            }
-        }
-        received += chunk;
+        held = 0;
 
         const uint32_t percent = (uint32_t)((int64_t)received * 100 / total);
         if (percent != lastPercent) {
@@ -201,13 +204,17 @@ inline void downloadTask(void *arg) {
         return;
     }
 
-    // Refuses a factory image or anything else without an app descriptor before writing the rest.
-    esp_app_desc_t incoming;
-    err = esp_https_ota_get_img_desc(handle, &incoming);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "download is not an app image: %s", esp_err_to_name(err));
+    // esp_https_ota shows its caller no more of the image than esp_app_desc_t, so the first step's 1024 bytes are read
+    // back from the slot it wrote them to.
+    err = esp_https_ota_perform(handle);
+    uint8_t head[ota_image::HEAD_SIZE] = {};
+    if (err == ESP_ERR_HTTPS_OTA_IN_PROGRESS)
+        err = esp_partition_read(esp_ota_get_next_update_partition(nullptr), 0, head, sizeof(head));
+    const char *refusal = err != ESP_OK ? esp_err_to_name(err) : ota_image::refusal(head, sizeof(head), board::BOARD);
+    if (refusal) {
+        ESP_LOGE(TAG, "download refused: %s", refusal);
         esp_https_ota_abort(handle);
-        publish(socket_message_OtaState_OTA_ERROR, 0, "not an app image");
+        publish(socket_message_OtaState_OTA_ERROR, 0, refusal);
         ended();
         vTaskDelete(nullptr);
         return;

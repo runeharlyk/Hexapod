@@ -62,12 +62,15 @@
     notifications.success('Firmware written - the robot is restarting.', 5000)
   }
 
-  // The robot refuses a factory image too, but only after the upload; checking the head first
-  // answers at once and names what was wrong.
+  // The robot refuses a factory image and another board's too, but only once the upload runs, and firmware
+  // from before images named their board does not refuse the latter; checking the head first answers at once.
   async function checkAndConfirm() {
     const file = files?.[0]
     if (!file) return
-    const check = inspectImage(new Uint8Array(await file.slice(0, IMAGE_HEAD_BYTES).arrayBuffer()))
+    const check = inspectImage(
+      new Uint8Array(await file.slice(0, IMAGE_HEAD_BYTES).arrayBuffer()),
+      $features.firmware_built_target
+    )
     if (!check.ok) {
       notifications.error(check.error, 6000)
       if (input) input.value = ''
