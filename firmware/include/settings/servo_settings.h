@@ -18,6 +18,8 @@ inline void ServoSettings_read(const ServoSettings &settings, ServoSettings &pro
 // the PWM math and driving a servo into its endstop. A coxa's centre is a pulse "centre all servos" sends and the
 // middle of its travel, so it lies within the servo's safe pulses. A coxa's travel at the calibration (coxaTravel)
 // holds angle 0, its angle in the stand, so the safe pulses and its leg's JOINT_LIMIT_DEG overlap.
+// The new legs meet the body or each other past their travel, so there every joint's angle at its centre lies within
+// it; the first robot takes any, as its stored calibrations were made without the check.
 inline bool Servo_isValid(const api_Servo &servo, pb_size_t index) {
     const bool coxa = index % 3 == 0;
     const float low = coxa ? SERVO_SAFE_PULSE_MIN : 0.0f, high = coxa ? SERVO_SAFE_PULSE_MAX : 4095.0f;
@@ -29,6 +31,11 @@ inline bool Servo_isValid(const api_Servo &servo, pb_size_t index) {
         const JointTravel travel =
             coxaTravel(index / 3, servo.center_pwm, servo.conversion, servo.direction, servo.center_angle);
         if (!(travel.min <= 0.0f && travel.max >= 0.0f)) return false;
+    }
+    if constexpr (NEW_LEGS) {
+        const JointTravel travel = jointTravel(index);
+        const float centre = angleAtCentre(index, servo.center_angle);
+        if (!(centre >= travel.min && centre <= travel.max)) return false;
     }
     return true;
 }

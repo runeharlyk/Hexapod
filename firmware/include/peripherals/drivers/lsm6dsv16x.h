@@ -53,7 +53,13 @@ class LSM6DSV16XDriver {
     // Returns whether a fresh rotation vector was read, so callers do not republish a stale orientation.
     bool update() {
         // Without the rate the rotations wait in the FIFO, since the last one may point the other way by now.
-        if (!_initialized || !readTemperatureAndGyro()) return false;
+        // The rate of the next read says nothing of the turn before it, so after a failed one the heading starts again
+        // from the chip's own w: in the same frame, so no FIFO reset to the odometry.
+        if (!_initialized) return false;
+        if (!readTemperatureAndGyro()) {
+            _last.reset();
+            return false;
+        }
         const std::optional<Rotation> newest = drain();
         if (!newest || _unsettled > 0) return false;
         const Quaternion q = levelled(carried(*newest));
@@ -210,7 +216,10 @@ class LSM6DSV16XDriver {
     // The newest rotation vector in the FIFO, which it empties a word a transfer; nothing when a transfer fails.
     std::optional<Rotation> drain() {
         uint8_t status[2];
-        if (!read(FIFO_STATUS1, status, sizeof(status))) return std::nullopt;
+        if (!read(FIFO_STATUS1, status, sizeof(status))) {
+            _last.reset();
+            return std::nullopt;
+        }
         const uint16_t words = status[0] | (status[1] & 0x01) << 8;
         if (words > MAX_WORDS) {
             resetFifo();
@@ -219,7 +228,10 @@ class LSM6DSV16XDriver {
         std::optional<Rotation> newest;
         for (uint16_t i = 0; i < words; ++i) {
             uint8_t word[WORD_SIZE];
-            if (!read(FIFO_DATA_OUT_TAG, word, sizeof(word))) return std::nullopt;
+            if (!read(FIFO_DATA_OUT_TAG, word, sizeof(word))) {
+                _last.reset();
+                return std::nullopt;
+            }
             if (word[0] >> 3 != TAG_GAME_ROTATION) continue;
             newest = rotation(word + 1);
             ++_packets;
