@@ -12,11 +12,11 @@ from src.sim.virtual_robot import FIRST_ROBOT, native_library
 CELL_M = 0.05  # Grid::CELL_M
 
 Tracking = IntEnum("Tracking", "STARTING TRACKING LOST", start=0)
-Map = IntEnum("Map", "OFF NO_SCANS PAUSED TRACKING LOST", start=0)  # MapState
+Map = IntEnum("Map", "OFF NO_SCANS PAUSED TRACKING LOST UNSURE", start=0)  # MapState
 Walk = IntEnum("Walk", "IDLE WAITING TURNING WALKING ENDED", start=0)  # RoomWalkState
 End = IntEnum("End", "UNDER_WAY REACHED STOPPED HANDHELD STICK MODE GAIT OTHER_GOAL TILTED SERVOS NO_SCAN PLACE_LOST "
                      "LINK_LOST GOAL_CLOSED NO_WAY TOO_MANY_WAYS REFUSED MAPPING_OFF "
-                     "GROUND_UNSEEN", start=0)  # RoomWalkEnd
+                     "GROUND_UNSEEN PLACE_UNSURE", start=0)  # RoomWalkEnd
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,7 @@ class Status:
     walk: Walk
     end: End
     new_ways: int
+    unsure_by: float  # m
 
 
 class RoomWalk:
@@ -84,10 +85,10 @@ class RoomWalk:
         self._lib.mappingClientHeard()
 
     def status(self) -> Status:
-        out = (ctypes.c_double * 11)()
+        out = (ctypes.c_double * 12)()
         self._lib.mappingStatus(out)
         return Status(tuple(out[0:3]), out[3] * 1e-6, int(out[4]), int(out[5]), Tracking(int(out[6])), Map(int(out[7])),
-                      Walk(int(out[8])), End(int(out[9])), int(out[10]))
+                      Walk(int(out[8])), End(int(out[9])), int(out[10]), out[11])
 
     def cells(self) -> tuple[np.ndarray, np.ndarray]:
         """The lidar's map and the other sensor's closed cells, row by row from the lowest y; the map's origin is at the

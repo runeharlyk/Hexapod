@@ -392,6 +392,9 @@ enum MapState {
   MAP_PAUSED = 2;
   MAP_TRACKING = 3;
   MAP_LOST = 4;      // the scans do not fit the map; the robot looks for its place while it stands
+  // The scans fit but do not show how far along its walls the robot is, as in a bare corridor, until an end, a door or
+  // the like comes into view. It takes no goal, and draws the map on.
+  MAP_UNSURE = 5;
 }
 enum RoomWalkState {
   ROOM_WALK_IDLE = 0;     // no goal since boot
@@ -420,6 +423,7 @@ enum RoomWalkEnd {
   ROOM_WALK_REFUSED = 16;        // the motion refused a move
   ROOM_WALK_MAPPING_OFF = 17;
   ROOM_WALK_GROUND_UNSEEN = 18;  // the ground sensor saw at its start and then no longer; a new goal goes without it
+  ROOM_WALK_PLACE_UNSURE = 19;   // see MAP_UNSURE
 }
 // The sensor that looks at the ground ahead, for low things and drops.
 enum GroundSensorState {

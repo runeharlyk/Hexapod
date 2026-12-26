@@ -3,6 +3,7 @@
 #include <unity.h>
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <memory>
 #include <random>
 #include <lidar_room.h>
@@ -24,9 +25,10 @@ struct Walk {
     Rig rig;
     std::unique_ptr<Localizer> localizer = std::make_unique<Localizer>();
     float scale = 1, drift = 0; // m per m, rad per s
+    float slip = Localizer::SLIP;
     float speed = 0.2f, turnRate = 0;
     bool held = false; // the feet move and the body does not
-    Body body;
+    Body body;         // the robot does not know of its roll
     Pose believed;
     int64_t steppedUs = 0;
 
@@ -39,7 +41,9 @@ struct Walk {
             return body;
         };
         rig.told = [this](int64_t t) {
-            MotionSample s = motionOf(body, t);
+            Body level = body;
+            level.roll = 0;
+            MotionSample s = motionOf(level, t);
             s.odometry = believed;
             return s;
         };
@@ -56,7 +60,7 @@ struct Walk {
 
     const Scan& scan() {
         const Scan& s = rig.nextScan();
-        localizer->add(s);
+        localizer->add(s, slip);
         return s;
     }
     void scans(int n) {
@@ -108,12 +112,13 @@ void test_a_slipping_drifting_walk_keeps_its_place() {
         walk.scale = 1.15f, walk.drift = 1 * DEG;
         walk.turnRate = 0.25f;
         walk.begin();
-        float worst = 0, worstYaw = 0;
+        float worst = 0, worstYaw = 0, unsure = 0;
         for (int i = 0; i < 500; i++) { // two circles of 0.8 m
             walk.scan();
             const Pose e = walk.error();
             worst = std::max(worst, std::hypot(e.x, e.y));
             worstYaw = std::max(worstYaw, std::fabs(e.yaw));
+            unsure = std::max(unsure, walk.localizer->unsureBy());
         }
         const Pose alone = inverse(walk.believed) * walk.inMap();
         std::printf(
@@ -122,8 +127,62 @@ void test_a_slipping_drifting_walk_keeps_its_place() {
         TEST_ASSERT_GREATER_THAN_FLOAT(0.3f, std::hypot(alone.x, alone.y));
         TEST_ASSERT_LESS_THAN_FLOAT(0.06f, worst);
         TEST_ASSERT_LESS_THAN_FLOAT(1 * DEG, worstYaw);
+        TEST_ASSERT_LESS_THAN_FLOAT(Localizer::UNSURE_M / 2, unsure);
         TEST_ASSERT_EQUAL(int(Tracking::TRACKING), int(walk.localizer->tracking()));
     }
+}
+
+// Along a wall, which still fits, faster than the match can follow. It must not take the place it knew for the new one
+// and draw the room there once more.
+void test_a_robot_moved_aside_fast_notices_and_finds_its_place() {
+    for (const Pose& by : {Pose {-0.2f, 0, 0}, Pose {-0.5f, 0, 0}, Pose {-0.7f, 0.2f, 0}, Pose {0, 0, 9 * DEG}})
+        for (unsigned seed = 1; seed <= SEEDS; seed++) {
+            Walk walk(lidar_room::furnished(), {}, seed);
+            walk.speed = 0;
+            walk.begin();
+            walk.scans(20);
+            const int scans = std::max(3, static_cast<int>(std::lround(std::hypot(by.x, by.y) / 0.1f)));
+            for (int i = 0; i < scans; i++) {
+                const Pose to =
+                    Pose {walk.body.x, walk.body.y, walk.body.yaw} * Pose {by.x / scans, by.y / scans, by.yaw / scans};
+                walk.body.x = to.x, walk.body.y = to.y, walk.body.yaw = to.yaw;
+                walk.scan();
+            }
+            const auto field = std::make_unique<DistanceField>();
+            for (int i = 0; i < 40; i++) {
+                const Scan& scan = walk.scan();
+                if (walk.localizer->tracking() == Tracking::LOST) walk.localizer->findPlace(scan, *field);
+            }
+            TEST_ASSERT_TRUE(walk.localizer->sure());
+            TEST_ASSERT_LESS_THAN_FLOAT(Grid::CELL_M, std::hypot(walk.error().x, walk.error().y));
+            TEST_ASSERT_LESS_THAN_FLOAT(1 * DEG, std::fabs(walk.error().yaw));
+        }
+}
+
+void test_someone_who_steps_up_to_it_does_not_cost_the_robot_its_place() {
+    Walk walk(lidar_room::furnished());
+    walk.speed = 0;
+    walk.begin();
+    walk.scans(20);
+    for (const float x : {-0.1f, 0.1f}) walk.rig.lidar.room.push_back({x - 0.06f, 0.29f, x + 0.06f, 0.41f});
+    for (int i = 0; i < 60; i++) {
+        walk.scan();
+        TEST_ASSERT_TRUE(walk.localizer->sure());
+    }
+}
+
+// They tell neither that it is where it was nor that it is not.
+void test_scans_of_hardly_any_returns_do_not_cost_the_robot_its_place() {
+    Walk walk(lidar_room::furnished());
+    walk.speed = 0;
+    walk.begin();
+    walk.scans(20);
+    lidar_room::Room& room = walk.rig.lidar.room;
+    for (lidar_room::Box& box : room) box.givesReturn = false;
+    room.push_back({-0.05f, 0.9f, 0.05f, 1.0f}); // a thing that the map has not
+    walk.scans(20);
+    TEST_ASSERT_LESS_THAN(Localizer::JUDGED, walk.localizer->fit().known());
+    TEST_ASSERT_TRUE(walk.localizer->sure());
 }
 
 void test_a_fast_turn_keeps_its_heading() {
@@ -136,12 +195,13 @@ void test_a_fast_turn_keeps_its_heading() {
 }
 
 // Nothing in it shows how far the robot has gone, so the odometry, here 5 % long, must be believed, no more
-// and no less, wherever the walls lie on the cells.
+// and no less, wherever the walls lie on the cells. That it may be wrong must be said.
 void test_a_bare_corridor_is_walked_as_the_odometry_tells() {
     for (unsigned seed = 1; seed <= CORRIDORS; seed++) {
         const float wall = 0.59f + 0.0073f * seed; // on the map's cells in every way
         Walk walk({{-wall - 0.1f, -30, -wall, 30}, {wall, -30, wall + 0.1f, 30}}, {}, seed);
         walk.scale = 1.05f, walk.drift = 0.5f * DEG;
+        walk.slip = seed % 2 ? Localizer::SLIP : Localizer::WALK_SLIP;
         walk.begin();
         walk.scans(250);
         const Pose e = walk.error();
@@ -151,7 +211,215 @@ void test_a_bare_corridor_is_walked_as_the_odometry_tells() {
         TEST_ASSERT_FLOAT_WITHIN(0.02f, -0.05f * way, e.y);
         TEST_ASSERT_FLOAT_WITHIN(Grid::CELL_M, 0, e.x);
         TEST_ASSERT_FLOAT_WITHIN(1 * DEG, 0, e.yaw);
+        TEST_ASSERT_FLOAT_WITHIN(0.1f, walk.slip * way * walk.scale, walk.localizer->unsureBy());
     }
+}
+
+// The walls are then drawn in steps, which are no sight of the way along them.
+void test_a_corridor_aslant_on_the_grid_shows_no_way_along_it_either() {
+    for (const float aslant : {20.0f, 42.0f, 45.0f}) {
+        for (unsigned seed = 1; seed <= SEEDS; seed++) {
+            Walk walk({{-0.8f, -30, -0.7f, 30}, {0.7f, -30, 0.8f, 30}}, {0, 0, aslant * DEG}, seed);
+            walk.speed = 0, walk.turnRate = -aslant * DEG;
+            walk.slip = Localizer::WALK_SLIP;
+            walk.begin();
+            const int64_t turned = walk.steppedUs + 1000000;
+            while (walk.steppedUs < turned) walk.scan();
+            walk.body.yaw = 0, walk.turnRate = 0, walk.speed = 0.2f;
+            const float from = walk.body.y;
+            walk.scans(250);
+            const float way = walk.body.y - from;
+            std::printf("corridor of %.1f m, %.0f deg aslant, noise %u: %.3f m off, unsure by %.2f m\n", way, aslant,
+                        seed, walk.error().y, walk.localizer->unsureBy());
+            TEST_ASSERT_FLOAT_WITHIN(0.1f, 0, walk.error().y);
+            TEST_ASSERT_FLOAT_WITHIN(0.05f, walk.slip * way, walk.localizer->unsureBy());
+        }
+    }
+}
+
+// From its middle both ends could be the floor for all the lidar can tell, but not both at once.
+void test_a_room_of_8_m_leaves_no_doubt_from_its_middle_on() {
+    for (unsigned seed = 1; seed <= SEEDS; seed++) {
+        Walk walk({{-1.8f, -4.1f, 1.8f, -4}, {-1.8f, 4, 1.8f, 4.1f}, {-1.9f, -4, -1.8f, 4}, {1.8f, -4, 1.9f, 4}}, {},
+                  seed);
+        walk.begin();
+        float unsure = 0;
+        for (int i = 0; i < 150; i++) {
+            walk.scan();
+            unsure = std::max(unsure, walk.localizer->unsureBy());
+        }
+        std::printf("3 m from the middle of a room, noise %u: unsure by %.3f m at most\n", seed, unsure);
+        TEST_ASSERT_LESS_THAN_FLOAT(Grid::CELL_M, unsure);
+    }
+}
+
+// Its like niches fit the map again one door farther on, so they do not show how far it has come.
+void test_a_row_of_like_doors_does_not_hold_the_place() {
+    lidar_room::Room corridor {{-0.9f, -30, -0.8f, 30}, {0.8f, -30, 0.9f, 30}};
+    for (float y = -20; y < 20; y += 1.2f)
+        for (const float x : {-0.8f, 0.7f}) corridor.push_back({x, y, x + 0.1f, y + 0.4f});
+    Walk walk(corridor);
+    walk.slip = Localizer::WALK_SLIP;
+    walk.begin();
+    walk.scans(250);
+    const float way = walk.body.y - walk.firstScan.y;
+    std::printf("past a row of doors, %.1f m: %.3f m off, unsure by %.2f m\n", way, walk.error().y,
+                walk.localizer->unsureBy());
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, walk.slip * way, walk.localizer->unsureBy());
+}
+
+// Whether what a robot sees from where it stands holds it across and along its way.
+void test_only_walls_across_a_way_hold_the_place_along_it() {
+    struct Sight {
+        lidar_room::Room room;
+        float aslant, beamOff;
+        bool along;
+    };
+    const lidar_room::Box left {-0.8f, -30, -0.7f, 30}, right {0.7f, -30, 0.8f, 30};
+    const auto end = [](float y) { return lidar_room::Box {-0.7f, y, 0.7f, y + 0.1f}; };
+    const Sight sights[] = {{{left, right}, 0, 0, false},
+                            {{left, right}, 42, 0, false},
+                            {{left, right}, 0, 2.8f, false}, // the floor 3 m ahead
+                            {{left, right}, 0, -2.8f, false},
+                            {{left, right, end(1.5f)}, 0, 0, true},
+                            {{left, right, end(3.5f)}, 0, 0, false}, // it might be the floor
+                            {{left, right, end(3.5f), end(-3.6f)}, 0, 0, true},
+                            {{left, right, end(3.5f), end(-3.6f)}, 42, 0, true}};
+    for (const Sight& s : sights) {
+        Walk walk(s.room, {0, 0, s.aslant * DEG});
+        walk.speed = 0;
+        walk.body.roll = s.beamOff * DEG;
+        walk.begin();
+        walk.scans(20);
+        const Scan& scan = walk.scan();
+        const Pose at = walk.localizer->atLastScan().pose;
+        const float turned = -s.aslant * DEG;
+        const Point along {-std::sin(turned), std::cos(turned)}, across {along.y, -along.x};
+        std::printf("%zu walls, %.0f deg aslant, the beam %.1f deg off\n", s.room.size(), s.aslant, s.beamOff);
+        TEST_ASSERT_TRUE(ScanMatcher::holds(walk.localizer->map(), scan, at, across));
+        TEST_ASSERT_EQUAL(s.along, ScanMatcher::holds(walk.localizer->map(), scan, at, along));
+    }
+}
+
+// The one behind it, which it stood before, is no floor for being 3.5 m off now.
+void test_a_wall_once_seen_from_near_holds_the_place_from_afar() {
+    Walk walk({{-0.8f, -30, -0.7f, 30}, {0.7f, -30, 0.8f, 30}, {-0.7f, -1.4f, 0.7f, -1.3f}});
+    walk.slip = Localizer::WALK_SLIP;
+    walk.begin();
+    walk.scans(110);
+    const Pose at = walk.localizer->atLastScan().pose;
+    TEST_ASSERT_TRUE(ScanMatcher::holds(walk.localizer->map(), walk.scan(), at, {0, 1}));
+    TEST_ASSERT_LESS_THAN_FLOAT(0.02f, walk.localizer->unsureBy());
+}
+
+// It starts where the corridor is wider. From nowhere else does it see that, as the far walls there are black. On its
+// way out it slips by 15 %.
+void test_back_from_a_long_corridor_the_robot_knows_its_place_again() {
+    const lidar_room::Room corridor {{-0.8f, -30, -0.7f, -1.5f},
+                                     {0.7f, -30, 0.8f, -1.5f},
+                                     {-0.8f, 1.5f, -0.7f, 30},
+                                     {0.7f, 1.5f, 0.8f, 30},
+                                     {-2, -1.6f, -0.7f, -1.5f, 2.5f, false},
+                                     {0.7f, -1.6f, 2, -1.5f, 2.5f, false},
+                                     {-2, 1.5f, -0.7f, 1.6f},
+                                     {0.7f, 1.5f, 2, 1.6f},
+                                     {-2.1f, -1.6f, -2, 1.6f},
+                                     {2, -1.6f, 2.1f, 1.6f}};
+    for (unsigned seed = 1; seed <= SEEDS; seed++) {
+        Walk walk(corridor, {}, seed);
+        walk.scale = 1.15f;
+        walk.begin();
+        walk.scans(350);
+        const float unsure = walk.localizer->unsureBy(), off = std::fabs(walk.error().y);
+        walk.scale = 1, walk.speed = -walk.speed;
+        float worstWhileSure = 0;
+        int shifts = 0;
+        for (int i = 0; i < 350; i++) {
+            walk.scan();
+            if (walk.localizer->unsureBy() < Grid::CELL_M)
+                worstWhileSure = std::max(worstWhileSure, std::fabs(walk.error().y));
+            shifts += walk.localizer->shifted();
+        }
+        std::printf("7 m along a corridor, noise %u: %.2f m off and unsure by %.2f m; back again %.3f m off\n", seed,
+                    off, unsure, std::fabs(walk.error().y));
+        TEST_ASSERT_GREATER_THAN_FLOAT(0.6f, off);
+        TEST_ASSERT_GREATER_THAN_FLOAT(off, unsure);
+        TEST_ASSERT_LESS_THAN_FLOAT(0.05f, worstWhileSure);
+        TEST_ASSERT_LESS_THAN_FLOAT(0.02f, walk.localizer->unsureBy());
+        // At the jump, and at most once before it as the place creeps that way.
+        TEST_ASSERT_GREATER_THAN(0, shifts);
+        TEST_ASSERT_LESS_OR_EQUAL(2, shifts);
+        // Nor has it drawn the walls beside the corridor's mouth a second time, 0.8 m off.
+        for (const float x : {-1.4f, 1.4f}) TEST_ASSERT_EQUAL(0, occupiedAround(walk, {x, 0.5f}, 0.5f));
+    }
+}
+
+// The end behind it gives no return while the robot leaves, slipping by 15 %, but does when it comes back.
+void test_the_end_of_a_corridor_seen_from_afar_is_not_drawn_at_a_wrong_place() {
+    Walk walk({{-0.8f, -30, -0.7f, 30}, {0.7f, -30, 0.8f, 30}, {-0.7f, -1.6f, 0.7f, -1.5f}});
+    lidar_room::Box& end = walk.rig.lidar.room.back();
+    walk.begin();
+    walk.scans(10);
+    end.givesReturn = false;
+    walk.scale = 1.15f;
+    walk.scans(350);
+    const float off = std::fabs(walk.error().y);
+    end.givesReturn = true;
+    walk.scale = 1, walk.speed = -walk.speed;
+    walk.scans(355);
+    std::printf("back at the end that was not seen: %.2f m off, then %.3f m\n", off, std::fabs(walk.error().y));
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.8f, off);
+    TEST_ASSERT_LESS_THAN_FLOAT(0.05f, std::fabs(walk.error().y));
+    TEST_ASSERT_LESS_THAN_FLOAT(Grid::CELL_M, walk.localizer->unsureBy());
+}
+
+// It draws the floor far ahead as a wall across the corridor, which goes along with the robot, and to and fro as the
+// body rocks.
+void test_the_floor_seen_by_a_tilted_beam_is_not_taken_for_the_end_of_the_corridor() {
+    for (const float tilt : {2.0f, -2.0f, 2.8f}) {
+        for (const float rocks : {0.0f, 0.7f}) {
+            Walk walk({{-0.8f, -30, -0.7f, 30}, {0.7f, -30, 0.8f, 30}});
+            walk.body.roll = tilt * DEG;
+            walk.slip = Localizer::WALK_SLIP;
+            walk.begin();
+            for (int i = 0; i < 250; i++) {
+                walk.body.roll = (tilt + rocks * std::sin(0.8f * i)) * DEG;
+                walk.scan();
+            }
+            const float way = walk.body.y - walk.firstScan.y;
+            std::printf("corridor of %.1f m, the beam %.1f deg off and %.1f to and fro: %.3f m off, unsure by %.2f m\n",
+                        way, tilt, rocks, walk.error().y, walk.localizer->unsureBy());
+            TEST_ASSERT_FLOAT_WITHIN(0.1f, 0, walk.error().y);
+            TEST_ASSERT_FLOAT_WITHIN(0.05f, walk.slip * way, walk.localizer->unsureBy());
+        }
+    }
+}
+
+// Through a door it has seen one wall of the room beside. When it is back the door is shut, and as it opens it shows
+// the other wall of that room, 1.6 m from the first.
+void test_the_like_wall_of_a_room_beside_is_not_taken_for_the_one_it_knows() {
+    const lidar_room::Room corridor {{-0.8f, -30, -0.7f, 30}, {0.7f, -30, 0.8f, 3.6f}, {0.7f, 4.4f, 0.8f, 30}};
+    const auto with = [&](std::initializer_list<lidar_room::Box> more) {
+        lidar_room::Room room = corridor;
+        room.insert(room.end(), more);
+        return room;
+    };
+    const lidar_room::Box known {0.8f, 4.8f, 3, 4.9f}, other {0.8f, 3.1f, 3, 3.2f}, door {0.7f, 3.6f, 0.8f, 4.4f};
+    Walk walk(with({known}));
+    walk.body.height = 0.12f; // from which the lidar sees that wall well
+    walk.begin();
+    walk.scans(400);
+    walk.rig.lidar.room = with({other, door});
+    walk.speed = -walk.speed;
+    walk.scans(175);
+    walk.rig.lidar.room = with({other});
+    float worst = 0;
+    for (int i = 0; i < 100; i++) {
+        walk.scan();
+        worst = std::max(worst, std::fabs(walk.error().y));
+    }
+    std::printf("past a door with another wall behind it: worst %.3f m off\n", worst);
+    TEST_ASSERT_LESS_THAN_FLOAT(0.1f, worst);
 }
 
 void test_the_end_of_a_corridor_corrects_the_way_along_it() {
@@ -374,8 +642,20 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_map_holds_the_room_where_it_is);
     RUN_TEST(test_a_slipping_drifting_walk_keeps_its_place);
+    RUN_TEST(test_a_robot_moved_aside_fast_notices_and_finds_its_place);
+    RUN_TEST(test_someone_who_steps_up_to_it_does_not_cost_the_robot_its_place);
+    RUN_TEST(test_scans_of_hardly_any_returns_do_not_cost_the_robot_its_place);
     RUN_TEST(test_a_fast_turn_keeps_its_heading);
     RUN_TEST(test_a_bare_corridor_is_walked_as_the_odometry_tells);
+    RUN_TEST(test_a_corridor_aslant_on_the_grid_shows_no_way_along_it_either);
+    RUN_TEST(test_a_room_of_8_m_leaves_no_doubt_from_its_middle_on);
+    RUN_TEST(test_a_row_of_like_doors_does_not_hold_the_place);
+    RUN_TEST(test_only_walls_across_a_way_hold_the_place_along_it);
+    RUN_TEST(test_a_wall_once_seen_from_near_holds_the_place_from_afar);
+    RUN_TEST(test_back_from_a_long_corridor_the_robot_knows_its_place_again);
+    RUN_TEST(test_the_end_of_a_corridor_seen_from_afar_is_not_drawn_at_a_wrong_place);
+    RUN_TEST(test_the_floor_seen_by_a_tilted_beam_is_not_taken_for_the_end_of_the_corridor);
+    RUN_TEST(test_the_like_wall_of_a_room_beside_is_not_taken_for_the_one_it_knows);
     RUN_TEST(test_the_end_of_a_corridor_corrects_the_way_along_it);
     RUN_TEST(test_a_person_who_leaves_leaves_no_wall);
     RUN_TEST(test_a_robot_set_down_elsewhere_is_lost_and_then_found);

@@ -217,6 +217,38 @@ void test_a_walk_that_settles_at_its_end_is_no_bump() {
     for (int scan = 0; scan < 30; scan++) TEST_ASSERT_FALSE(play.look().cancel);
 }
 
+void test_the_next_move_starts_while_the_last_of_the_stop_fades_out() {
+    Play play;
+    play.way = {{2.5f, 0}};
+    play.go({2.5f, 0});
+    const auto run = [&] {
+        play.motion = GoalState::SETTLING; // of the move before, and then of its own start
+        for (int scan = 0; scan < 10; scan++) TEST_ASSERT_FALSE(play.look().start.has_value());
+        play.motion = GoalState::RUNNING;
+        TEST_ASSERT_FALSE(play.look().start.has_value());
+    };
+    run();
+    play.robot.yaw = -90 * DEG;
+    for (const float expected : {1.0f, 1.0f, 0.5f}) {
+        play.motion = GoalState::SETTLING;
+        for (int64_t us = SCAN_US; us < Navigator::FADED_US; us += SCAN_US)
+            TEST_ASSERT_FALSE(play.look().start.has_value());
+        const MotionRequest request = play.look();
+        TEST_ASSERT_TRUE(request.start.has_value());
+        TEST_ASSERT_FLOAT_WITHIN(1e-3f, expected, request.start->distance);
+        run();
+        play.robot.x += expected;
+    }
+    // At the goal it judges its place at rest.
+    play.motion = GoalState::SETTLING;
+    for (int scan = 0; scan < 30; scan++) play.look();
+    play.assertState(NavigationState::WALKING);
+    play.motion = GoalState::REACHED;
+    play.look();
+    play.look();
+    play.assertEnded(JourneyEnd::REACHED);
+}
+
 void test_a_lost_place_ends_the_journey() {
     Play play;
     play.way = {{0, 3}};
@@ -626,6 +658,7 @@ int main() {
     RUN_TEST(test_a_walk_that_gets_nowhere_ends_as_a_bump_and_goes_back_the_way_it_came);
     RUN_TEST(test_a_long_settling_before_the_walk_is_no_bump);
     RUN_TEST(test_a_walk_that_settles_at_its_end_is_no_bump);
+    RUN_TEST(test_the_next_move_starts_while_the_last_of_the_stop_fades_out);
     RUN_TEST(test_a_lost_place_ends_the_journey);
     RUN_TEST(test_a_walk_off_its_line_is_planned_again);
     RUN_TEST(test_before_floor_it_has_not_seen_it_looks_to_both_sides_and_walks_as_far_as_it_then_sees);
