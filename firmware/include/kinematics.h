@@ -74,8 +74,36 @@ constexpr JointTravel femurTravel(int leg, float tibia) {
     return travel;
 }
 
+// A coxa's travel with its leg's tibia at `tibia`: the new legs' turn less towards the leg beside them the straighter
+// the knee.
+constexpr JointTravel coxaTravelOver(int leg, float tibia) {
+    JointTravel travel = jointTravel(leg, 0);
+    if constexpr (NEW_LEGS) {
+        const float most = new_legs::towardsNeighbour(-tibia);
+        if (travel.min == -new_legs::NEIGHBOUR_DEG) travel.min = -most;
+        if (travel.max == new_legs::NEIGHBOUR_DEG) travel.max = most;
+    }
+    return travel;
+}
+// The straightest a tibia stands under its leg's coxa at `coxa`.
+constexpr float straightestTibia(int leg, float coxa) {
+    const JointTravel travel = jointTravel(leg, 2);
+    if constexpr (NEW_LEGS) {
+        const float side = coxa < 0 ? -jointTravel(leg, 0).min : jointTravel(leg, 0).max;
+        if (side == new_legs::NEIGHBOUR_DEG) return std::min(travel.max, -new_legs::leastFold(coxa < 0 ? -coxa : coxa));
+    }
+    return travel.max;
+}
+
 // By joint angle in servo order.
 constexpr JointTravel jointTravel(int angle) { return jointTravel(angle / 3, angle % 3); }
+
+// Angle `angle`'s travel in the whole pose `angles`, 18 in servo order.
+constexpr JointTravel travelInPose(const float *angles, int angle) {
+    const int leg = angle / 3, joint = angle % 3;
+    if (joint == 0) return coxaTravelOver(leg, angles[angle + 2]);
+    return joint == 2 ? tibiaTravel(leg, angles[angle - 1]) : jointTravel(angle);
+}
 
 // The coxa travel TUNED was searched and WALK_NN's policy trained within, which the servos keep for them until they are
 // searched or trained again: without it TUNED drives legs 1 and 2 into each other (simulation/leg_clearance.py). The

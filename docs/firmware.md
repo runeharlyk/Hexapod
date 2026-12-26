@@ -581,7 +581,11 @@ Only the built robot can show the rest:
 - **Signs:** (+, -, +) for coxa, femur and tibia follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise, which no document states.
   Move each joint alone, with the legs off the ground, before the first stand.
 - **Travel:** the femur's and the tibia's mechanical travel is wider than a servo's, so on this robot every joint's pulse, and not a coxa's alone, is held within the servos' safe span.
-  A coxa is held within 30 degrees of straight out towards a middle leg, and a middle leg's within 30 to either side, since the two meet in some poses of the other joints when both turn 33 towards each other and at 30 in none; a corner coxa turns 35 the other way.
+  A coxa is held within 30 degrees of straight out towards a middle leg, and a middle leg's within 30 to either side, and only with its own knee folded 75 or more; a corner coxa turns 35 the other way.
+  With the knee folded 60 or less it stops at 25, and between the two the limit rises evenly (`towardsNeighbour`): two straight legs at 30 towards each other leave 10 mm between their feet, at 25 34 mm, and under this limit no two come within 13.6 mm in the CAD.
+  A knee whose servo has no pulse counts as straight.
+  A pose that stretches the knee turns the coxa back, and a knee dragged straight stops where its coxa needs it folded.
+  No gait and no bundled clip meets the limit; a stand with the height or feet slider at an end and the sticks near theirs can, by up to 4.7 degrees, and drags that planted foot by up to about 16 mm.
   A knee folds at most 155 degrees, and less the lower its femur (`foldLimit`: 145 with the femur at -50, 139 at -70), before the foot meets its own coxa or the tray.
   A pose that asks for more has its knee held, a dragged knee stops there, and a femur dragged down stops where its knee begins to hold it; only the servo page's raw pulses, which know no angle, are free of it.
 - **Walking:** the robot walks `WALK`, `RUN` and `SPRINT`, tripods tuned in MuJoCo for these legs, and starts in `WALK`.

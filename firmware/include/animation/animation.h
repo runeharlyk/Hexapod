@@ -358,7 +358,7 @@ inline uint32_t poseToAngles(const Pose &p, Kinematics &kin, const float stance[
         }
     }
     for (int j = 0; j < 18; ++j) {
-        const JointTravel limit = j % 3 == 2 ? tibiaTravel(j / 3, angles[j - 1]) : jointTravel(j);
+        const JointTravel limit = travelInPose(angles, j);
         const float clamped = CLIP(angles[j], limit.min, limit.max);
         if (clamped != angles[j]) {
             mask |= 1u << j;

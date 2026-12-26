@@ -99,10 +99,13 @@ inline float jointWithinTravel(float angleDeg, int servo, JointTravel coxa, Coxa
     return CLIP(angleDeg, coxa.min, coxa.max);
 }
 
-// The same for a joint that moves alone in a leg whose femur and tibia are at `femur` and `tibia`.
-inline float jointWithinLeg(float angleDeg, int servo, JointTravel coxa, CoxaTravel travel, float femur, float tibia) {
+// The same for a joint that moves alone in a leg whose joints are at `hip`, `femur` and `tibia`; what a coxa's knee
+// leaves it is the controller's to say, which knows whether the knee's servo is driven (coxaOverKnee).
+inline float jointWithinLeg(float angleDeg, int servo, JointTravel coxa, CoxaTravel travel, float hip, float femur,
+                            float tibia) {
     const int leg = servo / 3, joint = servo % 3;
     if (joint == 0) return jointWithinTravel(angleDeg, servo, coxa, travel);
-    const JointTravel limit = joint == 1 ? femurTravel(leg, tibia) : tibiaTravel(leg, femur);
+    JointTravel limit = joint == 1 ? femurTravel(leg, tibia) : tibiaTravel(leg, femur);
+    if (joint == 2) limit.max = straightestTibia(leg, hip);
     return CLIP(angleDeg, limit.min, limit.max);
 }
