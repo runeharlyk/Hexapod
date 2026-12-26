@@ -152,6 +152,12 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A board the all-off does not reach is left asleep and counts as a failed write, in the backoff and the tick's telemetry, until a later write reaches it and wakes it so before its own pulses.
   The servo page's switch (`ServoStateData`) wakes the boards or puts them to sleep whatever the mode: it reaches the control task through `MotionInbox`, the only task that writes the cached pulses and the driven servos, which applies it at its next tick before the modes taken with it and publishes the angles with the servos it leaves limp.
   `STAND`, `WALK`, `WALK_NN` and `ANIMATE` write all 18 on their first tick, as a stand-up from `DEACTIVATED` always did.
+  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the servos are switched on one after another, 0.15 s apart (`include/servos_in_turn.h`), which spreads the feet above the floor within 3 s, the feet are set down in 0.6 s, and the body rises over them in 1.05 s, no faster than the 60 mm/s its height may change at.
+  All 18 at once would draw up to 20 times a servo's stall current and trip the overload alarm.
+  A servo that goes limp meanwhile starts the stand-up over.
+  For the same reason `STAND` and `WALK` change the body's height at 60 mm/s at most, as between the stand and a gait.
+  The mode is reported at once and takes over from the neutral stand, with the sticks, the posture, the goal or the play that arrived meanwhile; limp servos end a goal under way.
+  A walk over the map is refused until the robot is up, and one asked for before is over (`SERVOS`).
 - `IDLE` keeps the boards powered and computes no pose.
   Entered from a mode that drives the servos, every servo holds the pulse it had when the motion stopped and the first write after it moves nothing else; activated from `DEACTIVATED`, every servo stays limp until a joint or the centring writes it.
   Two writes are taken in IDLE alone, through `MotionInbox` and by the control task: a joint dragged on the app's 3D model (`JointAngleData`, `Message` 212) and the calibration page's "Centre all servos" (`ServoCentreRequest`, request 82).
@@ -159,6 +165,7 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A joint that would bring two legs within `LEG_CLEARANCE_MM` (`include/leg_clearance.h`), judged against the angles held with the tick's earlier joints, is refused: its servo keeps its angle, and the angles held are published.
   The inbox drops a joint on arrival unless the mode applied last is `IDLE` and keeps the newest per servo until the take; the control task writes the joints only if the modes taken before them leave the robot in `IDLE`, so a joint sent behind a mode leaving it moves nothing.
   The centring is answered at once, 200 when the mode applied last is `IDLE` and no mode is queued, 409 otherwise, and sends every servo to its calibrated centre pulse at the next tick (`setCenterPwm`), before the modes that tick takes, so a mode that arrives after it cannot drop it.
+  On the main board's legs it sends them one after another, as a stand-up does, over 2.6 s; a mode that leaves `IDLE` or a servo that goes limp meanwhile ends it.
   It replaces the joints posted before it, and a joint posted after it is written after it.
   IDLE publishes the angles its servos hold (`ServoAnglesMsg`, bridged to the `angles` topic) on change alone: as it is entered, within travel as the controller held the last pose, after each tick that writes a joint, with the joint held within its travel, and after the centring, as the centre pose in joint angles (`ServoController::centreAngle`, the calibration's centre angle negated, less the tibia's 90); never on a timer.
   A servo no pulse has driven since the boards woke has no known angle: it is published limp (`ServoAnglesMsg::limp`, from `ServoController::driven`), and crosses the wire as a bit of `AnglesData.limp` with the angle 0, or, while every servo is limp, as no angles at all (`include/servo_angles_wire.h`).
@@ -386,6 +393,7 @@ The two PCA9685 servo boards sit on the same bus: 0x41 drives the right legs (se
 On the main board each servo's pulse begins at a count of its own within the 20 ms (`Board::pulseStart`), so the servos of a side take their new targets 2.15 ms apart and do not all start at once.
 A channel's start never moves and no pulse runs past count 4095, or the chip would skip a pulse at every new width; the servo page's pulse is refused beyond that.
 IMU calibration offsets are measured on request while the robot rests, persisted by `ImuCalibrationService`, and given to the driver at boot because the chip forgets them at power-off.
+The stored file names the IMU it was made on (`imu_calibration::madeOn`), so one copied from a robot with the other chip is left alone; a file without a name is the MPU6050's.
 
 ### LSM6DSV16X
 
@@ -396,6 +404,7 @@ More than eight waiting words are dropped unread, which counts as a FIFO reset f
 The driver computes roll, pitch, yaw and gravity with the MPU6050's formulas (`include/peripherals/imu_angles.h`), so `imu_frame.h` holds for both chips.
 The chip gives x, y and z of the rotation as half-precision numbers and never w, which near half a turn from the heading at the start is almost 0 and lost in their rounding: completed from them alone, the heading is up to 2.5 degrees off there and stands still and jumps.
 So the driver carries w on with the gyro, less a bias it learns against the chip's rotation while the robot hardly turns, and holds it between the bounds that one step of x, y and z leaves.
+After a transfer that failed the heading starts again from the chip's own w, at most 2.5 deg off near half a turn, since the gyro's next reading says nothing of the turn before it.
 On the host, with a gyro bias of 1 deg/s and an error of scale of 1 % (the datasheet's typical is 0.3 %), the heading is then at most 0.6 degrees off and steps by at most 0.2 in turns of 3 and 5 deg/s and 0.4 at 60, level and tilted.
 A robot that rests there for long can drift to those bounds, up to some 4 degrees, without a jump.
 The first second's vectors are not used: the datasheet gives the fusion 0.7 s to find the attitude and 0.8 s for the gyro's bias.
@@ -481,10 +490,36 @@ While the servos run the sensors measure currents alone, so a leg whose voltage 
 - a low battery: under 6.9 V at the start, or under 6.5 V for 3 s, latched until the next start.
 
 When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
-Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice.
-A reason is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
+A robot that was standing up is lowered from the height it had reached, one whose body still lies on the floor goes limp at once, and one whose servos are limp already wakes none.
+Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice; and what the charge does, below.
+A reason or a change of the charge is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
 On the robot in use the message stays zero and the app shows nothing.
 A low battery on battery power then ends in deep sleep, half a second after its reason went out, without a wake-up source; the switch or the reset button starts the robot again.
+
+**The charge** is the BQ25887's own; the firmware only sets its limits and may stop it (`ChargeControl`, `Bq25887::SETTINGS`), once a second from the `power` task:
+
+- 4.10 V a cell instead of the chip's 4.20 V, 1.5 A, and what USB may give, which half the voltage of the port's CC line on GPIO2 tells (`UsbPort`): 0.5, 1.5 or 2.5 A.
+  That limit falls at once and rises after three equal readings, and is written only once the chip has detected the supply, because the detection writes it too.
+- Every setting is read back on every poll.
+  One that differs is written again with charging stopped, and the charger charges only while all read back right.
+- Every poll serves the chip's watchdog, unless the chip keeps neither its settings nor the stop: its own defaults are then the safer ones.
+  40 s after the firmware stops, the chip goes back to its own defaults, 4.20 V, 1.5 A and charging, and a stopped charge starts again: **only pulling the plug surely stops one**.
+  Every page of the app says to pull it while a setting does not hold, while the supply's voltage or the charger is out of its limits, and while the cells' temperature is.
+- Without a proven pack it charges only from a port of more than 500 mA, to wake a pack its protector has cut off.
+  It does so for 2 h in all from one plug to the next, then stops until the plug is pulled, and the app says so (`ChargeControl::UNPROVEN_MS`).
+  That is the chip's own fixed precharge time (SLUSD89B, 8.3.4.6), which the firmware counts because the pack check, every 10 s, stops the charge and so clears the chip's timer.
+  If the battery or the overload alarm cannot be watched, no pack check runs, and since that proves no pack the 2 h hold too.
+  A restart of the firmware starts them anew.
+- Any pack is charged for 12 h at the most from one plug to the next, or since the chip last ended a charge by itself (`ChargeControl::CHARGE_MS`).
+  The firmware counts them, and this time ends the charge: every stop, for a pack check or to write a setting, clears the chip's own timer, and that one runs at half the rate while the input is limited, so an undisturbed charge would last up to 24 h (SLUSD89B, 8.3.4.6).
+  The chip's timer stays at its default as the backup.
+  A 0.5 A port may not fill an empty pack in that time.
+- With the robot on a charge does not end by itself, since the logic's current hides the chip's end point; one that has used up its 12 h starts again below 8.0 V if the pack has been at 8.0 V or more at rest since then, and otherwise only after the plug was pulled.
+  A restart of the firmware forgets this and starts a new 12 h, as the chip's own watchdog does without the firmware.
+- With the robot on, a weak port or an empty pack may not charge at all, since the robot takes what the charger gives.
+  If the battery has not gained 10 mV in five minutes with USB in, the app says once on any page, and as long as it lasts on the servo page, to switch the robot off to charge (`ChargeProgress`; the figures are proposals).
+
+`test/test_charger/` checks the registers against the datasheet's bit weights (SLUSD89B, tables 8 to 16) and the control against a chip that forgets, refuses or falls silent.
 
 **The overload alarm** cuts the servos before the battery's protector cuts everything, the processor too, 2.4 ms after the pack passes 21.3 A.
 Each side's INA3221 (`LegSupplies`) pulls GPIO3 low while its three legs together draw more than 9.5 A or one leg more than 7.5 A.
@@ -546,13 +581,16 @@ Only the built robot can show the rest:
 - **Signs:** (+, -, +) for coxa, femur and tibia follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise, which no document states.
   Move each joint alone, with the legs off the ground, before the first stand.
 - **Travel:** the femur's and the tibia's mechanical travel is wider than a servo's, so on this robot every joint's pulse, and not a coxa's alone, is held within the servos' safe span.
-  A coxa is held within 35 degrees of straight out, since two neighbours turned towards each other meet between 35 and 40.
+  A coxa is held within 30 degrees of straight out towards a middle leg, and a middle leg's within 30 to either side, since the two meet in some poses of the other joints when both turn 33 towards each other and at 30 in none; a corner coxa turns 35 the other way.
+  A knee folds at most 155 degrees, and less the lower its femur (`foldLimit`: 145 with the femur at -50, 139 at -70), before the foot meets its own coxa or the tray.
+  A pose that asks for more has its knee held, a dragged knee stops there, and a femur dragged down stops where its knee begins to hold it; only the servo page's raw pulses, which know no angle, are free of it.
 - **Walking:** the robot walks `WALK`, `RUN` and `SPRINT`, tripods tuned in MuJoCo for these legs, and starts in `WALK`.
 
 ### Gaits of the main board's robot
 
 `include/gait_new_legs.h` holds each gait's feet, height, lift, duty, cadence and stroke.
 `simulation/export_new_gaits.py` generates it from `simulation/src/resources/new_leg_gaits.json`, a copy of the tuner's result, and a build for other legs than the gaits were tuned on fails.
+The sprint walks 92 % of its tuned stroke (`SHARE_OF_STROKE` there), which keeps its coxas within the 30 degrees they turn towards the middle legs; the figures of sprints below were taken at the full one.
 A new tuning is one command, `python simulation/export_new_gaits.py --tuned <final.json>`, which replaces the copy and the header.
 The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to be tuned again once that is measured.
 
@@ -580,6 +618,7 @@ The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to
 `test/test_new_gaits/` checks travel, reach, clearance and pulses in every direction, and `simulation/tests/test_new_gaits.py` compares the joints with the tuned paths.
 
 A servo calibration carries the name of the robot it was made on (`ServoSettings.robot`, empty on the first robot), and a robot refuses another's: on the wrong legs it would turn joints the wrong way.
+The main board's robot also refuses a centre whose angle lies outside the joint's travel, since "Centre all servos" would drive the joint there; the first robot takes any, so that no calibration stored on it is dropped.
 
 ## Lidar
 
@@ -942,6 +981,9 @@ By the ELF's symbols the mapping holds 2.7 KB of internal RAM from boot, most of
 The bring-up order follows from the budget: the soft AP claims its buffers first, because its driver does not null-check its allocations and panics when starved, while BLE, the camera and ESP-NOW degrade cleanly and come later.
 `sdkconfig.defaults` (repository root) moves what it can out of internal RAM: WiFi, LWIP, NimBLE host and TLS buffers into PSRAM, WiFi and BT controller code into flash, smaller WiFi buffer pools and a peripheral-only BLE controller, and software AES and SHA so the crypto drivers allocate no DMA buffers.
 Large one-off buffers in the firmware (telemetry ring, animation clips) are allocated so they land in PSRAM.
+So are the WebSocket, BLE and serial adapters, some 6 KB each for the messages they decode and encode, through `inPsram()` (`include/utils/psram.h`), which is for what no interrupt touches.
+An update's or a file's chunk of 512 bytes is written to the flash from there, which the IDF does 32 bytes at a time instead of a page: correct, but slower, and not yet measured.
+The main board's build leaves out every camera driver but its OV2640's, so another camera is not detected there, and the walking policy, which was trained on the first robot's legs: 9 KB and 2 KB.
 Every task's least free stack, the internal stacks and those in PSRAM alike, is listed on the app's system metrics page (Task table), the measured figure to trim a stack by.
 
 An edit to `sdkconfig.defaults` does nothing once a build has run.
@@ -954,7 +996,7 @@ Delete the generated file before rebuilding, and check that the option arrived w
 - `features.ini`: feature flags (`USE_SERIAL_LINK`, `USE_POLICY`, `USE_MPU6050` (the IMU, whichever the board carries), `USE_MAG`, `USE_ESPNOW`, `ESPNOW_WIFI_CHANNEL`, `EMBED_WEBAPP`) and the debug-only `DEBUG_HANG_CONTROL_S` (Task watchdog); `include/feature_flags.h` supplies the defaults and `FT_ENABLED`.
 - `factory_settings.ini`: factory defaults for settings.
 - `sdkconfig.defaults` (repository root): ESP-IDF options (1 kHz FreeRTOS tick for the 5 ms loop, PSRAM, BLE and WiFi memory placement, rollback, core dumps, the task watchdog's panic).
-- `sdkconfig.defaults.main-board`: what the main board adds to them, the overload timer in internal RAM.
+- `sdkconfig.defaults.main-board`: what the main board adds to them, the overload timer in internal RAM and no camera driver but the OV2640's.
 
 Every build runs `scripts/pre_build.py` (nanopb generation), `scripts/pack_animations.py` (root `animations/*.json` into `data/animations/*.pb` for the filesystem image) and `scripts/build_app.py` (bakes the web app into `include/WWWData.h` when `EMBED_WEBAPP=1`), and afterwards `scripts/merge_factory.py`, which writes `firmware.factory.bin` (bootloader, partition table, OTA data and app from offset 0) for flashing a blank board.
 The release workflow publishes that image, and the GitHub Pages site serves it through the ESP Web Tools page in `flasher/` (repository root).

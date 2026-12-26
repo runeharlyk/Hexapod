@@ -52,8 +52,14 @@ class LSM6DSV16XDriver {
 
     // Returns whether a fresh rotation vector was read, so callers do not republish a stale orientation.
     bool update() {
+        // Without the rate the rotations wait in the FIFO, since the last one may point the other way by now.
+        // The rate of the next read says nothing of the turn before it, so after a failed one the heading starts again
+        // from the chip's own w: in the same frame, so no FIFO reset to the odometry.
         if (!_initialized) return false;
-        readTemperatureAndGyro();
+        if (!readTemperatureAndGyro()) {
+            _last.reset();
+            return false;
+        }
         const std::optional<Rotation> newest = drain();
         if (!newest || _unsettled > 0) return false;
         const Quaternion q = levelled(carried(*newest));
@@ -195,21 +201,25 @@ class LSM6DSV16XDriver {
 
     static float radPerS(int counts) { return counts / SCALE.gyroLsbPerDegS * (float)M_PI / 180.0f; }
 
-    void readTemperatureAndGyro() {
+    bool readTemperatureAndGyro() {
         uint8_t b[8];
-        if (!read(OUT_TEMP_L, b, sizeof(b))) return;
+        if (!read(OUT_TEMP_L, b, sizeof(b))) return false;
         _temp = littleEndian(b) / 256.0f + 25.0f;
         for (int i = 0; i < 3; ++i) {
             const int16_t raw = littleEndian(b + 2 + 2 * i);
             _rate[i] = radPerS(raw);
             _gyro[i] = radPerS(raw - _gyroOffset[i]);
         }
+        return true;
     }
 
     // The newest rotation vector in the FIFO, which it empties a word a transfer; nothing when a transfer fails.
     std::optional<Rotation> drain() {
         uint8_t status[2];
-        if (!read(FIFO_STATUS1, status, sizeof(status))) return std::nullopt;
+        if (!read(FIFO_STATUS1, status, sizeof(status))) {
+            _last.reset();
+            return std::nullopt;
+        }
         const uint16_t words = status[0] | (status[1] & 0x01) << 8;
         if (words > MAX_WORDS) {
             resetFifo();
@@ -218,7 +228,10 @@ class LSM6DSV16XDriver {
         std::optional<Rotation> newest;
         for (uint16_t i = 0; i < words; ++i) {
             uint8_t word[WORD_SIZE];
-            if (!read(FIFO_DATA_OUT_TAG, word, sizeof(word))) return std::nullopt;
+            if (!read(FIFO_DATA_OUT_TAG, word, sizeof(word))) {
+                _last.reset();
+                return std::nullopt;
+            }
             if (word[0] >> 3 != TAG_GAME_ROTATION) continue;
             newest = rotation(word + 1);
             ++_packets;

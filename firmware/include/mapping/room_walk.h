@@ -98,6 +98,7 @@ class RoomWalk {
         const MOTION_STATE mode = _robot.motion().appliedMode();
         if (mode != MOTION_STATE::STAND && mode != MOTION_STATE::WALK)
             return {409, "Only a standing or walking robot takes a goal"};
+        if (_robot.motion().standingUp()) return {409, "The robot is still standing up"};
         if (!_robot.imuPresent()) return {409, "The robot has no IMU to watch its tilt with"};
         if (_robot.motion().handheldDriving()) return {409, "The handheld controller is driving"};
         std::lock_guard<std::mutex> lock(_mutex);

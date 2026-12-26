@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 // Whether the IMU may be calibrated now. The calibration takes the gyro's reading for zero and the
 // accelerometer's for (0, 0, +1 g), so it is only right for a robot that lies still with the chip level:
@@ -41,5 +42,9 @@ inline Check check(const int16_t (*gyro)[3], size_t count, const int16_t accel[3
     if (norm < 0.5f || z / norm < LEVEL_MIN_Z_G) return Check::TILTED;
     return Check::OK;
 }
+
+// Whether a stored calibration that names `stored` was made on `chip`. The offsets are raw counts, whose meaning is the
+// chip's own; a calibration without a name dates from when the MPU6050 was the only one.
+inline bool madeOn(const char* stored, const char* chip) { return !strcmp(*stored ? stored : "MPU6050", chip); }
 
 } // namespace imu_calibration

@@ -39,10 +39,10 @@ extern PeripheralSettingsService peripheralSettingsService;
 extern CameraSettingsService cameraSettingsService;
 extern ImuCalibrationService imuCalibrationService;
 extern OtaSession otaSession;
-extern Websocket wsSocket;
-extern BLE bleAdapter;
+extern Websocket &wsSocket;
+extern BLE &bleAdapter;
 #if FT_ENABLED(USE_SERIAL_LINK)
-extern SerialAdapter serialAdapter;
+extern SerialAdapter &serialAdapter;
 #endif
 extern Hexapod robot;
 extern I2CScan i2cScan;

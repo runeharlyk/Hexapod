@@ -57,7 +57,7 @@ static const char *goalRefusal(uint32_t status) {
         case 400: return "A malformed goal or style";
         case 409: return "Only a standing or walking robot takes a goal, and not while updating";
         case 422:
-            if (NEW_LEGS) return "This robot walks no goals yet";
+            if (NEW_LEGS) return "This robot walks goals in the gait WALK only";
             return "No goal walks in this style: TUNED, or no speed at its posture";
         case 423: return "The handheld controller is driving";
         default: return "";
@@ -167,7 +167,6 @@ void registerHandlers(CommAdapterBase &c) {
     c.on<socket_message_ModeData>([](const socket_message_ModeData &m, int) {
         const std::optional<MOTION_STATE> mode = motionStateFromWire(m.mode);
         if (!mode) return;
-        if (!FT_ENABLED(USE_POLICY) && *mode == MOTION_STATE::WALK_NN) return;
         // The robot stays deactivated while a new firmware is written (ota_service::stopMotion).
         if (ota_service::inProgress()) return;
         EventBus<ModeMsg>::publish({*mode});

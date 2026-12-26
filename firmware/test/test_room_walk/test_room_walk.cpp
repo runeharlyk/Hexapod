@@ -126,6 +126,7 @@ struct World {
     void standOnTheMap() {
         robot.setMode(MOTION_STATE::STAND);
         run(1);
+        until([&] { return robot.hexapod().bodyMotion(host_clock::nowUs()).has_value(); }, 4); // the new legs' rise
         walk->setMapping(true);
         run(2);
         TEST_ASSERT_EQUAL(socket_message_MapState_MAP_TRACKING, walk->status().map);
@@ -224,7 +225,7 @@ void test_the_map_gets_the_height_of_the_body_above_its_feet() {
     for (const float slider : {0.0f, -0.5f, 0.3f}) { // counts downwards
         w.appHeight = slider;
         w.robot.setMode(MOTION_STATE::STAND);
-        w.run(3);
+        w.run(5.5f);
         float lowest = 0;
         for (const auto& foot : w.robot.bodyState().feet) lowest = std::min(lowest, foot[2]);
         TEST_ASSERT_FLOAT_WITHIN(0.5f, bodyHeightMm(slider), w.robot.bodyState().zm);
@@ -247,7 +248,7 @@ void test_no_walk_starts_without_a_goal() {
     w.robot.setMode(MOTION_STATE::IDLE);
     w.run(1);
     w.robot.setMode(MOTION_STATE::STAND);
-    w.run(3);
+    w.run(5.5f);
     TEST_ASSERT_EQUAL(0, w.goalMoves);
     TEST_ASSERT_EQUAL(socket_message_RoomWalkState_ROOM_WALK_IDLE, w.walk->status().walk);
 }
@@ -301,6 +302,102 @@ void test_whatever_takes_the_walk_over_stops_the_robot_and_ends_the_walk() {
         w.taskRuns = true;
         w.assertOver(c.end);
     }
+}
+
+// The new robot stands up again by itself then, and the present one goes on from the pose it had.
+void test_servos_switched_off_and_on_again_do_not_take_the_walk_up_again() {
+    for (const float seconds : {0.005f, 1.0f}) {
+        World& w = newWorld();
+        w.walkUp();
+        w.robot.servoSwitch(false);
+        w.run(seconds);
+        w.robot.servoSwitch(true);
+        w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_SERVOS);
+        TEST_ASSERT_TRUE(w.robot.servosDriven());
+    }
+}
+
+// Each tick of the rise with the map as the case leaves it: no walk begins, no move of one is taken, and none that was
+// asked for before comes back once the robot is up. The first robot does not rise.
+void test_no_walk_begins_while_the_new_robot_stands_up() {
+    if (!NEW_LEGS) TEST_IGNORE_MESSAGE("the first robot stands at once");
+    const struct {
+        const char* what;
+        float at; // s into the rise
+        std::function<void(World&)> act;
+        float seconds; // that it then takes to stand
+    } CASES[] = {
+        {"nothing", 0.5f, [](World&) {}, 4.1f},
+        {"mapping off and on", 0.5f,
+         [](World& w) {
+             w.walk->setMapping(false);
+             w.run(0.1f);
+             w.walk->setMapping(true);
+         },
+         4.0f},
+        {"mapping off and on at once", 3.8f,
+         [](World& w) {
+             w.walk->setMapping(false);
+             w.walk->setMapping(true);
+         },
+         0.8f},
+        {"servos off and on", 3.8f,
+         [](World& w) {
+             w.robot.servoSwitch(false);
+             w.run(0.5f);
+             TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1.8f}, APP).status);
+             w.robot.servoSwitch(true);
+         },
+         4.6f},
+    };
+    for (const bool walking : {false, true}) {
+        for (const auto& c : CASES) {
+            World& w = newWorld();
+            if (walking)
+                w.walkUp();
+            else
+                w.standOnTheMap();
+            w.robot.servoSwitch(false);
+            w.tick();
+            w.robot.servoSwitch(true);
+            const unsigned moves = w.goalMoves;
+            const auto refuses = [&](float seconds) {
+                for (int t = 0; t < static_cast<int>(seconds * 200); t++) {
+                    w.tick();
+                    TEST_ASSERT_EQUAL_MESSAGE(409, w.walk->goTo({0, 1.8f}, APP).status, c.what);
+                    const RoomMove move {w.robot.hexapod().motion().takeovers().count,
+                                         static_cast<unsigned long>(host_clock::nowUs() / 1000)};
+                    TEST_ASSERT_EQUAL_MESSAGE(409,
+                                              w.robot.hexapod().startRoomMove(
+                                                  {.kind = GoalKind::FORWARD, .distance = 0.3f, .speed = 1}, move),
+                                              c.what);
+                    TEST_ASSERT_FALSE_MESSAGE(w.moving(), c.what);
+                }
+            };
+            refuses(c.at);
+            c.act(w);
+            refuses(c.seconds - 0.05f);
+            w.run(5);
+            TEST_ASSERT_EQUAL_MESSAGE(moves, w.goalMoves, c.what);
+            TEST_ASSERT_FALSE_MESSAGE(w.moving(), c.what);
+            if (walking)
+                TEST_ASSERT_EQUAL_MESSAGE(socket_message_RoomWalkEnd_ROOM_WALK_SERVOS, w.walk->status().end, c.what);
+            TEST_ASSERT_EQUAL_MESSAGE(socket_message_MapState_MAP_TRACKING, w.walk->status().map, c.what);
+            TEST_ASSERT_EQUAL_MESSAGE(202, w.walk->goTo({0, 1.2f}, APP).status, c.what);
+            w.until([&] { return w.moving(); }, 3);
+        }
+    }
+}
+
+// Else one judged in the moment before the rise would begin in it.
+void test_a_rise_ends_what_was_asked_of_the_map_before_it() {
+    if (!NEW_LEGS) TEST_IGNORE_MESSAGE("the first robot stands at once");
+    World& w = newWorld();
+    w.robot.setMode(MOTION_STATE::STAND);
+    host_bus::drainAll();
+    const uint32_t before = w.robot.hexapod().motion().takeovers().count;
+    w.tick();
+    TEST_ASSERT_GREATER_THAN_UINT32(before, w.robot.hexapod().motion().takeovers().count);
 }
 
 void test_a_tilt_within_the_limit_does_not_end_it() {
@@ -771,6 +868,9 @@ int main() {
     RUN_TEST(test_the_map_gets_the_height_of_the_body_above_its_feet);
     RUN_TEST(test_no_walk_starts_without_a_goal);
     RUN_TEST(test_whatever_takes_the_walk_over_stops_the_robot_and_ends_the_walk);
+    RUN_TEST(test_servos_switched_off_and_on_again_do_not_take_the_walk_up_again);
+    RUN_TEST(test_no_walk_begins_while_the_new_robot_stands_up);
+    RUN_TEST(test_a_rise_ends_what_was_asked_of_the_map_before_it);
     RUN_TEST(test_a_tilt_within_the_limit_does_not_end_it);
     RUN_TEST(test_another_goal_move_replaces_the_walk);
     RUN_TEST(test_no_scan_for_300_ms_stops_the_robot);

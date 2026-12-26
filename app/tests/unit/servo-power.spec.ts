@@ -1,10 +1,18 @@
 // The notice that the robot refused its servos power or took it (src/lib/robot/power.ts), over the real DataBroker and
 // the fake robot.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { writable } from 'svelte/store'
+import type { Watched } from '#lib/transport/topics.ts'
 import { DataBroker } from '#lib/transport/databroker.ts'
-import { describeBlock, onServosOff } from '#lib/robot/power.ts'
+import {
+  chargeAlarm,
+  describeBlock,
+  describeCharge,
+  onServosOff,
+  onSwitchOffToCharge
+} from '#lib/robot/power.ts'
 import { robotState } from '#lib/robot/state.ts'
-import { PowerStatus, ServoBlock } from '#lib/platform_shared/message.ts'
+import { ChargeState, PowerStatus, ServoBlock } from '#lib/platform_shared/message.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 
 const settle = () => vi.advanceTimersByTimeAsync(0)
@@ -80,5 +88,48 @@ describe('the notice that the servos are off', () => {
     )
     expect(reasons).toHaveLength(14)
     for (const block of reasons) expect(describeBlock(block)).not.toContain('does not know')
+  })
+})
+
+describe('the charge', () => {
+  it('has words for every state the robot knows', () => {
+    const states = Object.values(ChargeState).filter(
+      (state): state is ChargeState => typeof state === 'number' && state >= 0
+    )
+    expect(states).toHaveLength(10)
+    for (const state of states) expect(describeCharge(state)).not.toContain('does not know')
+  })
+
+  it('is an alarm in the states only the plug surely ends', () => {
+    const alarms = Object.values(ChargeState).filter(
+      charge =>
+        typeof charge === 'number' &&
+        chargeAlarm(PowerStatus.create({ switched: true, charge })) !== undefined
+    )
+    expect(alarms).toEqual([
+      ChargeState.CHARGE_STATE_TEMPERATURE,
+      ChargeState.CHARGE_STATE_FAULT,
+      ChargeState.CHARGE_STATE_SETTINGS
+    ])
+    expect(chargeAlarm(undefined)).toBeUndefined()
+  })
+
+  it('asks for the switch each time that begins, and when it already lasts as the robot is first heard', () => {
+    const none = { value: undefined, failure: null, pending: false, stale: false }
+    const power = writable<Watched<PowerStatus>>({ ...none, status: 'subscribing' })
+    let told = 0
+    onSwitchOffToCharge(power, () => told++)
+    const hear = (switchOffToCharge: boolean, batteryVolts = 7.4) =>
+      power.set({
+        ...none,
+        status: 'live',
+        value: PowerStatus.create({ switched: true, switchOffToCharge, batteryVolts })
+      })
+    hear(true)
+    hear(true, 7.3)
+    expect(told).toBe(1)
+    hear(false)
+    hear(true)
+    expect(told).toBe(2)
   })
 })

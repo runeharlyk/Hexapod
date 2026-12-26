@@ -35,6 +35,10 @@ constexpr uint16_t SERVO_SAFE_PULSE_MIN =
     (servo_travel_detail::countsTimesMillion(SERVO_SAFE_PULSE_MIN_US) + 999999) / 1000000;
 constexpr uint16_t SERVO_SAFE_PULSE_MAX = servo_travel_detail::countsTimesMillion(SERVO_SAFE_PULSE_MAX_US) / 1000000;
 
+// The joint angle whose pulse is a servo's calibrated centre: ServoController::toPwm's inverse there, the calibration's
+// centre angle negated, less the tibia's square knee.
+constexpr float angleAtCentre(int servo, float centerAngle) { return -centerAngle - (servo % 3 == 2 ? 90.0f : 0.0f); }
+
 // The angles of leg `leg`'s coxa whose pulses lie within the safe span, through ServoController::toPwm's
 // pwm = (angle + centerAngle) * direction * conversion + centerPwm, and within the leg's JOINT_LIMIT_DEG. Each side
 // apart: a calibrated centre off the nominal 1.5 ms leaves the coxa more travel one way than the other.
@@ -67,8 +71,10 @@ inline int shortCoxaSides(const JointTravel (&travel)[6], char *out, size_t size
     size_t used = 0;
     out[0] = '\0';
     for (int leg = 0; leg < 6; leg++)
-        for (const float side : {travel[leg].min, travel[leg].max}) {
-            if (std::fabs(side) >= jointTravel(leg, 0).max) continue;
+        for (const bool up : {false, true}) {
+            const float side = up ? travel[leg].max : travel[leg].min;
+            const JointTravel full = jointTravel(leg, 0);
+            if (up ? side >= full.max : side <= full.min) continue;
             ++sides;
             if (used < size) used += std::snprintf(out + used, size - used, " servo %d %+.1f", leg * 3, side);
         }
@@ -91,4 +97,12 @@ inline float jointWithinTravel(float angleDeg, int servo, JointTravel coxa, Coxa
         coxa.max = std::min(coxa.max, TRAINED_COXA_LIMIT_DEG);
     }
     return CLIP(angleDeg, coxa.min, coxa.max);
+}
+
+// The same for a joint that moves alone in a leg whose femur and tibia are at `femur` and `tibia`.
+inline float jointWithinLeg(float angleDeg, int servo, JointTravel coxa, CoxaTravel travel, float femur, float tibia) {
+    const int leg = servo / 3, joint = servo % 3;
+    if (joint == 0) return jointWithinTravel(angleDeg, servo, coxa, travel);
+    const JointTravel limit = joint == 1 ? femurTravel(leg, tibia) : tibiaTravel(leg, femur);
+    return CLIP(angleDeg, limit.min, limit.max);
 }

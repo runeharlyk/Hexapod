@@ -1,5 +1,6 @@
 #pragma once
 
+#include <feature_flags.h>
 #include <leg_design.h>
 #include <message_types.h>
 
@@ -30,7 +31,7 @@ constexpr bool robotWalks(GaitType gait) { return gaitFitsLegs(gait) && (gait !=
 constexpr bool walksGoals(GaitType gait) { return robotWalks(gait) && (!NEW_LEGS || gait == GaitType::WALK); }
 
 // WALK_NN's policy was trained on the first robot's legs.
-constexpr bool POLICY_FITS_LEGS = !NEW_LEGS;
+constexpr bool WALKS_POLICY = FT_ENABLED(USE_POLICY) && !NEW_LEGS;
 
 // Why a robot does not walk a gait, for its log.
 inline const char *gaitRefusal(GaitType gait) {

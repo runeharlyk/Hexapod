@@ -17,8 +17,8 @@ std::vector<int> pinsOf(const Board& b) {
     std::vector<int> pins = {b.lidarData,     b.servoBus.sda, b.servoBus.scl, b.statusLed,   b.cameraBus.sda,
                              b.cameraBus.scl, b.camera.xclk,  b.camera.vsync, b.camera.href, b.camera.pclk};
     pins.insert(pins.end(), std::begin(b.camera.data), std::end(b.camera.data));
-    for (const int pin :
-         {b.power.servoSupply, b.power.servoOutputsOff, b.power.fiveVolt, b.power.batterySense, b.power.overloadAlarm})
+    for (const int pin : {b.power.servoSupply, b.power.servoOutputsOff, b.power.fiveVolt, b.power.batterySense,
+                          b.power.usbSense, b.power.overloadAlarm})
         if (pin >= 0) pins.push_back(pin);
     if (b.tofEnable != -1) pins.push_back(b.tofEnable);
     return pins;

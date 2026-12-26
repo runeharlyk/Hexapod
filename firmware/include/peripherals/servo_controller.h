@@ -44,6 +44,8 @@ enum class SERVO_CONTROL_STATE { DEACTIVATED, PWM, ANGLE };
 
 class ServoController {
   public:
+    static constexpr uint32_t ALL_SERVOS = (1u << NUM_SERVO) - 1;
+
     ServoController()
         : _left(board::BOARD.leftServoBoard, FACTORY_SERVO_OSCILLATOR_FREQUENCY, FACTORY_SERVO_PWM_FREQUENCY,
                 starts(9)),
@@ -185,18 +187,22 @@ class ServoController {
 
     // A joint angle held within its travel at this servo's calibration: a coxa within its leg's JOINT_LIMIT_DEG and
     // its pulses within the servo's safe span (and for TUNED and WALK_NN within the travel they were searched and
-    // trained in), a femur's and a tibia's within JOINT_LIMIT_DEG.
+    // trained in), a femur's and a tibia's within the travel its leg's other one leaves it, where that one is held.
     float withinTravel(int servo, float angleDeg, CoxaTravel travel = CoxaTravel::SERVO) const {
-        return jointWithinTravel(angleDeg, servo, _coxaTravel[servo / 3], travel);
+        const float *leg = &target_angles[servo / 3 * 3];
+        return jointWithinLeg(angleDeg, servo, _coxaTravel[servo / 3], travel, leg[1], leg[2] - 90.0f);
     }
 
     // The coxa angles of a leg within its JOINT_LIMIT_DEG whose pulses lie within its servo's safe span, at its own
     // calibration.
     JointTravel coxaTravelOf(int leg) const { return _coxaTravel[leg]; }
 
-    void setAngles(float new_angles[NUM_SERVO], CoxaTravel travel) {
+    // `servos`, a bit each: those the pose is for. The others keep their pulse, or stay limp.
+    void setAngles(float new_angles[NUM_SERVO], CoxaTravel travel, uint32_t servos = ALL_SERVOS) {
         control_state = SERVO_CONTROL_STATE::ANGLE;
+        _posed = servos;
         for (int i = 0; i < NUM_SERVO; i++) {
+            if (!(servos & (1u << i))) continue;
             // Last line of defence: a NaN or infinity from any mode keeps the servo where it was.
             if (!std::isfinite(new_angles[i])) {
                 _nonFiniteSinceLog++;
@@ -210,9 +216,16 @@ class ServoController {
                 _peakAbs[joint] = requested;
                 _peakLeg[joint] = (uint8_t)(i / 3);
             }
-            const float angle = withinTravel(i, new_angles[i], travel);
+            const float angle = jointWithinTravel(new_angles[i], i, _coxaTravel[i / 3], travel);
             if (angle != new_angles[i]) _clampedSinceLog[joint]++;
             target_angles[i] = angle + (joint == 2 ? 90.0f : 0.0f);
+        }
+        // Also where a tibia keeps its angle over a femur that moves on.
+        for (int leg = 0; leg < 6; leg++) {
+            const float folded = tibiaTravel(leg, target_angles[leg * 3 + 1]).min + 90.0f;
+            if (!(servos & (1u << (leg * 3 + 2))) || target_angles[leg * 3 + 2] >= folded) continue;
+            _clampedSinceLog[2]++;
+            target_angles[leg * 3 + 2] = folded;
         }
         reportJointTravel();
     }
@@ -257,13 +270,8 @@ class ServoController {
     }
 
     void calculatePWM() {
-        for (int i = 0; i < 9; i++) {
-            const ServoCfg &sr = cfg[i];
-            const ServoCfg &sl = cfg[i + 9];
-
-            right_pwm[CHANNEL[i]] = toPwm(target_angles[i], sr, i % 3);
-            left_pwm[CHANNEL[i + 9]] = toPwm(target_angles[i + 9], sl, i % 3);
-        }
+        for (int i = 0; i < NUM_SERVO; i++)
+            if (_posed & (1u << i)) pulseOf(i) = toPwm(target_angles[i], cfg[i], i % 3);
         writeInTurn();
     }
 
@@ -290,21 +298,23 @@ class ServoController {
         writeServo(servo, toPwm(target_angles[servo], cfg[servo], joint));
     }
 
-    // The joint angle whose pulse is the servo's calibrated centre (toPwm's inverse at centerPwm): the calibration's
-    // centre angle negated, less the tibia's square knee. A coxa's is held within its travel, as its centre pulse is.
+    // The joint angle reported for a servo at its calibrated centre. A coxa's is held within its travel, though on the
+    // first robot, whose settings take any centre angle, its centre pulse may turn it further.
     float centreAngle(int servo) const {
-        const float angle = -cfg[servo].centerAngle - (servo % 3 == 2 ? 90.0f : 0.0f);
+        const float angle = angleAtCentre(servo, cfg[servo].centerAngle);
         return servo % 3 == 0 ? withinTravel(servo, angle) : angle;
     }
 
-    // Control task, IDLE: every servo to its calibrated centre pulse, the pose the calibration page lines joints up in.
-    // The settings refuse a coxa centre outside the servo's safe pulses; one stored before they did is held to them.
-    void setCenterPwm() {
-        for (int i = 0; i < 9; i++) {
-            right_pwm[CHANNEL[i]] = centrePulse(i);
-            left_pwm[CHANNEL[i + 9]] = centrePulse(i + 9);
+    // Control task, IDLE: each of `servos` to its calibrated centre pulse, the pose the calibration page lines joints
+    // up in. The settings refuse a coxa centre outside the servo's safe pulses; one stored before they did is held to
+    // them.
+    void setCenterPwm(uint32_t servos = ALL_SERVOS) {
+        for (int i = 0; i < NUM_SERVO; i++) {
+            if (!(servos & (1u << i))) continue;
+            target_angles[i] = centreAngle(i) + (i % 3 == 2 ? 90.0f : 0.0f);
+            pulseOf(i) = centrePulse(i);
         }
-        writeBoards();
+        writeBoards(servos);
     }
 
     void updateServoState() {
@@ -414,6 +424,8 @@ class ServoController {
         return cut == ServoBlock::NONE ? fault : cut;
     }
 
+    uint16_t &pulseOf(int servo) { return (servo < 9 ? right_pwm : left_pwm)[CHANNEL[servo]]; }
+
     uint16_t centrePulse(int servo) const {
         const float pwm = cfg[servo].centerPwm;
         if (servo % 3 == 0 || NEW_LEGS)
@@ -439,11 +451,11 @@ class ServoController {
     }
 
     // One board a tick: the servos take a pulse every 20 ms, so a board written every 10 ms loses them nothing, and the
-    // tick keeps the bus time of the other. While a servo is still limp both are written, so the first pose after an
-    // activation reaches every servo on its own tick.
+    // tick keeps the bus time of the other. A pose for a servo that is still limp goes to both, so the first pose after
+    // an activation reaches every servo on its own tick.
     void writeInTurn() {
-        if (_driven != ALL_SERVOS) {
-            writeBoards();
+        if (_posed & ~_driven) {
+            writeBoards(_posed);
             return;
         }
         ServoBoard &board = _owed ? *_owed : _right;
@@ -451,8 +463,8 @@ class ServoController {
         _owed = &board == &_right ? &_left : &_right;
     }
 
-    void writeBoards() {
-        if (is_active) _driven = ALL_SERVOS;
+    void writeBoards(uint32_t servos) {
+        if (is_active) _driven |= servos;
         _owed = nullptr;
         writeBoard(_left);
         writeBoard(_right);
@@ -541,10 +553,10 @@ class ServoController {
 
     uint16_t left_pwm[16] = {0};
     uint16_t right_pwm[16] = {0};
-    static constexpr uint32_t ALL_SERVOS = (1u << NUM_SERVO) - 1;
     static constexpr uint32_t RIGHT_SERVOS = (1u << 9) - 1;
     ServoBoard *_owed = nullptr; // the board the newest pose has not been written to
     uint32_t _driven = 0;
+    uint32_t _posed = 0;           // a bit per servo the last pose is for
     uint32_t _writtenThisTick = 0; // a bit per servo this tick wrote, for its telemetry
 
     SERVO_CONTROL_STATE control_state = SERVO_CONTROL_STATE::DEACTIVATED;

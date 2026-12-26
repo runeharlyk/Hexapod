@@ -140,13 +140,13 @@ void test_a_pack_is_what_holds_the_voltage_for_a_second_under_load() {
         TEST_ASSERT_FALSE(check.step(volts, 900).has_value());
         const auto result = check.step(volts, 1000);
         TEST_ASSERT_TRUE(result == (volts > 1.0f ? Pack::PRESENT : Pack::ABSENT));
-        TEST_ASSERT_EQUAL_HEX8(0x7D, bus().registers[CHARGER][0x06]);
+        TEST_ASSERT_FALSE(charging());
         TEST_ASSERT_EQUAL_HEX8(0x84, bus().registers[CHARGER][0x02]);
         TEST_ASSERT_FALSE(check.running());
     }
 }
 
-void test_a_load_that_does_not_switch_on_proves_nothing_and_charging_comes_back() {
+void test_a_load_that_does_not_switch_on_proves_nothing_and_leaves_the_charge_free() {
     Bq25887 charger(bus(), CHARGER);
     PackCheck check(charger);
     bus().writeOverride = [](uint8_t, uint8_t reg, const uint8_t*, size_t) -> std::optional<esp_err_t> {
@@ -155,11 +155,10 @@ void test_a_load_that_does_not_switch_on_proves_nothing_and_charging_comes_back(
     check.start(0);
     TEST_ASSERT_FALSE(charging());
     TEST_ASSERT_FALSE(check.step(7.4f, 1000).has_value());
-    TEST_ASSERT_TRUE(charging());
     TEST_ASSERT_TRUE(check.running());
+    TEST_ASSERT_FALSE(check.loading());
     bus().writeOverride = nullptr;
     TEST_ASSERT_TRUE(check.step(7.4f, 1100) == Pack::UNKNOWN);
-    TEST_ASSERT_TRUE(charging());
 }
 
 void test_a_check_started_over_waits_its_whole_second() {
@@ -188,7 +187,7 @@ int main() {
     RUN_TEST(test_usb_keeps_a_robot_with_a_low_battery_awake_but_without_servos);
     RUN_TEST(test_the_charger_reads_usb_from_either_status);
     RUN_TEST(test_a_pack_is_what_holds_the_voltage_for_a_second_under_load);
-    RUN_TEST(test_a_load_that_does_not_switch_on_proves_nothing_and_charging_comes_back);
+    RUN_TEST(test_a_load_that_does_not_switch_on_proves_nothing_and_leaves_the_charge_free);
     RUN_TEST(test_a_check_started_over_waits_its_whole_second);
     return UNITY_END();
 }

@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { ModeData, ModesEnum, PowerStatus, ServoBlock } from '../../src/lib/platform_shared/message'
+import {
+  ChargeState,
+  ModeData,
+  ModesEnum,
+  PowerStatus,
+  ServoBlock
+} from '../../src/lib/platform_shared/message'
 import { serveStockRobot, stockRobot } from '../fake-robot/stock'
 
 const base = process.env.BASE_PATH ?? ''
@@ -51,6 +57,64 @@ test('the servo page shows the power, and turns its switch back when the robot r
   await expect(powered).not.toBeChecked()
   await expect(power).toContainText('No: USB is plugged in')
   await expect(power).toContainText('Not measured')
+})
+
+test('the servo page shows the charge, and what to do when it cannot work', async ({ page }) => {
+  const robot = stockRobot()
+  const plugged = {
+    ...POWERED,
+    blocked: ServoBlock.SERVO_BLOCK_USB,
+    charge: ChargeState.CHARGE_STATE_CHARGING,
+    inputMilliamps: 2500
+  }
+  robot.set(PowerStatus, plugged)
+  await serveStockRobot(page, robot)
+  await page.goto(`${base}/peripherals/servo`)
+  const power = page.getByLabel('Servo power')
+  await expect(power).toContainText('Charging')
+  await expect(power).toContainText('At most 2.50 A from USB')
+  await expect(power).not.toContainText('Switch the robot off')
+
+  robot.set(PowerStatus, { ...plugged, inputMilliamps: 500, switchOffToCharge: true })
+  await expect(power).toContainText('Switch the robot off to charge')
+
+  robot.set(PowerStatus, { ...plugged, charge: ChargeState.CHARGE_STATE_SETTINGS })
+  await expect(power).toContainText('does not hold its settings')
+
+  robot.set(PowerStatus, POWERED)
+  await expect(power).toContainText('USB is not plugged in')
+  await expect(power).not.toContainText('from USB')
+})
+
+test('every page says to pull the plug for as long as the charge is not safe', async ({ page }) => {
+  const robot = stockRobot()
+  robot.set(PowerStatus, { ...POWERED, charge: ChargeState.CHARGE_STATE_SETTINGS })
+  await serveStockRobot(page, robot)
+  const alarm = page.getByRole('alert').filter({ hasText: 'Pull the USB plug' })
+  for (const path of ['/controller', '/system/status', '/']) {
+    await page.goto(`${base}${path}`)
+    await expect(alarm).toBeVisible()
+  }
+  robot.set(PowerStatus, { ...POWERED, charge: ChargeState.CHARGE_STATE_CHARGING })
+  await expect(alarm).toHaveCount(0)
+})
+
+test('any page says once to switch the robot off to charge', async ({ page }) => {
+  const robot = stockRobot()
+  robot.set(PowerStatus, { ...POWERED, charge: ChargeState.CHARGE_STATE_CHARGING })
+  await serveStockRobot(page, robot)
+  await page.goto(`${base}/system/status`)
+  await expect.poll(() => robot.received.some(({ subNotif }) => subNotif?.tag === 322)).toBe(true)
+  const advice = page.getByText('Switch the robot off to charge')
+  await expect(advice).toHaveCount(0)
+  for (const batteryVolts of [7.4, 7.3])
+    robot.set(PowerStatus, {
+      ...POWERED,
+      charge: ChargeState.CHARGE_STATE_CHARGING,
+      switchOffToCharge: true,
+      batteryVolts
+    })
+  await expect(advice).toHaveCount(1)
 })
 
 test('a robot that does not switch its supply shows no power', async ({ page }) => {

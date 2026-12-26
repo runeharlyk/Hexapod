@@ -1,5 +1,5 @@
 import type { Readable } from 'svelte/store'
-import { ServoBlock, type PowerStatus } from '#lib/platform_shared/message.ts'
+import { ChargeState, ServoBlock, type PowerStatus } from '#lib/platform_shared/message.ts'
 import type { Watched } from '#lib/transport/topics.ts'
 
 const REASONS: Partial<Record<ServoBlock, string>> = {
@@ -23,6 +23,57 @@ const REASONS: Partial<Record<ServoBlock, string>> = {
 
 export const describeBlock = (block: ServoBlock): string =>
   REASONS[block] ?? 'a reason this app does not know; update the app'
+
+const CHARGES: Partial<Record<ChargeState, string>> = {
+  [ChargeState.CHARGE_STATE_UNPLUGGED]: 'USB is not plugged in',
+  [ChargeState.CHARGE_STATE_CHARGING]: 'Charging',
+  [ChargeState.CHARGE_STATE_TOPPING_UP]: 'Nearly full',
+  [ChargeState.CHARGE_STATE_NOT_NOW]:
+    'Not charging: the supply is too weak, or has only just been plugged in',
+  [ChargeState.CHARGE_STATE_NO_PACK]:
+    'Not charging: the robot finds no battery pack, and the port is too weak to wake an empty one',
+  [ChargeState.CHARGE_STATE_TEMPERATURE]:
+    'Paused: the cells are too cold or too hot, or their temperature sensor is off',
+  [ChargeState.CHARGE_STATE_TIMER]:
+    'Stopped after 12 hours; a pack that is not full by then may be faulty and charges again only after the plug was pulled',
+  [ChargeState.CHARGE_STATE_FAULT]:
+    "Stopped: the supply's voltage or the charger's temperature is too high",
+  [ChargeState.CHARGE_STATE_SETTINGS]:
+    'Fault: the charger does not hold its settings or does not answer',
+  [ChargeState.CHARGE_STATE_PACK_TIMER]:
+    'Stopped: the robot charged for 2 hours and could not confirm a battery pack; check the pack, then pull the plug and put it back to try again'
+}
+
+export const describeCharge = (state: ChargeState): string =>
+  CHARGES[state] ?? 'In a state this app does not know; update the app'
+
+const PULL_THE_PLUG = new Set([
+  ChargeState.CHARGE_STATE_TEMPERATURE,
+  ChargeState.CHARGE_STATE_FAULT,
+  ChargeState.CHARGE_STATE_SETTINGS
+])
+
+/** What to do at once about a charge that is not safe to leave alone; nothing for any other. */
+export const chargeAlarm = (power: PowerStatus | undefined): string | undefined =>
+  power?.switched && PULL_THE_PLUG.has(power.charge) ?
+    `Pull the USB plug; only that surely stops a charge. ${describeCharge(power.charge)}.`
+  : undefined
+
+export const SWITCH_OFF_TO_CHARGE =
+  'Switch the robot off to charge: while it runs, it takes all the charger gives'
+
+/**
+ * Tells each time the robot begins to ask to be switched off to charge, and when it already does as it is first heard.
+ * Returns the function that stops listening.
+ */
+export const onSwitchOffToCharge = (power: Readable<Watched<PowerStatus>>, tell: () => void) => {
+  let asked = false
+  return power.subscribe(({ value }) => {
+    const asks = value?.switchOffToCharge ?? false
+    if (asks && !asked) tell()
+    asked = asks
+  })
+}
 
 /**
  * Tells each time the robot refuses its servos power or takes it from them, with the reason. What happened before the

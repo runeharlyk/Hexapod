@@ -68,7 +68,7 @@ VirtualRobot &standingRobot(GaitType gait) {
     VirtualRobot &robot = freshRobot();
     robot.setGait(gait);
     robot.setMode(MOTION_STATE::STAND);
-    run(robot, 1.5f);
+    run(robot, 5);
     robot.setMode(MOTION_STATE::WALK);
     return robot;
 }
@@ -236,7 +236,7 @@ void test_a_walk_starts_at_the_step_rate_its_gait_had_reached() {
     robot.setMode(MOTION_STATE::DEACTIVATED);
     run(robot, 1);
     robot.setMode(MOTION_STATE::STAND);
-    run(robot, 2);
+    run(robot, 4.5f);
     robot.setMode(MOTION_STATE::WALK);
     run(robot, 3.5f, &centred);
     run(robot, 0.05f, &forward);

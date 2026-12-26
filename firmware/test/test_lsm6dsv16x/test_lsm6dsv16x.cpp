@@ -27,6 +27,8 @@ struct Chip {
     std::deque<Word> fifo;
     size_t longestTransfer = 0;
     int failWordRead = -1; // counts down to the word whose read fails
+    int failRateReads = 0;
+    int failCountReads = 0;
     int resets = 0;
 
     void powerOn() {
@@ -101,6 +103,10 @@ void connect() {
             return ESP_OK;
         }
         if (reg == 0x1B) {
+            if (chip.failCountReads > 0) {
+                --chip.failCountReads;
+                return ESP_FAIL;
+            }
             put16(data, chip.fifo.size());
             data[1] |= 0x80; // the watermark flag beside the count's ninth bit
             return ESP_OK;
@@ -111,6 +117,10 @@ void connect() {
             if (!chip.fifo.empty()) chip.fifo.pop_front();
             std::copy_n(w.begin(), len, data);
             return ESP_OK;
+        }
+        if (reg == 0x20 && chip.failRateReads > 0) {
+            --chip.failRateReads;
+            return ESP_FAIL;
         }
         std::copy_n(chip.main.begin() + reg, len, data);
         return ESP_OK;
@@ -371,15 +381,18 @@ struct Turning {
         return rpy[2] / DEG;
     }
     void read(LSM6DSV16XDriver &imu, double wanted) {
+        turn(wanted);
+        TEST_ASSERT_TRUE(imu.update());
+    }
+    void turn(double wanted, double most = 300.0 / 120) {
         for (int i = 0; i < 3; ++i) {
-            rate += std::clamp(wanted - rate, -300.0 / 120, 300.0 / 120);
+            rate += std::clamp(wanted - rate, -most, most);
             yaw += rate / 120;
             const auto q = attitude();
             chip.fifo.push_back(word(GAME_ROTATION, half(q[1], rounding), half(q[2], rounding), half(q[3], rounding)));
         }
         const double measured = rate * 1.01; // three times the data sheet's typical error of scale
         setGyro(gyroBias, measured * sin(tilt * M_PI / 180) + gyroBias, measured * cos(tilt * M_PI / 180) + gyroBias);
-        TEST_ASSERT_TRUE(imu.update());
     }
 };
 
@@ -448,6 +461,70 @@ void test_a_dropped_backlog_ends_the_carried_heading() {
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 2 * asin(z) / DEG, fabsf(imu.getYaw()) / DEG);
 }
 
+// How far off half a turn the chip's own w may put the heading: half a step of z just under 1 is 2^-12, and
+// 2 acos(1 - 2^-12) is 2.53 degrees.
+constexpr float CHIPS_OWN_DEG = 2.6f;
+
+// The robot turns towards half a turn and back while the gyro does not answer: once, and until the FIFO overflows.
+void test_a_failed_gyro_read_carries_no_heading_on() {
+    for (const int failed : {1, 2, 6}) {
+        LSM6DSV16XDriver imu;
+        start(imu);
+        settle(imu);
+        Turning robot {0};
+        while (robot.yaw < 178) robot.read(imu, 60);
+        const float before = imu.getYaw();
+        const uint32_t resets = imu.fifoResets();
+        chip.failRateReads = failed;
+        for (int i = 0; i < failed; ++i) {
+            robot.turn(-60);
+            TEST_ASSERT_FALSE(imu.update());
+            TEST_ASSERT_EQUAL_FLOAT(before, imu.getYaw());
+        }
+        robot.turn(-60);
+        const bool fresh = imu.update();
+        TEST_ASSERT_EQUAL_MESSAGE(fresh, resets == imu.fifoResets(), "a heading that does not continue is counted");
+        if (!fresh) continue;
+        TEST_ASSERT_LESS_THAN_FLOAT(CHIPS_OWN_DEG, apart(imu.getYaw() / DEG, robot.heading()));
+        while (robot.yaw > 150) robot.read(imu, -60);
+        TEST_ASSERT_LESS_THAN_FLOAT(0.6f, apart(imu.getYaw() / DEG, robot.heading()));
+    }
+}
+
+// The heading of a level robot by the newest rotation alone.
+double headingOfTheChip(const Word &newest) {
+    const double z = ldexp(1024 + ((newest[6] << 8 | newest[5]) & 0x3FF), ((newest[6] & 0x7F) >> 2) - 25);
+    return -2 * asin(z) / DEG;
+}
+
+// The robot turns on through a read that fails and back just before the next one, whose rate says nothing of the turn
+// before it.
+void test_a_rate_is_not_carried_over_a_gap() {
+    for (const char *failed : {"rate", "count", "word"}) {
+        for (double from = 170; from < 177; from += 0.5) {
+            LSM6DSV16XDriver imu;
+            start(imu);
+            settle(imu);
+            Turning robot {0};
+            while (robot.yaw < from) robot.read(imu, 60);
+            robot.turn(60);
+            if (*failed == 'r') chip.failRateReads = 1;
+            if (*failed == 'c') chip.failCountReads = 1;
+            if (*failed == 'w') chip.failWordRead = 2;
+            TEST_ASSERT_FALSE(imu.update());
+            robot.turn(-60, 120);
+            const Word newest = chip.fifo.back();
+            const uint32_t resets = imu.fifoResets();
+            TEST_ASSERT_TRUE(imu.update());
+            char what[60];
+            snprintf(what, sizeof(what), "a failed %s at %.1f deg", failed, from);
+            TEST_ASSERT_LESS_THAN_FLOAT_MESSAGE(0.02f, apart(fabs(imu.getYaw()) / DEG, fabs(headingOfTheChip(newest))),
+                                                what);
+            TEST_ASSERT_EQUAL_MESSAGE(resets, imu.fifoResets(), what);
+        }
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_start_leaves_the_fusion_running_into_the_fifo);
@@ -465,5 +542,7 @@ int main() {
     RUN_TEST(test_the_heading_passes_half_a_turn_without_a_jump);
     RUN_TEST(test_a_robot_resting_near_half_a_turn_keeps_its_heading);
     RUN_TEST(test_a_dropped_backlog_ends_the_carried_heading);
+    RUN_TEST(test_a_failed_gyro_read_carries_no_heading_on);
+    RUN_TEST(test_a_rate_is_not_carried_over_a_gap);
     return UNITY_END();
 }

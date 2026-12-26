@@ -88,14 +88,14 @@ def phase_of(gait: dict, walked: np.ndarray, stick: tuple, cycles: np.ndarray) -
 @pytest.mark.parametrize("stick", [(0, 1, 0), (1, 0, 0), (0, 0, 1), (-0.25, 0.5, 0.25)])
 @pytest.mark.parametrize("name", WIRE)
 def test_the_firmware_walks_the_tuned_paths(name, stick):
-    gait = SOURCE["gaits"][name]
+    gait = export_new_gaits.fitted(name, SOURCE["gaits"][name])
     robot = VirtualRobot(MAIN_BOARD)
     robot.set_gait(WIRE[name])
     walked = []
-    for tick in range(1600):
+    for tick in range(2600):
         if tick == 0:
             robot.set_mode(STAND)
-        if tick == 200:
+        if tick == 1200:
             robot.set_mode(WALK)
         if tick % 4 == 0:
             robot.command(lx=stick[0], ly=stick[1], rx=stick[2], s=1.0)

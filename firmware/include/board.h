@@ -25,6 +25,7 @@ struct PowerPins {
     int servoOutputsOff = -1;  // high: every PCA9685 output low, whatever the chips are told
     int fiveVolt = -1;         // high: the 5 V of the status LED and the lidar
     int batterySense = -1;     // on ADC1, a third of the battery's voltage
+    int usbSense = -1;         // on ADC1, half the voltage of the USB port's CC line, which tells its current
     uint8_t charger = 0;       // BQ25887 address, on the camera's bus
     int overloadAlarm = -1;    // low while a side's servos draw too much, both current sensors' open drains
     uint8_t rightCurrents = 0; // INA3221 addresses, on the servos' bus: one channel a leg
@@ -115,7 +116,7 @@ inline constexpr Board MAIN_BOARD = {
     .camera = {.xclk = 15, .vsync = 6, .href = 7, .pclk = 13, .data = {11, 9, 8, 10, 12, 18, 17, 16}},
     .lidarData = 38,
     .lidarMountingDeg = 90,
-    .power = {.servoSupply = 14, .servoOutputsOff = 42, .fiveVolt = 46, .batterySense = 1, .charger = 0x6B,
+    .power = {.servoSupply = 14, .servoOutputsOff = 42, .fiveVolt = 46, .batterySense = 1, .usbSense = 2, .charger = 0x6B,
               .overloadAlarm = 3, .rightCurrents = 0x42, .leftCurrents = 0x43},
     .newLegs = true,
     .robot = "main-board",
