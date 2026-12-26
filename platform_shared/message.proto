@@ -206,6 +206,8 @@ message FeaturesDataResponse {
   bool settings_topics = 9;
   // The robot's base MAC as 12 hex digits, which names it across address changes; empty on a robot that has none.
   string robot_id = 10;
+  // The board the firmware was built for, which names its release image; empty before there was more than one.
+  string built_target = 11;
 }
 
 // Calibrates the IMU on a robot lying still and level: the gyro bias goes to zero and the

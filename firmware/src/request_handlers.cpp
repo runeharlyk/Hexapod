@@ -12,6 +12,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <board.h>
 
 #include <robot_services.h>
 #include <controller_input.h>
@@ -242,6 +244,8 @@ void registerHandlers(CommAdapterBase &c) {
                 f.mdns = USE_MDNS;
                 f.settings_topics = true;
                 robotId(f.robot_id);
+                static_assert(std::string_view(board::BOARD.target).size() < sizeof(f.built_target));
+                strncpy(f.built_target, board::BOARD.target, sizeof(f.built_target) - 1);
                 break;
             }
             case socket_message_CorrelationRequest_system_information_request_tag: {

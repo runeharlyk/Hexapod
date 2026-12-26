@@ -706,7 +706,8 @@ class MotionService {
         sample.timeUs = timeUs;
         sample.odometry = {at.x, at.y, at.yaw};
         _peripherals->gravityBody(sample.up);
-        sample.height = -(body_state.zm + floor) / 1000; // zm counts downwards
+        // zm counts downwards, and the feet are the middles of their balls.
+        sample.height = (leg_clearance::RADIUS_MM[3] - body_state.zm - floor) / 1000;
         return sample;
     }
 

@@ -7,14 +7,16 @@ import { writable } from 'svelte/store'
 import { MotionModes, urdfJointOrder } from '#lib/motion.ts'
 import type { JointAngleData } from '#lib/platform_shared/message.ts'
 import {
-  JOINT_LIMIT_DEG,
   JointDrive,
   draggedPose,
   drivesJoints,
   servoOfUrdfJoint,
   withinTravel
 } from '#lib/joint-drive.ts'
+import { FIRST_ROBOT, JOINT_LIMIT_DEG, MAIN_BOARD } from '#lib/robot-design.ts'
 import { loadVirtualRobot, type VirtualRobot } from '#lib/simulation/virtual-robot.ts'
+
+const { travel } = FIRST_ROBOT
 
 const SERVOS = Array.from({ length: 18 }, (_, servo) => servo)
 
@@ -58,15 +60,21 @@ describe('withinTravel', () => {
     for (let joint = 0; joint < 18; joint++) {
       const servo = servoOfUrdfJoint(joint)
       const limit = limits[Math.floor(servo / 3)][servo % 3]
-      expect(withinTravel(joint, rad(limit + 20))).toBeCloseTo(rad(limit), 10)
-      expect(withinTravel(joint, rad(-limit - 20))).toBeCloseTo(rad(-limit), 10)
-      expect(withinTravel(joint, rad(limit - 1))).toBe(rad(limit - 1))
+      expect(withinTravel(travel, joint, rad(limit + 20))).toBeCloseTo(rad(limit), 10)
+      expect(withinTravel(travel, joint, rad(-limit - 20))).toBeCloseTo(rad(-limit), 10)
+      expect(withinTravel(travel, joint, rad(limit - 1))).toBe(rad(limit - 1))
     }
   })
 
   it("stops a femur at the firmware's -90 degrees, not at the model's -152.8", () => {
     const femur = urdfJointOrder(SERVOS).indexOf(1)
-    expect(withinTravel(femur, rad(-152.8))).toBeCloseTo(rad(-90), 10)
+    expect(withinTravel(travel, femur, rad(-152.8))).toBeCloseTo(rad(-90), 10)
+  })
+
+  it('holds a joint that turns further one way than the other to each end', () => {
+    const tibia = urdfJointOrder(SERVOS).indexOf(2)
+    expect(withinTravel(MAIN_BOARD.travel, tibia, rad(-170))).toBeCloseTo(rad(-155), 10)
+    expect(withinTravel(MAIN_BOARD.travel, tibia, rad(170))).toBeCloseTo(rad(20), 10)
   })
 
   // urdf-loader clamps a joint to the model's limits, so a narrower one would draw a joint short of where the robot holds
@@ -196,10 +204,10 @@ describe('the clearance a drag is judged by', () => {
   it('refuses a drag that would bring two legs together and passes one that keeps them apart', () => {
     // Legs 0 and 1 meet with both coxas turned about 38.7 deg toward each other; one turned 40 deg alone stays apart.
     const stand = Array.from(robot.standPose())
-    const leg1Turned = draggedPose(stand, urdfJointOf(3), rad(40), keepsLegsApart)
+    const leg1Turned = draggedPose(travel, stand, urdfJointOf(3), rad(40), keepsLegsApart)
     expect(leg1Turned?.[3]).toBeCloseTo(40, 4)
-    expect(draggedPose(leg1Turned!, urdfJointOf(0), rad(-40), keepsLegsApart)).toBeNull()
-    const both = draggedPose(leg1Turned!, urdfJointOf(0), rad(-20), keepsLegsApart)
+    expect(draggedPose(travel, leg1Turned!, urdfJointOf(0), rad(-40), keepsLegsApart)).toBeNull()
+    const both = draggedPose(travel, leg1Turned!, urdfJointOf(0), rad(-20), keepsLegsApart)
     expect(both?.[0]).toBeCloseTo(-20, 4)
     expect(both?.filter((_, servo) => servo !== 0)).toEqual(
       leg1Turned!.filter((_, servo) => servo !== 0)
@@ -209,11 +217,10 @@ describe('the clearance a drag is judged by', () => {
   it('from legs already through each other, passes a drag that parts them and refuses one that closes them', () => {
     const touching = named('touching_0_1')
     const coxa0 = touching[0]
-    expect(draggedPose(touching, urdfJointOf(0), rad(coxa0 + 2), keepsLegsApart)?.[0]).toBeCloseTo(
-      coxa0 + 2,
-      4
-    )
-    expect(draggedPose(touching, urdfJointOf(0), rad(coxa0 - 2), keepsLegsApart)).toBeNull()
+    expect(
+      draggedPose(travel, touching, urdfJointOf(0), rad(coxa0 + 2), keepsLegsApart)?.[0]
+    ).toBeCloseTo(coxa0 + 2, 4)
+    expect(draggedPose(travel, touching, urdfJointOf(0), rad(coxa0 - 2), keepsLegsApart)).toBeNull()
   })
 
   it('judges every leg pair on its own, so legs through each other let no other pair come together', () => {
@@ -223,16 +230,16 @@ describe('the clearance a drag is judged by', () => {
     const toward = named('touching_3_4')
     from[12] = Math.sign(toward[12]) * 40
     expect(
-      draggedPose(from, urdfJointOf(9), rad(Math.sign(toward[9]) * 40), keepsLegsApart)
+      draggedPose(travel, from, urdfJointOf(9), rad(Math.sign(toward[9]) * 40), keepsLegsApart)
     ).toBeNull()
     expect(
-      draggedPose(from, urdfJointOf(9), rad(Math.sign(toward[9]) * 10), keepsLegsApart)?.[9]
+      draggedPose(travel, from, urdfJointOf(9), rad(Math.sign(toward[9]) * 10), keepsLegsApart)?.[9]
     ).toBeCloseTo(Math.sign(toward[9]) * 10, 4)
   })
 
   it('judges the dragged joint within its travel, as the robot holds it', () => {
     const stand = Array.from(robot.standPose())
-    expect(draggedPose(stand, urdfJointOf(3), rad(80), keepsLegsApart)?.[3]).toBeCloseTo(
+    expect(draggedPose(travel, stand, urdfJointOf(3), rad(80), keepsLegsApart)?.[3]).toBeCloseTo(
       JOINT_LIMIT_DEG[1][0],
       4
     )

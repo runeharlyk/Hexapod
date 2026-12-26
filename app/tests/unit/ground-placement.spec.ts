@@ -13,6 +13,7 @@ import {
   ShownRobot,
   type Placement
 } from '../../src/lib/ground-placement'
+import { FIRST_ROBOT } from '../../src/lib/robot-design'
 import { loadAnimationEngine, type AnimationEngine } from '../../src/lib/animation/engine'
 import { firmwareInverseKinematics } from './firmware-ik'
 
@@ -168,7 +169,7 @@ describe('the view places the robot by its link', () => {
   const onTiltedGround = () => firmwareInverseKinematics(engine, body({ omega: 0.2, phi: -0.15 }))
 
   it('tilts a linked robot by its IMU before it has sent any angles', () => {
-    const view = new ShownRobot(kinematics)
+    const view = new ShownRobot(FIRST_ROBOT)
     view.show(stand())
     view.link(true)
     view.measure(NOSE_DOWN)
@@ -180,7 +181,7 @@ describe('the view places the robot by its link', () => {
   })
 
   it('stands an unlinked robot on the ground under its feet, whatever the last reading', () => {
-    const view = new ShownRobot(kinematics)
+    const view = new ShownRobot(FIRST_ROBOT)
     view.link(true)
     view.measure(NOSE_DOWN)
     view.link(false)
@@ -190,7 +191,7 @@ describe('the view places the robot by its link', () => {
   })
 
   it('stands the animation preview on the ground under its feet while linked', () => {
-    const view = new ShownRobot(kinematics)
+    const view = new ShownRobot(FIRST_ROBOT)
     view.link(true)
     view.measure(NOSE_DOWN)
     view.show(stand())

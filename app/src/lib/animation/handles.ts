@@ -3,7 +3,7 @@ import { DEFAULT_FEET, type Vec3 } from './model'
 // A body-frame point (x, y, z) is drawn at scene (y, z, x), as model-frame.ts orients the URDF model. The scene
 // origin is the body origin of a zero pose, lowered to the ground plane by the stance height, so a default stance
 // foot rests on the ground as the rendered robot does.
-const MM_PER_UNIT = 12
+export const MM_PER_UNIT = 12
 const GROUND_Z = DEFAULT_FEET[0][2]
 
 export const HANDLE_NEUTRAL = 0xffcc00

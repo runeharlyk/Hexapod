@@ -3,6 +3,7 @@ import { MotionModes, urdfJointOrder } from '#lib/motion.ts'
 import { JointAngleData } from '#lib/platform_shared/message.ts'
 import { mode } from '#lib/robot/state.ts'
 import { drivesSimulation } from '#lib/stores/drive.ts'
+import type { RobotDesign } from '#lib/robot-design.ts'
 import { isLinked } from '#lib/stores/link.ts'
 import { dataBroker } from '#lib/transport/databroker.ts'
 
@@ -11,27 +12,11 @@ const URDF_SERVOS = urdfJointOrder(Array.from({ length: 18 }, (_, servo) => serv
 /** The firmware servo whose angle the 3D view draws on the URDF model's joint `index`: urdfJointOrder's inverse. */
 export const servoOfUrdfJoint = (index: number) => URDF_SERVOS[index]
 
-/**
- * Each leg's joint travel in degrees, coxa, femur and tibia per leg: a copy of the firmware's kinematics.h
- * JOINT_LIMIT_DEG, which tests/unit/joint-drive.spec.ts keeps equal to it. A corner coxa turns 90 degrees, its servo's
- * travel, a middle coxa 45, short of its servo connections meeting the body; the robot holds each coxa within its own
- * calibration's safe pulses as well. The URDF model's limits are this travel or wider, which the test checks for every
- * joint; the femur's reaches down to -152.8.
- */
-export const JOINT_LIMIT_DEG = [
-  [90, 90, 149],
-  [45, 90, 149],
-  [90, 90, 149],
-  [90, 90, 149],
-  [45, 90, 149],
-  [90, 90, 149]
-] as const
-
 /** The URDF joint `index` at `radians`, held within the travel of the servo it drives, as the firmware holds it. */
-export const withinTravel = (index: number, radians: number) => {
+export const withinTravel = (travel: RobotDesign['travel'], index: number, radians: number) => {
   const servo = servoOfUrdfJoint(index)
-  const limit = (JOINT_LIMIT_DEG[Math.floor(servo / 3)][servo % 3] * Math.PI) / 180
-  return Math.min(limit, Math.max(-limit, radians))
+  const [from, to] = travel[Math.floor(servo / 3)][servo % 3]
+  return Math.min((to * Math.PI) / 180, Math.max((from * Math.PI) / 180, radians))
 }
 
 /** Whether moving between two poses of 18 joint angles in degrees, in the firmware's order, keeps the legs apart. */
@@ -44,13 +29,14 @@ export type KeepsLegsApart = (fromDeg: readonly number[], toDeg: readonly number
  * so the model keeps the joint where it is and nothing is sent.
  */
 export const draggedPose = (
+  travel: RobotDesign['travel'],
   drawnDeg: readonly number[],
   index: number,
   radians: number,
   keepsLegsApart: KeepsLegsApart
 ): number[] | null => {
   const pose = [...drawnDeg]
-  pose[servoOfUrdfJoint(index)] = (withinTravel(index, radians) * 180) / Math.PI
+  pose[servoOfUrdfJoint(index)] = (withinTravel(travel, index, radians) * 180) / Math.PI
   return keepsLegsApart(drawnDeg, pose) ? pose : null
 }
 

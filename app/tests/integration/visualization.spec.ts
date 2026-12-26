@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { AnglesData, Message, ModeData, ModesEnum } from '../../src/lib/platform_shared/message'
 import { MotionModes, modeToWire } from '../../src/lib/motion'
 import { FakeRobot, serveRobot } from '../fake-robot/playwright'
+import { STOCK } from '../fake-robot/stock'
 
 const base = process.env.BASE_PATH ?? ''
 
@@ -80,4 +81,30 @@ test('the 3D view draws only while what it shows changes', async ({ page }) => {
   robot.set(AnglesData, AnglesData.create({ angles: Array(18).fill(30) }))
   await expect.poll(() => draws(page)).toBeGreaterThan(settled)
   await expect.poll(() => drawsWithin(page, 1000), { timeout: 15_000 }).toBe(0)
+})
+
+test('the 3D view draws the robot the link reaches', async ({ page }) => {
+  const robot = new FakeRobot()
+  robot.set(ModeData, ModeData.create({ mode: ModesEnum.STAND }))
+  robot.set(AnglesData, AnglesData.create({ angles: Array(18).fill(10) }))
+  robot.respond('featuresDataRequest', () => ({
+    featuresDataResponse: { ...STOCK.features, builtTarget: 'main-board' }
+  }))
+  await serveRobot(page, robot)
+  await page.addInitScript(() =>
+    localStorage.setItem('selected_view', JSON.stringify('3D representation'))
+  )
+  const parts: string[] = []
+  page.on('response', response => {
+    const part = response.url().match(/main-board\/(.+)$/)
+    if (part && response.ok()) parts.push(part[1])
+  })
+
+  await page.goto(`${base}/controller`)
+  const canvas = page.locator('canvas[data-robot="main-board"]')
+  await expect(canvas).toBeVisible()
+  await expect(canvas).toHaveAttribute('data-pose', 'reported')
+  expect(parts).toContain('tibia_long.stl')
+  // Its motion is not the first robot's, which is all the app can run.
+  await expect(canvas).not.toHaveAttribute('data-virtual-robot')
 })

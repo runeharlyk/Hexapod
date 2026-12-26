@@ -3,10 +3,12 @@ walking by itself, and measures them against the truth. Everything is simulated:
 
     python room_run.py                       # every case, 5 seeds each
     python room_run.py --case glass --seeds 2 --goals 1
+    python room_run.py --board MAIN_BOARD    # with the new robot, its legs and its walk
     python room_run.py --table               # the results so far
     python room_run.py --scan-ms 150         # with a processor that takes so long over a scan
 
-Each run is a process of its own and leaves runs/rooms/<case>_<seed>.json and .png. A finished run is not run again
+Each run is a process of its own and leaves <case>_<seed>.json and .png in runs/rooms, or in
+runs/rooms_main_board. A finished run is not run again
 unless the firmware's library or the simulation has changed since, or with --fresh.
 """
 import argparse
@@ -25,11 +27,13 @@ from tqdm import tqdm
 from src.sim import room, room_walk, virtual_robot
 from src.sim.firmware_loop import FirmwareLoop
 from src.sim.room import Box, Errors, Person, RoomSim, legs, walls
-from src.sim.room_walk import CELL_M, End, Map, RoomWalk, Shape, Tracking, Walk
+from src.sim.room_walk import CELL_M, End, Map, RoomWalk, Tracking, Walk
 
-OUT = Path(__file__).parent / "runs" / "rooms"
+RUNS = Path(__file__).parent / "runs"
+OUTS = {virtual_robot.FIRST_ROBOT: RUNS / "rooms", virtual_robot.MAIN_BOARD: RUNS / "rooms_main_board"}
 
-TRI_GATE = 0
+TRI_GATE, WALK = 0, 6  # GaitEnum
+GAITS = {virtual_robot.FIRST_ROBOT: TRI_GATE, virtual_robot.MAIN_BOARD: WALK}  # that a robot starts in
 FORWARD, TURN = 0, 2  # GoalKind
 SETTLING, RUNNING = 1, 2  # GoalState
 SPEED = 1.0  # share of the gait's top speed
@@ -38,7 +42,9 @@ SCAN_MS = 50.0  # that the task takes over a scan, an estimate for the S3
 HEARD_S = 0.5  # between two signs of life of the app
 GOAL_PATIENCE = 120.0  # s for one goal
 LOOKING_PATIENCE = 600.0  # where it looks at every floor first
-LOOK_ROUND = 4.0  # s that it stands before the first goal, for the map to fill
+LOOK_ROUND = 4.0  # s that it stands before the first goal, once it is up, for the map to fill
+UP_RAD = math.radians(3)  # of every joint from its place in the stand; levelling the body takes up to 1.4
+UP_PATIENCE = 8.0  # s
 LIFT = 0.4  # m
 CARRY_S = 3.0
 
@@ -191,22 +197,24 @@ class Result:
 
 
 class Run:
-    def __init__(self, name: str, seed: int, goals: int | None = None, scan_ms: float = SCAN_MS):
+    def __init__(self, name: str, seed: int, goals: int | None = None, scan_ms: float = SCAN_MS,
+                 board: str = virtual_robot.FIRST_ROBOT):
         self.case = CASES[name]
         self.rng = np.random.default_rng([seed, *name.encode()])
         self.errors = Errors.draw(self.rng, self.case.friction)
         self.sim = RoomSim(self.case.boxes, self.case.person, self.errors, self.rng, self.case.ground_sensor,
-                           self.case.lower_floor)
+                           self.case.lower_floor, board)
         self.sim.start(*self.case.start, self.rng.uniform(-math.pi, math.pi))
-        self.loop = FirmwareLoop(self.sim, TRI_GATE)
-        self.nav = RoomWalk(Shape(lidar=tuple(room.LIDAR_AT), ground_sensor=self.case.ground_sensor))
+        self.board, self.gait = board, GAITS[board]
+        self.loop = FirmwareLoop(self.sim, self.gait, board)
+        self.nav = RoomWalk(room.LIDAR_AT, self.case.ground_sensor, board)
         self.nav.set_no_open_stairs(self.case.no_open_stairs)
         self.patience = LOOKING_PATIENCE if self.case.ground_sensor and not self.case.no_open_stairs else GOAL_PATIENCE
         self.upper_floor = np.array([(b.x0, b.y0, b.x1, b.y1) for b in self.case.boxes
                                      if self.case.lower_floor and b.kind == "floor"])
         self.scan_s = scan_ms / 1000
         self.next_step = self.next_heard = 0.0
-        self.result = Result(name, seed, build_of(scan_ms))
+        self.result = Result(name, seed, build_of(scan_ms, board))
         self.goals = self.case.goals[:goals]
         self.history: list[tuple[float, float, float, float]] = []  # the truth: s, x, y, yaw
         self.track: list[tuple[float, ...]] = []  # s, then the truth and the estimate in the map's frame
@@ -220,12 +228,22 @@ class Run:
 
     def go(self) -> Result:
         self.loop.stand()
-        while self.now() < LOOK_ROUND:
+        self.await_rise()
+        up = self.now()
+        while self.now() < up + LOOK_ROUND:
             self.tick()
         for number, goal in enumerate(self.goals):
             self.head_for(number, goal)
         self.finish()
         return self.result
+
+    def await_rise(self) -> None:
+        """The new robot stands up slowly (stand_up.h); the first one stands at once."""
+        while (self.board != virtual_robot.FIRST_ROBOT
+               and np.abs(np.radians(self.loop.robot.servo_angles()) - self.sim.stand_pose).max() > UP_RAD):
+            if self.now() > UP_PATIENCE:
+                raise RuntimeError(f"the robot is not up after {UP_PATIENCE} s")
+            self.tick()
 
     def head_for(self, number: int, goal: tuple[float, float]) -> None:
         carry = self.case.carry if self.case.carry and self.case.carry.goal == number else None
@@ -265,7 +283,7 @@ class Run:
         dx, dy = goal[0] - x, goal[1] - y
         turn = math.remainder(math.atan2(-dx, dy) - yaw, 2 * math.pi)
         for kind, distance, angle in ((TURN, 0, turn), (FORWARD, math.hypot(dx, dy), 0)):
-            status = self.loop.goal_move(kind, distance, angle, 0, SPEED, TRI_GATE, 0, 0, 0, 0)
+            status = self.loop.goal_move(kind, distance, angle, 0, SPEED, self.gait, 0, 0, 0, 0)
             if status != 202:
                 raise RuntimeError(f"the firmware answered a goal move with {status}")
             self.tick()
@@ -420,15 +438,14 @@ class Run:
         plt.close(fig)
 
 
-def build_of(scan_ms: float) -> str:
+def build_of(scan_ms: float, board: str) -> str:
     """Tells results apart by the code that made them and the processor it ran on."""
-    library = virtual_robot.LIBRARIES[virtual_robot.FIRST_ROBOT]
-    files = [library, Path(room.__file__), Path(room_walk.__file__), Path(__file__)]
+    files = [virtual_robot.LIBRARIES[board], room.MODELS[board], Path(room.__file__), Path(room_walk.__file__), Path(__file__)]
     return hashlib.sha256(b"".join(f.read_bytes() for f in files) + str(scan_ms).encode()).hexdigest()[:12]
 
 
-def run(name: str, seed: int, goals: int | None, scan_ms: float, out: Path) -> dict:
-    one = Run(name, seed, goals, scan_ms)
+def run(name: str, seed: int, goals: int | None, scan_ms: float, board: str, out: Path) -> dict:
+    one = Run(name, seed, goals, scan_ms, board)
     result = asdict(one.go())
     result["errors"] = asdict(one.errors)
     one.draw(out / f"{name}_{seed}.png")
@@ -476,13 +493,15 @@ def main() -> int:
     parser.add_argument("--limit", type=int, help="only the first so many runs")
     parser.add_argument("--scan-ms", type=float, default=SCAN_MS, help="that the mapping's task takes over a scan")
     parser.add_argument("--jobs", type=int, default=min(12, os.cpu_count() or 1))
-    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--board", choices=room.MODELS, default=virtual_robot.FIRST_ROBOT, help="the robot by its board")
+    parser.add_argument("--out", type=Path, help="default: a folder of runs/ for each robot")
     parser.add_argument("--fresh", action="store_true", help="run again what is there already")
     parser.add_argument("--table", action="store_true", help="only print what is there")
     args = parser.parse_args()
+    args.out = args.out or OUTS[args.board]
     args.out.mkdir(parents=True, exist_ok=True)
-    virtual_robot.native_library()  # built once, before the processes load it
-    build = build_of(args.scan_ms)
+    virtual_robot.native_library(args.board)  # built once, before the processes load it
+    build = build_of(args.scan_ms, args.board)
     wanted = [(name, seed) for seed in range(args.seeds) for name in args.case or CASES][:args.limit]
     done = [json.loads(p.read_text()) for name, seed in wanted
             if (p := args.out / f"{name}_{seed}.json").exists() and not args.fresh]
@@ -492,7 +511,7 @@ def main() -> int:
     todo = [] if args.table else [w for w in wanted if w not in ready]
     failed = 0
     with ProcessPoolExecutor(args.jobs, max_tasks_per_child=1) as pool:
-        futures = {pool.submit(run, name, seed, args.goals, args.scan_ms, args.out): (name, seed) for name, seed in todo}
+        futures = {pool.submit(run, name, seed, args.goals, args.scan_ms, args.board, args.out): (name, seed) for name, seed in todo}
         for future in tqdm(as_completed(futures), total=len(futures), disable=not futures):
             try:
                 done.append(future.result())

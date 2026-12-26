@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Servo } from '#lib/platform_shared/api.ts'
-  import { config } from '#lib/components/config.ts'
+  import { robotDesign } from '#lib/robot-design.ts'
   import {
     JOINT_NAMES,
     LEG_NAMES,
@@ -30,23 +30,28 @@
   const ahead = $derived(calibrationLeg(servos, servoId, pwm + PWM_STEP))
   const reference = $derived(referenceLeg(servos, selected.leg))
 
-  const reach =
+  const config = $derived($robotDesign.legs)
+  const reach = $derived(
     config.legRootToJoint1 +
-    config.legJoint1ToJoint2 +
-    config.legJoint2ToJoint3 +
-    config.legJoint3ToTip
-  const bodyReach = Math.max(...config.legMountX.map((x, i) => Math.hypot(x, config.legMountY[i])))
+      config.legJoint1ToJoint2 +
+      config.legJoint2ToJoint3 +
+      config.legJoint3ToTip
+  )
+  const bodyReach = $derived(
+    Math.max(...config.legMountX.map((x, i) => Math.hypot(x, config.legMountY[i])))
+  )
   // Wide enough for a leg reaching out level to its knee; only an opened knee can draw past it.
-  const topSpan =
+  const topSpan = $derived(
     1.1 * (bodyReach + config.legRootToJoint1 + config.legJoint1ToJoint2 + config.legJoint2ToJoint3)
-  const topViewBox = `${-topSpan} ${-topSpan} ${2 * topSpan} ${2 * topSpan}`
-  const sideReach = config.legJoint2ToJoint3 + config.legJoint3ToTip
+  )
+  const topViewBox = $derived(`${-topSpan} ${-topSpan} ${2 * topSpan} ${2 * topSpan}`)
+  const sideReach = $derived(config.legJoint2ToJoint3 + config.legJoint3ToTip)
   // Both views draw at about the same width on the page, so equal pixel strokes are a fixed share of each view.
-  const topStroke = (2 * topSpan) / 120
-  const sideStroke = (1.3 * reach) / 120
+  const topStroke = $derived((2 * topSpan) / 120)
+  const sideStroke = $derived((1.3 * reach) / 120)
   // From a knee raised as high as the femur reaches down to a foot straight below it.
-  const sideTop = -1.1 * config.legJoint2ToJoint3
-  const sideHeight = 1.05 * sideReach - sideTop
+  const sideTop = $derived(-1.1 * config.legJoint2ToJoint3)
+  const sideHeight = $derived(1.05 * sideReach - sideTop)
 
   const side = $derived(outwardSide(config, selected.leg))
   const sideViewBox = $derived(
@@ -80,8 +85,8 @@
     }
   }
 
-  const body = polyline(
-    [0, 1, 2, 5, 4, 3].map(i => top([config.legMountX[i], config.legMountY[i]]))
+  const body = $derived(
+    polyline([0, 1, 2, 5, 4, 3].map(i => top([config.legMountX[i], config.legMountY[i]])))
   )
 
   const topNow = $derived(topLeg(selected.leg, now))

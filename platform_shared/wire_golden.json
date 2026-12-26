@@ -560,7 +560,8 @@
    "mdns": "7 bool",
    "firmware_elf_sha256": "8 string",
    "settings_topics": "9 bool",
-   "robot_id": "10 string"
+   "robot_id": "10 string",
+   "built_target": "11 string"
   },
   "socket_message.GaitData": {
    "gait": "1 socket_message.GaitEnum"

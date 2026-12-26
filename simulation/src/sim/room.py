@@ -18,6 +18,7 @@ import mujoco
 import numpy as np
 
 from src.sim.mj_runtime import MODEL_PATH, HexapodSim
+from src.sim.virtual_robot import FIRST_ROBOT, MAIN_BOARD
 
 POINTS = 12  # a packet
 POINT_S = 1 / 5000
@@ -26,7 +27,11 @@ LIDAR_RANGE = 12.0
 GLASS_SEEN_COS = math.cos(math.radians(5))  # glass returns the beam only this near to square on
 WALL_HEIGHT = 2.5
 
-# The present model has no lidar. The new robot carries it 80 mm above the femur axes and 50 mm behind the middle.
+MODELS = {FIRST_ROBOT: Path(MODEL_PATH), MAIN_BOARD: Path(MODEL_PATH).with_name("model_main_board.xml")}
+# The joints of a leg of the new robot as it stands, in deg (new_legs::STANCE).
+NEW_LEG_STANDS = (0, 25, -115)
+
+# The first robot's model has no lidar. The new robot carries it 80 mm above the femur axes and 50 mm behind the middle.
 LIDAR_AT = np.array([0.0, -0.05, 0.08])
 
 # The ground sensor in the middle of the new body's front wall (GroundMount in firmware/include/mapping/ground_look.h).
@@ -121,8 +126,8 @@ def rotation(roll: float, pitch: float, yaw: float) -> np.ndarray:
     return matrix.reshape(3, 3)
 
 
-def _scene(boxes: list[Box], person: Person | None, lower_floor: float) -> str:
-    spec = mujoco.MjSpec.from_file(MODEL_PATH)
+def _scene(board: str, boxes: list[Box], person: Person | None, lower_floor: float) -> str:
+    spec = mujoco.MjSpec.from_file(str(MODELS[board]))
     spec.geom("ground").pos = [0, 0, lower_floor]
     colours = {"solid": [0.6, 0.5, 0.4, 1], "glass": [0.5, 0.7, 0.9, 0.3], "black": [0.05, 0.05, 0.05, 1],
                "floor": [0.7, 0.7, 0.7, 1], "dark floor": [0.3, 0.2, 0.1, 1]}
@@ -144,10 +149,11 @@ class RoomSim(HexapodSim):
     `lower_floor` the robot's own floor is the boxes of that kind, and the model's lies so high beneath it."""
 
     def __init__(self, boxes: list[Box], person: Person | None, errors: Errors, rng: np.random.Generator,
-                 ground_sensor: bool = False, lower_floor: float = 0.0):
+                 ground_sensor: bool = False, lower_floor: float = 0.0, board: str = FIRST_ROBOT):
+        self._board = board
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "room.xml"
-            path.write_text(_scene(boxes, person, lower_floor))
+            path.write_text(_scene(board, boxes, person, lower_floor))
             super().__init__(str(path))
         self.errors, self.person, self._rng, self.ground_sensor = errors, person, rng, ground_sensor
         self.model.geom_friction[self.foot_geom_ids, 0] = errors.foot_friction
@@ -163,6 +169,10 @@ class RoomSim(HexapodSim):
         self._person_at, self._person_from = 0.0, 0
         self.packets: list[Packet] = []
         self.looks: list[Look] = []
+
+    @property
+    def stand_pose(self) -> np.ndarray:
+        return super().stand_pose if self._board == FIRST_ROBOT else np.radians(NEW_LEG_STANDS * 6)
 
     def start(self, x: float, y: float, yaw: float) -> None:
         self.reset_to_stand()
@@ -227,16 +237,18 @@ class RoomSim(HexapodSim):
     def _cast(self, origin: np.ndarray, along: np.ndarray, reach: float, glass_seen_cos: float = GLASS_SEEN_COS):
         """How far each beam goes, what it meets, -1 for nothing, and the cosine it meets it at. Glass is gone through
         unless met as square on as that."""
+        # The body carries the sensors, and the new one's shape holds the lidar.
         count = len(along)
         geom, way, normal = np.full(count, -1, np.int32), np.zeros(count), np.zeros(3 * count)
-        mujoco.mj_multiRay(self.model, self.data, origin, along.ravel(), None, True, -1, geom, way, normal, count, reach)
+        mujoco.mj_multiRay(self.model, self.data, origin, along.ravel(), None, True, self._base, geom, way, normal, count, reach)
         way[geom < 0] = reach
         square = np.abs(np.einsum("ij,ij->i", normal.reshape(-1, 3), along))
         for i in np.nonzero((geom >= 0) & self._glass[geom] & (square < glass_seen_cos))[0]:
             hit, faces = np.array([-1], np.int32), np.zeros(3)
             while way[i] < reach:
                 start = way[i] + 1e-4
-                more = mujoco.mj_ray(self.model, self.data, origin + start * along[i], along[i], None, True, -1, hit, faces)
+                more = mujoco.mj_ray(self.model, self.data, origin + start * along[i], along[i], None, True,
+                                    self._base, hit, faces)
                 geom[i] = hit[0] if more >= 0 else -1
                 way[i] = min(start + more, reach) if more >= 0 else reach
                 square[i] = abs(faces @ along[i])
