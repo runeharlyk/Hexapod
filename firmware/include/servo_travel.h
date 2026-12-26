@@ -35,6 +35,10 @@ constexpr uint16_t SERVO_SAFE_PULSE_MIN =
     (servo_travel_detail::countsTimesMillion(SERVO_SAFE_PULSE_MIN_US) + 999999) / 1000000;
 constexpr uint16_t SERVO_SAFE_PULSE_MAX = servo_travel_detail::countsTimesMillion(SERVO_SAFE_PULSE_MAX_US) / 1000000;
 
+// The joint angle whose pulse is a servo's calibrated centre: ServoController::toPwm's inverse there, the calibration's
+// centre angle negated, less the tibia's square knee.
+constexpr float angleAtCentre(int servo, float centerAngle) { return -centerAngle - (servo % 3 == 2 ? 90.0f : 0.0f); }
+
 // The angles of leg `leg`'s coxa whose pulses lie within the safe span, through ServoController::toPwm's
 // pwm = (angle + centerAngle) * direction * conversion + centerPwm, and within the leg's JOINT_LIMIT_DEG. Each side
 // apart: a calibrated centre off the nominal 1.5 ms leaves the coxa more travel one way than the other.

@@ -40,7 +40,7 @@ class Bq25887 {
         {0x01, 0xFF, 0x40 | MOST_CHARGE_MA / 50}, // bit 6 is the ILIM pin's cap of 2.5 A
         {0x02, 0xFF, 0x84},                       // the supply's lowest voltage, and the battery's load off
         {0x04, 0xFF, 0x22},                       // precharge and end of charge 150 mA
-        {0x05, 0xFF, 0x9D},                       // watchdog 40 s, safety timer 12 h
+        {0x05, 0xFF, 0x9D},                       // watchdog 40 s, safety timer 12 to 24 h
         {0x06, 0xF7, 0x75},                       // bit 3 is charging itself
         {0x08, 0x1F, 0x0D},                       // 8.0 V when warm, 20 % of the current when cool
         {0x2A, 0xC0, 0xC0},                       // balancing on

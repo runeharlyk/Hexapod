@@ -311,6 +311,139 @@ void test_a_pack_that_was_full_after_the_timer_is_charged_again_once_it_is_lower
     TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 7.9f));
 }
 
+// The chip's own timer besides, as SLUSD89B, 8.3.4.6, has it: 12 h, counted at half the rate while the input is limited
+// and from nothing after each stop.
+struct TimedChip {
+    int halfSeconds = 0;
+    bool inputLimited = false;
+
+    TimedChip() {
+        rig->chip.bus.writeOverride = [this](uint8_t, uint8_t reg, const uint8_t* data,
+                                             size_t len) -> std::optional<esp_err_t> {
+            Chip& chip = rig->chip;
+            std::copy_n(data, len, &chip.at(reg));
+            if (!chip.charges()) {
+                halfSeconds = 0;
+                chip.at(0x0E) &= ~0x10;
+            }
+            return ESP_OK;
+        };
+    }
+
+    // The first state other than `state`, or `state` when the time is over; `seconds` counts those before it.
+    ChargeState hold(ChargeState state, int most, int& seconds, float volts = VOLTS) {
+        for (seconds = 0; seconds < most; seconds++) {
+            if (rig->chip.charges()) halfSeconds += inputLimited ? 1 : 2;
+            if (halfSeconds >= 24 * 3600) rig->chip.at(0x0E) |= 0x10;
+            const ChargeState now = rig->poll(1500, true, volts);
+            rig->chip.bus.writes.clear();
+            if (now != state) return now;
+        }
+        return state;
+    }
+};
+
+// A setting that has to be written again and a pack check stop the charge, which starts the chip's timer from nothing.
+void test_a_charge_ends_after_twelve_hours_however_often_it_was_stopped() {
+    for (const int everyS : {1800, 3600, 11 * 3600}) {
+        for (const bool byCheck : {false, true}) {
+            rig = std::make_unique<Rig>();
+            TimedChip timed;
+            rig->settled();
+            PackCheck<Bq25887> check(rig->charger);
+            int charged = 0, seconds = 0;
+            ChargeState state = ChargeState::CHARGING;
+            while (state == ChargeState::CHARGING && charged < 30 * 3600) {
+                state = timed.hold(ChargeState::CHARGING, everyS, seconds);
+                charged += seconds;
+                if (byCheck) {
+                    check.start(rig->nowMs);
+                    rig->nowMs += 1000;
+                    check.step(VOLTS, rig->nowMs);
+                } else {
+                    rig->chip.at(0x04) ^= 0x01;
+                }
+            }
+            TEST_ASSERT_EQUAL(ChargeState::TIMER, state);
+            TEST_ASSERT_INT_WITHIN(60, 12 * 3600, charged);
+            TEST_ASSERT_FALSE(rig->chip.charges());
+        }
+    }
+}
+
+void test_a_charge_from_a_limited_input_ends_after_twelve_hours_too() {
+    TimedChip timed;
+    timed.inputLimited = true;
+    rig->settled();
+    int charged = 0;
+    TEST_ASSERT_EQUAL(ChargeState::TIMER, timed.hold(ChargeState::CHARGING, 30 * 3600, charged));
+    TEST_ASSERT_INT_WITHIN(60, 12 * 3600, charged);
+}
+
+// The time ends with the plug or with a charge the chip has ended, and stands still while nothing charges.
+void test_only_the_time_a_pack_charges_is_counted_and_a_full_one_starts_anew() {
+    TimedChip timed;
+    rig->settled();
+    int seconds = 0;
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, timed.hold(ChargeState::CHARGING, 11 * 3600, seconds));
+    for (int i = 0; i < 24 * 3600; i++) TEST_ASSERT_EQUAL(ChargeState::NO_PACK, rig->poll(500, false));
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, timed.hold(ChargeState::CHARGING, 1500, seconds));
+    rig->chip.at(0x0B) = 0x00; // it waits, for a stronger supply or a warmer pack
+    timed.halfSeconds = INT32_MIN / 2;
+    TEST_ASSERT_EQUAL(ChargeState::NOT_NOW, timed.hold(ChargeState::NOT_NOW, 24 * 3600, seconds));
+    timed.halfSeconds = 0;
+    rig->chip.at(0x0B) = 0x03;
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, timed.hold(ChargeState::CHARGING, 1500, seconds));
+
+    rig->chip.at(0x0B) = 0x06; // done
+    timed.halfSeconds = INT32_MIN / 2;
+    TEST_ASSERT_EQUAL(ChargeState::TOPPING_UP, timed.hold(ChargeState::TOPPING_UP, 24 * 3600, seconds, 8.2f));
+    timed.halfSeconds = 0;
+    rig->chip.at(0x0B) = 0x03;
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, timed.hold(ChargeState::CHARGING, 11 * 3600, seconds));
+
+    rig->chip.at(0x0C) = 0x00;
+    TEST_ASSERT_EQUAL(ChargeState::UNPLUGGED, rig->poll());
+    rig->chip.plugIn();
+    timed.halfSeconds = 0;
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, timed.hold(ChargeState::CHARGING, 11 * 3600, seconds));
+}
+
+// The logic's current hides the end of the charge from the chip, so a full pack uses up its time too.
+void test_a_pack_that_was_full_when_its_time_was_over_gets_another_twelve_hours() {
+    TimedChip timed;
+    rig->settled();
+    int seconds = 0;
+    for (int charge = 0; charge < 2; charge++) {
+        TEST_ASSERT_EQUAL(ChargeState::TIMER, timed.hold(ChargeState::CHARGING, 13 * 3600, seconds, 8.2f));
+        TEST_ASSERT_INT_WITHIN(60, 12 * 3600, seconds);
+        TEST_ASSERT_EQUAL(ChargeState::TIMER, timed.hold(ChargeState::TIMER, 3600, seconds, 8.1f));
+        TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll(1500, true, 7.9f));
+    }
+}
+
+// A silent chip may charge on.
+void test_the_time_a_chip_does_not_answer_is_counted() {
+    TimedChip timed;
+    rig->settled();
+    int seconds = 0;
+    TEST_ASSERT_EQUAL(ChargeState::CHARGING, timed.hold(ChargeState::CHARGING, 7 * 3600, seconds));
+    rig->chip.bus.absent.insert(ADDR);
+    TEST_ASSERT_EQUAL(ChargeState::SETTINGS, timed.hold(ChargeState::SETTINGS, 6 * 3600, seconds));
+    rig->chip.bus.absent.clear();
+    rig->chip.at(0x0E) &= ~0x10;
+    TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll());
+}
+
+// Under charge a pack reads higher than it is.
+void test_only_a_pack_at_rest_proves_that_it_is_full() {
+    clearsItsTimerWhenStopped(rig->chip);
+    rig->settled();
+    rig->chip.at(0x0E) = 0x10;
+    TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 8.1f));
+    for (int i = 0; i < 20; i++) TEST_ASSERT_EQUAL(ChargeState::TIMER, rig->poll(1500, true, 7.9f));
+}
+
 // The power task's seconds on a strong port, with a pack that holds its net up only once its protector has woken: a
 // check at the plug and every 10 s until the pack is proven, each of which stops the charge.
 struct CutOffPack {
@@ -354,6 +487,7 @@ void test_a_pack_that_never_shows_itself_is_charged_two_hours_in_all() {
     rig->chip.plugIn();
     rig->poll();
     CutOffPack again;
+    again.second = pack.second;
     TEST_ASSERT_EQUAL(ChargeState::CHARGING, again.pass(7100));
     TEST_ASSERT_EQUAL(ChargeState::PACK_TIMER, again.pass(200));
 }
@@ -369,13 +503,16 @@ void test_a_pack_its_protector_cut_off_wakes_within_the_two_hours_and_charges_on
     TEST_ASSERT_TRUE(rig->chip.charges());
 }
 
-// Neither a weak port, on which an unproven pack is not charged, nor a robot that runs no pack checks spends the time:
-// there the chip's own timers run.
-void test_only_the_charge_of_a_pack_the_checks_do_not_find_is_counted() {
+// A weak port, on which an unproven pack is not charged, does not spend the time; a robot that runs no pack checks,
+// since it cannot watch its battery or its overload alarm, does.
+void test_the_charge_of_every_pack_that_is_not_proven_is_counted() {
     rig->settled();
     for (int i = 0; i < 8000; i++) TEST_ASSERT_EQUAL(ChargeState::NO_PACK, rig->poll(500, false, 0.4f, Pack::UNPROVEN));
-    for (int i = 0; i < 8000; i++) TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll(2500, true, 0, Pack::UNCHECKED));
-    TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll(2500, true, 0.4f, Pack::UNPROVEN));
+    for (int i = 0; i < 7100; i++) TEST_ASSERT_EQUAL(ChargeState::CHARGING, rig->poll(2500, true, 0, Pack::UNCHECKED));
+    for (int i = 0; i < 200; i++) rig->poll(2500, true, 0, Pack::UNCHECKED);
+    TEST_ASSERT_EQUAL(ChargeState::PACK_TIMER, rig->poll(2500, true, 0, Pack::UNCHECKED));
+    TEST_ASSERT_FALSE(rig->chip.charges());
+    TEST_ASSERT_EQUAL(ChargeState::PACK_TIMER, rig->poll(2500, true, 0.4f, Pack::UNPROVEN));
 }
 
 void test_the_state_says_why_it_does_not_charge() {
@@ -490,9 +627,15 @@ int main(int, char**) {
     RUN_TEST(test_a_pack_check_leaves_the_charge_to_be_allowed_again);
     RUN_TEST(test_a_pack_that_never_filled_is_not_charged_again_after_the_timer);
     RUN_TEST(test_a_pack_that_was_full_after_the_timer_is_charged_again_once_it_is_lower);
+    RUN_TEST(test_a_charge_ends_after_twelve_hours_however_often_it_was_stopped);
+    RUN_TEST(test_a_charge_from_a_limited_input_ends_after_twelve_hours_too);
+    RUN_TEST(test_only_the_time_a_pack_charges_is_counted_and_a_full_one_starts_anew);
+    RUN_TEST(test_a_pack_that_was_full_when_its_time_was_over_gets_another_twelve_hours);
+    RUN_TEST(test_the_time_a_chip_does_not_answer_is_counted);
+    RUN_TEST(test_only_a_pack_at_rest_proves_that_it_is_full);
     RUN_TEST(test_a_pack_that_never_shows_itself_is_charged_two_hours_in_all);
     RUN_TEST(test_a_pack_its_protector_cut_off_wakes_within_the_two_hours_and_charges_on);
-    RUN_TEST(test_only_the_charge_of_a_pack_the_checks_do_not_find_is_counted);
+    RUN_TEST(test_the_charge_of_every_pack_that_is_not_proven_is_counted);
     RUN_TEST(test_the_state_says_why_it_does_not_charge);
     RUN_TEST(test_what_the_port_offers);
     RUN_TEST(test_the_ports_limit_falls_at_once_and_rises_after_equal_readings);
