@@ -59,6 +59,30 @@ test('the servo page shows the power, and turns its switch back when the robot r
   await expect(power).toContainText('Not measured')
 })
 
+test('the switch of the servo page follows the robot through a restart', async ({ page }) => {
+  const robot = stockRobot()
+  robot.set(PowerStatus, POWERED)
+  const link = await serveStockRobot(page, robot)
+  await page.goto(`${base}/peripherals/servo`)
+  await expect(page.getByLabel('Servo power')).toContainText('7.41 V')
+
+  const powered = page.getByLabel('Powered')
+  await powered.check()
+  robot.set(PowerStatus, { ...POWERED, batteryVolts: 7.2 })
+  await expect(page.getByLabel('Servo power')).toContainText('7.20 V')
+  await expect(powered).toBeChecked()
+  robot.set(PowerStatus, { ...POWERED, servosOn: true })
+  await expect(powered).toBeChecked()
+
+  link.cut()
+  robot.set(PowerStatus, { ...POWERED, batteryVolts: 7.35 })
+  await expect(page.getByLabel('Servo power')).toContainText('7.35 V')
+  await expect(powered).not.toBeChecked()
+
+  robot.set(PowerStatus, { ...POWERED, servosOn: true })
+  await expect(powered).toBeChecked()
+})
+
 test('the servo page shows the charge, and what to do when it cannot work', async ({ page }) => {
   const robot = stockRobot()
   const plugged = {

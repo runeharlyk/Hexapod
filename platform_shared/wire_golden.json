@@ -750,7 +750,8 @@
    "leg_milliamps": "6 repeated sint32",
    "charge": "7 socket_message.ChargeState",
    "input_milliamps": "8 uint32",
-   "switch_off_to_charge": "9 bool"
+   "switch_off_to_charge": "9 bool",
+   "servos_on": "10 bool"
   },
   "socket_message.RoomGoal": {
    "x": "1 float",

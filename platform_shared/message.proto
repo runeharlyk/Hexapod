@@ -710,6 +710,7 @@ message PowerStatus {
   ChargeState charge = 7;
   uint32 input_milliamps = 8;  // the most taken from USB, by what the port offers
   bool switch_off_to_charge = 9;  // plugged in, and the battery has not gained for some minutes
+  bool servos_on = 10;            // whether the servos have power now
 }
 
 message Message {
