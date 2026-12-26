@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 // What the app is told of the charge, in the order of socket_message_ChargeState.
 enum class ChargeState : uint8_t {
@@ -10,13 +11,13 @@ enum class ChargeState : uint8_t {
     NOT_NOW,     // plugged in, and yet the charger does not charge: a weak supply, or it has just begun
     NO_PACK,     // none proven, and the port too weak to charge beside the logic it feeds
     TEMPERATURE, // the cells are too cold or too hot, or the thermistor is off
-    TIMER,       // the charge took longer than the charger's 12 h
+    TIMER,       // the pack charged for 12 h and was not full
     FAULT,       // the supply's voltage or the charger's temperature is too high
     SETTINGS,    // the charger does not hold what was written, or does not answer: charging was told to stop
-    PACK_TIMER,  // no pack was proven in the time an unproven one is charged
+    PACK_TIMER,  // the pack charged for 2 h and was not proven
 };
 
-// What the pack check says of the pack; UNCHECKED where none runs.
+// What the pack check says of the pack; UNCHECKED where none runs, which is no proof.
 enum class Pack : uint8_t { PROVEN, UNPROVEN, UNCHECKED };
 
 inline const char* name(ChargeState state) {
@@ -27,7 +28,7 @@ inline const char* name(ChargeState state) {
         case ChargeState::NOT_NOW: return "not charging";
         case ChargeState::NO_PACK: return "no pack to charge";
         case ChargeState::TEMPERATURE: return "the cells' temperature, or no thermistor";
-        case ChargeState::TIMER: return "the charger's timer ran out";
+        case ChargeState::TIMER: return "not full in 12 h of charging";
         case ChargeState::FAULT: return "the supply's voltage or the charger's temperature";
         case ChargeState::SETTINGS: return "the charger does not hold its settings";
         case ChargeState::PACK_TIMER: return "no pack proven in 2 h of charging";
@@ -44,10 +45,13 @@ inline const char* name(ChargeState state) {
 template <typename Charger>
 class ChargeControl {
   public:
-    // A pack that has reached this since the timer ran out is charged again once it is below.
+    // A pack that has reached this at rest since its time was over is charged again once it is below.
     static constexpr float FULL_V = 8.0f;
-    // How long an unproven pack is charged from one plug to the next: the chip's own fixed precharge timer (SLUSD89B,
-    // 8.3.4.6, page 23), counted here because each pack check stops the charge, which clears the chip's.
+    // How long a pack is charged from one plug to the next or until it was full, and how long one that is not proven
+    // from plug to plug: the chip's own safety and precharge timers (SLUSD89B, 8.3.4.6, page 23), counted here because
+    // each stop of the charge, for a pack check or to write a setting, clears the chip's. That one also runs at half
+    // the rate while the input is limited, so it ends an undisturbed charge after 12 to 24 h and is only the backup.
+    static constexpr int64_t CHARGE_MS = 12 * 60 * 60 * 1000;
     static constexpr int64_t UNPROVEN_MS = 2 * 60 * 60 * 1000;
 
     explicit ChargeControl(Charger& charger) : _charger(charger) {}
@@ -55,13 +59,15 @@ class ChargeControl {
     // About once a second, 0 V while the battery cannot be read, and not while the pack check loads the net.
     ChargeState poll(int inputMilliamps, bool allowed, Pack pack, float volts, int64_t nowMs) {
         const auto status = _charger.status();
-        noteUnproven(!status || status->plugged, pack, nowMs);
+        const int64_t charged = _charges ? nowMs - _polledAt : 0;
+        _polledAt = nowMs;
+        noteUnproven(!status || status->plugged, pack, charged);
+        noteTimer(status, volts, charged);
         const bool held = status && settle(*status, inputMilliamps);
-        if (status) noteTimer(*status, volts);
         const bool charges = held && allowed && !_timedOut && !unprovenTooLong();
         const bool switched =
             _charger.charges() == charges || (_charger.setCharging(charges) && _charger.charges() == charges);
-        _chargesUnproven = pack == Pack::UNPROVEN && (charges || !switched);
+        _charges = charges || !switched;
         const bool served = (held || switched) && _charger.serveWatchdog();
         if (!held || !switched || !served) return ChargeState::SETTINGS;
         if (status->fault) return ChargeState::FAULT;
@@ -72,41 +78,49 @@ class ChargeControl {
         if (_timedOut) return ChargeState::TIMER;
         if (!allowed) return ChargeState::NO_PACK;
         switch (status->charging) {
-            case Charger::Charging::TRICKLE:
-            case Charger::Charging::PRECHARGE:
-            case Charger::Charging::FAST: return ChargeState::CHARGING;
-            case Charger::Charging::TAPER:
-            case Charger::Charging::TOP_OFF:
-            case Charger::Charging::DONE: return ChargeState::TOPPING_UP;
+            case Charging::TRICKLE:
+            case Charging::PRECHARGE:
+            case Charging::FAST: return ChargeState::CHARGING;
+            case Charging::TAPER:
+            case Charging::TOP_OFF:
+            case Charging::DONE: return ChargeState::TOPPING_UP;
             default: return ChargeState::NOT_NOW;
         }
     }
 
   private:
+    using Status = typename Charger::Status;
+    using Charging = typename Charger::Charging;
+
     bool unprovenTooLong() const { return _unprovenMs >= UNPROVEN_MS; }
 
-    // The time since the last poll, the check between them included, if that one left an unproven pack charging.
-    void noteUnproven(bool plugged, Pack pack, int64_t nowMs) {
+    // `charged` is the time since the last poll, a check between them included, if that one left the pack charging.
+    void noteUnproven(bool plugged, Pack pack, int64_t charged) {
         if (!plugged)
             _unprovenMs = 0;
-        else if (_chargesUnproven && pack == Pack::UNPROVEN)
-            _unprovenMs += nowMs - _polledAt;
-        _polledAt = nowMs;
+        else if (pack != Pack::PROVEN)
+            _unprovenMs += charged;
     }
 
-    // A pack that is not full when the timer runs out may be faulty, so only pulling the plug lets it charge again.
-    // Kept here, since each stop of the charge, the pack check's too, clears the chip's timer.
-    void noteTimer(const typename Charger::Status& status, float volts) {
-        if (status.timerExpired && !_timedOut) {
-            _timedOut = true;
+    // A pack that is not full when the time is over may be faulty, so only pulling the plug lets it charge again. A
+    // silent chip may charge on.
+    void noteTimer(const std::optional<Status>& status, float volts, int64_t charged) {
+        if (!status || status->charging != Charging::OFF) _chargedMs += charged;
+        if (status && (!status->plugged || status->charging == Charging::DONE)) _chargedMs = 0;
+        if (!_timedOut) {
+            _timedOut = _chargedMs >= CHARGE_MS || (status && status->timerExpired);
             _filled = false;
+            return; // under charge a pack reads higher than it is
         }
         if (volts >= FULL_V) _filled = true;
-        if (!status.plugged || (_filled && volts > 0 && volts < FULL_V)) _timedOut = false;
+        if (status && (!status->plugged || (_filled && volts > 0 && volts < FULL_V))) {
+            _timedOut = false;
+            _chargedMs = 0;
+        }
     }
 
     // Whether the chip holds every setting, those it did not hold written again with charging stopped.
-    bool settle(const typename Charger::Status& status, int inputMilliamps) {
+    bool settle(const Status& status, int inputMilliamps) {
         bool stopped = false;
         const auto holds = [&](const typename Charger::Setting& setting) {
             if (_charger.holds(setting) == true) return true;
@@ -121,9 +135,10 @@ class ChargeControl {
     }
 
     Charger& _charger;
-    int64_t _unprovenMs = 0; // charged since the plug went in
+    int64_t _chargedMs = 0;  // since the plug went in or the pack was full
+    int64_t _unprovenMs = 0; // since the plug went in
     int64_t _polledAt = 0;
-    bool _chargesUnproven = false;
+    bool _charges = false; // as the last poll left it
     bool _timedOut = false;
-    bool _filled = false; // since the timer ran out
+    bool _filled = false; // since the time was over
 };

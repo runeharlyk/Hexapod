@@ -152,7 +152,7 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A board the all-off does not reach is left asleep and counts as a failed write, in the backoff and the tick's telemetry, until a later write reaches it and wakes it so before its own pulses.
   The servo page's switch (`ServoStateData`) wakes the boards or puts them to sleep whatever the mode: it reaches the control task through `MotionInbox`, the only task that writes the cached pulses and the driven servos, which applies it at its next tick before the modes taken with it and publishes the angles with the servos it leaves limp.
   `STAND`, `WALK`, `WALK_NN` and `ANIMATE` write all 18 on their first tick, as a stand-up from `DEACTIVATED` always did.
-  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the servos are switched on one after another, 0.15 s apart (`include/servos_in_turn.h`), which spreads the feet above the floor within 3 s, the feet are set down in 0.6 s, and the body rises over them in 1 s.
+  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the servos are switched on one after another, 0.15 s apart (`include/servos_in_turn.h`), which spreads the feet above the floor within 3 s, the feet are set down in 0.6 s, and the body rises over them in 1.05 s, no faster than the 60 mm/s its height may change at.
   All 18 at once would draw up to 20 times a servo's stall current and trip the overload alarm.
   A servo that goes limp meanwhile starts the stand-up over.
   For the same reason `STAND` and `WALK` change the body's height at 60 mm/s at most, as between the stand and a gait.
@@ -404,6 +404,7 @@ More than eight waiting words are dropped unread, which counts as a FIFO reset f
 The driver computes roll, pitch, yaw and gravity with the MPU6050's formulas (`include/peripherals/imu_angles.h`), so `imu_frame.h` holds for both chips.
 The chip gives x, y and z of the rotation as half-precision numbers and never w, which near half a turn from the heading at the start is almost 0 and lost in their rounding: completed from them alone, the heading is up to 2.5 degrees off there and stands still and jumps.
 So the driver carries w on with the gyro, less a bias it learns against the chip's rotation while the robot hardly turns, and holds it between the bounds that one step of x, y and z leaves.
+After a transfer that failed the heading starts again from the chip's own w, at most 2.5 deg off near half a turn, since the gyro's next reading says nothing of the turn before it.
 On the host, with a gyro bias of 1 deg/s and an error of scale of 1 % (the datasheet's typical is 0.3 %), the heading is then at most 0.6 degrees off and steps by at most 0.2 in turns of 3 and 5 deg/s and 0.4 at 60, level and tilted.
 A robot that rests there for long can drift to those bounds, up to some 4 degrees, without a jump.
 The first second's vectors are not used: the datasheet gives the fusion 0.7 s to find the attitude and 0.8 s for the gyro's bias.
@@ -507,9 +508,13 @@ A low battery on battery power then ends in deep sleep, half a second after its 
 - Without a proven pack it charges only from a port of more than 500 mA, to wake a pack its protector has cut off.
   It does so for 2 h in all from one plug to the next, then stops until the plug is pulled, and the app says so (`ChargeControl::UNPROVEN_MS`).
   That is the chip's own fixed precharge time (SLUSD89B, 8.3.4.6), which the firmware counts because the pack check, every 10 s, stops the charge and so clears the chip's timer.
-  A restart of the firmware starts the 2 h anew.
-  If the battery or the overload alarm cannot be watched, no pack check runs and the chip's own timers hold.
-- With the robot on a charge does not end, since the logic's current hides the chip's end point; one that ran out of the chip's 12 h starts again below 8.0 V if the pack has been at 8.0 V or more since then, and otherwise only after the plug was pulled.
+  If the battery or the overload alarm cannot be watched, no pack check runs, and since that proves no pack the 2 h hold too.
+  A restart of the firmware starts them anew.
+- Any pack is charged for 12 h at the most from one plug to the next, or since the chip last ended a charge by itself (`ChargeControl::CHARGE_MS`).
+  The firmware counts them, and this time ends the charge: every stop, for a pack check or to write a setting, clears the chip's own timer, and that one runs at half the rate while the input is limited, so an undisturbed charge would last up to 24 h (SLUSD89B, 8.3.4.6).
+  The chip's timer stays at its default as the backup.
+  A 0.5 A port may not fill an empty pack in that time.
+- With the robot on a charge does not end by itself, since the logic's current hides the chip's end point; one that has used up its 12 h starts again below 8.0 V if the pack has been at 8.0 V or more at rest since then, and otherwise only after the plug was pulled.
   A restart of the firmware forgets this and starts a new 12 h, as the chip's own watchdog does without the firmware.
 - With the robot on, a weak port or an empty pack may not charge at all, since the robot takes what the charger gives.
   If the battery has not gained 10 mV in five minutes with USB in, the app says once on any page, and as long as it lasts on the servo page, to switch the robot off to charge (`ChargeProgress`; the figures are proposals).
@@ -613,6 +618,7 @@ The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to
 `test/test_new_gaits/` checks travel, reach, clearance and pulses in every direction, and `simulation/tests/test_new_gaits.py` compares the joints with the tuned paths.
 
 A servo calibration carries the name of the robot it was made on (`ServoSettings.robot`, empty on the first robot), and a robot refuses another's: on the wrong legs it would turn joints the wrong way.
+The main board's robot also refuses a centre whose angle lies outside the joint's travel, since "Centre all servos" would drive the joint there; the first robot takes any, so that no calibration stored on it is dropped.
 
 ## Lidar
 
