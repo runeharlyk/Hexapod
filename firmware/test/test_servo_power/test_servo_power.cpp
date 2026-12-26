@@ -7,6 +7,7 @@
 
 #include <unity.h>
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <string>
@@ -28,6 +29,9 @@ constexpr uint8_t LEG_VOLTAGE[] = {0x02, 0x04, 0x06};
 constexpr int SUPPLY = 14;
 constexpr int OUTPUTS_OFF = 42;
 constexpr int64_t TICK_US = 5000;
+
+// Of a channel's four registers: the count the pulse ends at less the one it begins at.
+int pulseWidth(const uint8_t* led) { return (led[2] | led[3] << 8) - (led[0] | led[1] << 8); }
 
 I2CBus& bus() { return I2CBus::instance(); }
 
@@ -175,7 +179,7 @@ void test_a_pulse_of_the_servo_page_waits_for_the_tick_and_the_newest_counts() {
     TEST_ASSERT_EQUAL(0, fake_gpio::writes.size());
     tick(false);
     TEST_ASSERT_EQUAL(1, bus().writes.size());
-    TEST_ASSERT_EQUAL(306, bus().writes[0].bytes[2] | bus().writes[0].bytes[3] << 8);
+    TEST_ASSERT_EQUAL(306, pulseWidth(bus().writes[0].bytes.data()));
     tick(false);
     TEST_ASSERT_EQUAL(1, bus().writes.size());
 }
@@ -647,19 +651,77 @@ void test_the_new_legs_pulses_count_from_their_horns_and_stay_within_the_safe_sp
         controller->endTick();
         for (int servo = 0; servo < NUM_SERVO; servo++) {
             const auto& chip = bus().registers[servo < 9 ? RIGHT_BOARD : LEFT_BOARD];
-            const int off = LED0_ON_L + 4 * (servo % 9) + 2;
-            TEST_ASSERT_EQUAL_INT(pose.pulses[servo % 3], chip[off] | chip[off + 1] << 8);
+            TEST_ASSERT_EQUAL_INT(pose.pulses[servo % 3], pulseWidth(&chip[LED0_ON_L + 4 * (servo % 9)]));
         }
     }
 }
 
-// What the chips hold of the 18 servos: the count a pulse ends at, 0 for a channel that is off.
+// A side's tibias, thighs and hips, a leg after the other (board/review.md of the main-board record).
+void test_a_boards_pulses_start_one_after_the_other_and_never_move() {
+    constexpr uint16_t START[9] = {2640, 1320, 0, 3080, 1760, 440, 3520, 2200, 880};
+    int written = 0, wrong = 0, late = 0;
+    const auto look = [&] {
+        for (const FakeWrite& w : bus().writes) {
+            if ((w.addr != RIGHT_BOARD && w.addr != LEFT_BOARD) || w.reg < LED0_ON_L || w.reg >= LED0_ON_L + 36)
+                continue;
+            TEST_ASSERT_EQUAL_MESSAGE(0, (w.reg - LED0_ON_L) % 4, "a channel's bytes were split over two transfers");
+            for (size_t i = 0; i < w.bytes.size(); i += 4) {
+                const int servo = (w.reg - LED0_ON_L + i) / 4; // channel n carries the side's servo n
+                const int on = w.bytes[i] | w.bytes[i + 1] << 8, off = w.bytes[i + 2] | w.bytes[i + 3] << 8;
+                written++;
+                wrong += on != START[servo];
+                late += off != 0x1000 && (off <= on || off > 4095);
+            }
+        }
+        bus().writes.clear();
+    };
+    walk();
+    for (const float angle : {-120.0f, 0.0f, 120.0f}) {
+        for (int i = 0; i < 2; i++) {
+            host_clock::advance(TICK_US);
+            controller->startTick();
+            float pose[NUM_SERVO];
+            std::fill(std::begin(pose), std::end(pose), angle);
+            controller->setAngles(pose, CoxaTravel::SERVO);
+            controller->updateServoState();
+            controller->endTick();
+        }
+    }
+    look();
+    controller->servoEvent({6, 400});
+    tick(false);
+    controller->deactivate();
+    walk();
+    look();
+    TEST_ASSERT_GREATER_THAN(4 * NUM_SERVO, written);
+    TEST_ASSERT_EQUAL(0, wrong);
+    TEST_ASSERT_EQUAL(0, late);
+}
+
+void test_the_servo_page_cannot_send_a_pulse_past_the_chips_last_count() {
+    walk();
+    const auto off = [](int servo) {
+        const uint8_t* led = &bus().registers[RIGHT_BOARD][LED0_ON_L + 4 * servo];
+        return led[2] | led[3] << 8;
+    };
+    // Within the last count, so taken, and held to the servo's own 512.
+    controller->servoEvent({6, 575});
+    tick(false);
+    TEST_ASSERT_EQUAL(3520 + 512, off(6));
+    controller->servoEvent({6, 300});
+    tick(false);
+    controller->servoEvent({6, 576});
+    tick(false);
+    TEST_ASSERT_EQUAL(3520 + 300, off(6));
+}
+
+// What the chips hold of the 18 servos: the counts a pulse lasts, 0 for a channel that is off.
 std::array<int, NUM_SERVO> pulses() {
     std::array<int, NUM_SERVO> held;
     for (int servo = 0; servo < NUM_SERVO; servo++) {
         const auto& chip = bus().registers[servo < 9 ? RIGHT_BOARD : LEFT_BOARD];
-        const int off = LED0_ON_L + 4 * (servo % 9) + 2;
-        held[servo] = chip[off + 1] & 0x10 ? 0 : chip[off] | chip[off + 1] << 8;
+        const uint8_t* led = &chip[LED0_ON_L + 4 * (servo % 9)];
+        held[servo] = led[3] & 0x10 ? 0 : (led[2] | led[3] << 8) - (led[0] | led[1] << 8);
     }
     return held;
 }
@@ -748,6 +810,8 @@ int main() {
     RUN_TEST(test_no_write_to_a_servo_board_holds_the_bus_longer_than_300_us);
     RUN_TEST(test_the_new_legs_pulses_count_from_their_horns_and_stay_within_the_safe_span);
     RUN_TEST(test_the_robot_is_still_when_no_pulse_has_moved_for_a_second);
+    RUN_TEST(test_a_boards_pulses_start_one_after_the_other_and_never_move);
+    RUN_TEST(test_the_servo_page_cannot_send_a_pulse_past_the_chips_last_count);
     RUN_TEST(test_a_pose_for_some_servos_leaves_the_others_without_a_pulse);
     RUN_TEST(test_centring_some_servos_leaves_the_others_without_a_pulse);
     return UNITY_END();

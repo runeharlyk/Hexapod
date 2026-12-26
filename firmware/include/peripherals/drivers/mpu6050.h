@@ -4,11 +4,16 @@
 #include <cstdint>
 #include <optional>
 #include <peripherals/i2c_bus.h>
+#include <peripherals/imu_angles.h>
+#include <peripherals/imu_calibration.h>
 #include <utils/math_utils.h>
 
 class MPU6050Driver {
   public:
+    static constexpr const char* NAME = "MPU6050";
     static constexpr uint8_t DEFAULT_ADDR = 0x68;
+    // +-2000 deg/s and +-2 g.
+    static constexpr imu_calibration::Scale SCALE = {16.4f, 16384.0f};
 
     MPU6050Driver(uint8_t addr = DEFAULT_ADDR) : _addr(addr) {}
 
@@ -37,8 +42,8 @@ class MPU6050Driver {
         if (fresh) {
             float q[4];
             dmpGetQuaternion(q, _fifoBuffer);
-            dmpGetGravity(_gravity, q);
-            dmpGetYawPitchRoll(_rpy, q, _gravity);
+            imu_angles::gravity(_gravity, q);
+            imu_angles::rollPitchYaw(_rpy, q, _gravity);
         }
 
         uint8_t buf[2];
@@ -99,8 +104,7 @@ class MPU6050Driver {
         resetFIFO();
     }
 
-    // REG_GYRO_CONFIG is set to 0x18 (FS_SEL=3, +-2000 deg/s) => 16.4 LSB per deg/s.
-    static constexpr float GYRO_LSB_TO_RAD = (1.0f / 16.4f) * (float)M_PI / 180.0f;
+    static constexpr float GYRO_LSB_TO_RAD = (1.0f / SCALE.gyroLsbPerDegS) * (float)M_PI / 180.0f;
 
     void getGyro(float out[3]) const {
         for (int i = 0; i < 3; ++i) out[i] = _gyro[i];
@@ -111,9 +115,9 @@ class MPU6050Driver {
         for (int i = 0; i < 3; ++i) out[i] = _gravity[i];
     }
 
-    float getRoll() const { return _rpy[2]; }
+    float getRoll() const { return _rpy[0]; }
     float getPitch() const { return _rpy[1]; }
-    float getYaw() const { return _rpy[0]; }
+    float getYaw() const { return _rpy[2]; }
     // How often the FIFO was reset: a packet after a reset does not continue the one before it.
     uint32_t fifoResets() const { return _fifoResets; }
     float getTemperature() const { return _temp; }
@@ -472,25 +476,6 @@ class MPU6050Driver {
         q[1] = qI[1] / 16384.0f;
         q[2] = qI[2] / 16384.0f;
         q[3] = qI[3] / 16384.0f;
-    }
-
-    void dmpGetGravity(float* g, const float* q) {
-        g[0] = 2.0f * (q[1] * q[3] - q[0] * q[2]);
-        g[1] = 2.0f * (q[0] * q[1] + q[2] * q[3]);
-        g[2] = q[0] * q[0] - q[1] * q[1] - q[2] * q[2] + q[3] * q[3];
-    }
-
-    void dmpGetYawPitchRoll(float* ypr, const float* q, const float* gravity) {
-        ypr[0] = atan2f(2.0f * q[1] * q[2] - 2.0f * q[0] * q[3], 2.0f * q[0] * q[0] + 2.0f * q[1] * q[1] - 1.0f);
-        ypr[1] = atan2f(gravity[0], sqrtf(gravity[1] * gravity[1] + gravity[2] * gravity[2]));
-        ypr[2] = atan2f(gravity[1], gravity[2]);
-        if (gravity[2] < 0) {
-            if (ypr[1] > 0) {
-                ypr[1] = M_PI - ypr[1];
-            } else {
-                ypr[1] = -M_PI - ypr[1];
-            }
-        }
     }
 
     void CalibrateGyro(int loops) {

@@ -3,6 +3,8 @@
 
 #include <unity.h>
 
+#include <algorithm>
+
 #include <peripherals/drivers/pca9685.h>
 
 namespace {
@@ -73,11 +75,42 @@ void test_an_absent_chip_is_left_alone() {
     TEST_ASSERT_TRUE(I2CBus::instance().writes.empty());
 }
 
+void test_a_pulse_keeps_its_channels_start_whatever_its_width() {
+    PCA9685Driver::Starts starts {};
+    starts[1] = 440;
+    starts[2] = 3520;
+    PCA9685Driver pca(ADDR, starts);
+    TEST_ASSERT_TRUE(pca.begin(25000000, 50));
+    struct Case {
+        uint16_t width;
+        uint16_t off[3];
+    };
+    // Full off is bit 12; a pulse that would run past the last count ends there.
+    for (const Case& c : {Case {307, {307, 747, 3827}}, Case {0, {4096, 4096, 4096}}, Case {600, {600, 1040, 4095}}}) {
+        for (const bool one : {false, true}) {
+            auto& chip = I2CBus::instance().registers[ADDR];
+            std::fill_n(chip.begin() + 0x06, 12, 0xFF);
+            const uint16_t widths[3] = {c.width, c.width, c.width};
+            if (one) {
+                for (uint8_t channel = 0; channel < 3; channel++) TEST_ASSERT_EQUAL(0, pca.setPWM(channel, c.width));
+            } else {
+                TEST_ASSERT_EQUAL(0, pca.setMultiplePWM(widths, 3));
+            }
+            for (int channel = 0; channel < 3; channel++) {
+                const uint8_t* led = &chip[0x06 + 4 * channel];
+                TEST_ASSERT_EQUAL_UINT16(starts[channel], led[0] | led[1] << 8);
+                TEST_ASSERT_EQUAL_UINT16(c.off[channel], led[2] | led[3] << 8);
+            }
+        }
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_start_up_never_wakes_the_chip);
     RUN_TEST(test_every_channel_is_off_before_the_chip_is_touched);
     RUN_TEST(test_the_prescale_comes_from_the_given_oscillator);
     RUN_TEST(test_an_absent_chip_is_left_alone);
+    RUN_TEST(test_a_pulse_keeps_its_channels_start_whatever_its_width);
     return UNITY_END();
 }

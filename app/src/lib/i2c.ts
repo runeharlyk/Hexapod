@@ -11,6 +11,7 @@ const PARTS = new Map<number, Part>([
   [0x41, { part: 'PCA9685', name: '16-channel PWM driver, right legs' }],
   [0x48, { part: 'ADS1115', name: '4-channel 16-bit ADC' }],
   [0x68, { part: 'MPU6050', name: '6-axis gyroscope and accelerometer' }],
+  [0x6b, { part: 'LSM6DSV16X', name: '6-axis gyroscope and accelerometer' }],
   [0x77, { part: 'BMP085', name: 'Temperature and barometric pressure' }]
 ])
 
