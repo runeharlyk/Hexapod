@@ -31,6 +31,8 @@ class Localizer {
     // How unsure of its place the robot is where no scan shows it, as along a bare corridor, grows by SLIP as well, but
     // by this in the goal moves' gaits, of which the simulated feet lost 3 % at most.
     static constexpr float WALK_SLIP = 0.1f;
+    // The feet slide aside as the robot turns on the spot: by up to this, in m per rad, half on a simulated rug.
+    static constexpr float TURN_SLIP = 0.05f;
     static constexpr float UNSURE_M = 0.3f; // what the planner keeps from obstacles
     // A scan's worth of standing. The heading's must not be less: at a third of it the pose trailed a drift of 1 deg a
     // second, the first scans were drawn aslant, and the map then agreed with itself 2 deg off.
@@ -73,6 +75,7 @@ class Localizer {
         _pull = {};
         _slipped = {};
         _corrected = {};
+        _correction = {};
         _tracking = Tracking::STARTING;
         _poorScans = _weakScans = 0;
         _doubted = false;
@@ -142,6 +145,7 @@ class Localizer {
         }
         _pull = {PULL_KEPT * _pull.x + pulled.x, PULL_KEPT * _pull.y + pulled.y};
         _shifted = correctedTooFar(byOdometry, matched.pose);
+        addCorrection(byOdometry, matched.pose);
         _estimate = matched;
         _mapFromOdometry = _estimate.pose * inverse(scan.odometry);
         if (_doubted || slide.elsewhere || std::hypot(_pull.x, _pull.y) > PULLED_M) return;
@@ -184,6 +188,8 @@ class Localizer {
     bool unsure() const { return unsureBy() > UNSURE_M; }
     /** Whether the last scans put the robot elsewhere than the ones before them: they were taken from a wrong place. */
     bool shifted() const { return _shifted; }
+    /** By how much the scans have moved the pose in all, in m on the map, but for what feet that slip explain. */
+    const Point& correction() const { return _correction; }
     const Fit& fit() const { return _fit; }
     const OccupancyMap& map() const { return _map; }
 
@@ -257,6 +263,18 @@ class Localizer {
         return true;
     }
 
+    // Feet that push against something fall short by more than they are allowed here, and look the same as a place that
+    // was too far ahead and is put right.
+    void addCorrection(const Pose& from, const Pose& to) {
+        const Point by {to.x - from.x, to.y - from.y};
+        const float size = std::hypot(by.x, by.y);
+        const float byFeet = WALK_SLIP * distance(Point {from.x, from.y}, Point {_estimate.pose.x, _estimate.pose.y}) +
+                             TURN_SLIP * std::fabs(wrapAngle(from.yaw - _estimate.pose.yaw));
+        if (size <= byFeet) return;
+        const float left = 1 - byFeet / size;
+        _correction = {_correction.x + left * by.x, _correction.y + left * by.y};
+    }
+
     // Looks along the unsure direction for where the scan fits.
     ScanMatcher::Slide findAlong(const Scan& scan, const Pose& pose) const {
         const float off = unsureBy();
@@ -301,9 +319,10 @@ class Localizer {
     PoseEstimate _estimate; // at the last scan
     Pose _lastOdometry;     // at the last scan
     Pose _mapFromOdometry;
-    Point _pull;     // in the map's frame
-    Point _slipped;  // that the odometry may be off by and no scan has shown, in the map's frame
-    Pose _corrected; // by the last scans together, in the map's frame
+    Point _pull;       // in the map's frame
+    Point _slipped;    // that the odometry may be off by and no scan has shown, in the map's frame
+    Pose _corrected;   // by the last scans together, in the map's frame
+    Point _correction; // in the map's frame, never fading
     bool _shifted = false;
     Fit _fit;
     int _poorScans = 0; // in a row, or since the doubt began

@@ -42,6 +42,19 @@ struct Play {
         navigator.goTo(goal, nowUs);
         return look();
     }
+    /** Walks so far and stops for something on the ground, with no floor seen ahead. */
+    void stopAfter(float walked) {
+        way = {{0, 3}};
+        go({0, 3});
+        motion = GoalState::RUNNING;
+        look();
+        robot.y = walked;
+        look();
+        navigator.avoidGround(nowUs);
+        motion = GoalState::CANCELLED;
+        nowUs += Navigator::REST_US;
+        floor.clear = 0;
+    }
     void assertState(NavigationState expected) const { TEST_ASSERT_EQUAL(int(expected), int(navigator.state())); }
     void assertEnded(JourneyEnd why) const {
         assertState(NavigationState::ENDED);
@@ -193,6 +206,30 @@ void test_a_walk_that_gets_nowhere_ends_as_a_bump_and_goes_back_the_way_it_came(
     TEST_ASSERT_TRUE(request.start.has_value());
     TEST_ASSERT_EQUAL(int(GoalKind::FORWARD), int(request.start->kind));
     TEST_ASSERT_EQUAL_FLOAT(-Navigator::BACK_OFF_M, request.start->distance);
+}
+
+// By the odometry it has walked all of it, before it was held for long.
+void test_a_walk_that_falls_far_short_ends_as_a_bump() {
+    struct Walk {
+        float length, walked;
+        bool bump;
+    };
+    for (const GoalState over : {GoalState::REACHED, GoalState::SETTLING})
+        for (const Walk& walk :
+             {Walk {0.3f, 0.1f, true}, Walk {0.3f, 0.27f, false}, Walk {1, 0.7f, true}, Walk {1, 0.9f, false}}) {
+            Play play;
+            play.way = {{0, 3}};
+            play.floor.clear = walk.length;
+            play.go({0, 3});
+            play.motion = GoalState::RUNNING;
+            play.look();
+            play.robot.y = walk.walked;
+            TEST_ASSERT_FALSE(play.look().bumped);
+            play.motion = over;
+            MotionRequest next; // the next walk begins on the same scan
+            while (play.navigator.state() == NavigationState::WALKING && !next.start) next = play.look();
+            TEST_ASSERT_EQUAL(walk.bump, next.bumped);
+        }
 }
 
 void test_a_long_settling_before_the_walk_is_no_bump() {
@@ -353,6 +390,7 @@ void test_past_someone_too_near_it_steps_ahead_before_it_turns() {
     MotionRequest request = play.go({2.5f, 0});
     TEST_ASSERT_EQUAL(int(GoalKind::FORWARD), int(request.start->kind));
     TEST_ASSERT_EQUAL_FLOAT(0.12f, request.start->distance); // on floor seen
+    play.robot.y += 0.12f;
     play.motion = GoalState::REACHED;
     play.floor = {};
     play.look();
@@ -459,6 +497,22 @@ void test_floor_that_no_look_shows_is_said_to_be_unseen_and_not_walked_on_for_ev
     TEST_ASSERT_EQUAL(Navigator::MOST_NEW_WAYS + 1, unseen);
 }
 
+// Its feet touch something as it turns, which moves it on; it would look round there for ever.
+void test_moved_by_its_looks_it_is_still_at_the_same_place() {
+    Play play;
+    play.way = {{0, 3}};
+    play.floor = {.clear = 0, .left = 50 * DEG, .right = 50 * DEG};
+    MotionRequest request = play.go({0, 3});
+    int turns = 0;
+    for (; !request.unseen && turns < 20; request = play.look()) {
+        if (!request.start) continue;
+        turns++;
+        play.robot.x += turns % 2 ? 0.06f : -0.06f;
+        play.motion = GoalState::REACHED;
+    }
+    TEST_ASSERT_EQUAL(2 * Navigator::MOST_LOOKS, turns);
+}
+
 void test_with_the_edge_of_the_floor_within_its_feet_it_does_not_turn() {
     Play play;
     play.floor.edge = true;
@@ -493,25 +547,56 @@ void test_from_an_edge_it_goes_straight_back_over_floor_it_knows_and_turns_there
     TEST_ASSERT_EQUAL(int(GoalKind::TURN), int(request.start->kind));
 }
 
-// What it knew of the floor behind it may have been taken back while it stood and waited.
-void test_it_goes_back_only_as_far_as_the_floor_is_seen_when_it_goes() {
-    for (const float clear : {1.0f, 0.08f, 0.0f}) {
+// The floor it has seen may be forgotten as it pushes against something, but it has just come over it.
+void test_it_goes_back_the_way_it_came_as_far_as_nothing_is_recorded_there() {
+    for (const float open : {1.0f, 0.08f, 0.0f}) {
         Play play;
-        play.way = {{0, 3}};
-        play.go({0, 3});
-        play.motion = GoalState::RUNNING;
-        play.look();
-        play.robot.y = 0.6f;
-        play.look();
-        play.navigator.avoidGround(play.nowUs);
-        play.motion = GoalState::CANCELLED;
-        play.nowUs += Navigator::REST_US;
-        play.behind.clear = clear;
-        play.floor.clear = 0;
+        play.stopAfter(0.6f);
+        play.behind = {.clear = 0, .open = open};
         const MotionRequest request = play.look();
         const bool goesBack = request.start && request.start->kind == GoalKind::FORWARD;
-        TEST_ASSERT_EQUAL(clear > 0, goesBack);
-        if (goesBack) TEST_ASSERT_FLOAT_WITHIN(1e-4f, -std::min(clear, Navigator::BACK_OFF_M), request.start->distance);
+        TEST_ASSERT_EQUAL(open > 0, goesBack);
+        if (goesBack) TEST_ASSERT_FLOAT_WITHIN(1e-4f, -std::min(open, Navigator::BACK_OFF_M), request.start->distance);
+    }
+}
+
+void test_only_the_way_back_needs_no_seen_floor() {
+    Play play;
+    play.stopAfter(0.6f);
+    const auto stopsUnseen = [&](float by) {
+        const auto unseen = [](const Point&) { return false; };
+        play.motion = GoalState::RUNNING;
+        play.look();
+        const bool atOnce = play.navigator.leavesFloor(play.robot, unseen);
+        play.robot.y += by;
+        return atOnce || play.navigator.leavesFloor(play.robot, unseen);
+    };
+    TEST_ASSERT_EQUAL_FLOAT(-Navigator::BACK_OFF_M, play.look().start->distance);
+    TEST_ASSERT_FALSE(stopsUnseen(-0.1f));
+    play.robot.y = 0.6f - Navigator::BACK_OFF_M;
+    play.motion = GoalState::REACHED;
+    play.look();
+    play.floor.clear = 1;
+    TEST_ASSERT_EQUAL_FLOAT(1, play.look().start->distance);
+    TEST_ASSERT_TRUE(stopsUnseen(0.1f));
+}
+
+void test_moved_as_it_waits_it_goes_back_no_farther_than_where_its_walk_began() {
+    struct Moved {
+        Pose to;
+        float back;
+    };
+    for (const auto& [to, back] :
+         {Moved {{0, 0.12f, 0}, 0.12f}, Moved {{0, 0.05f, 0}, 0.05f}, Moved {{0, -0.05f, 0}, 0},
+          Moved {{0.12f, 0.12f, 0}, 0}, Moved {{0, 0.12f, 60 * DEG}, 0}}) {
+        Play play;
+        play.stopAfter(0.12f);
+        play.robot = to;
+        play.behind.clear = 0;
+        const MotionRequest request = play.look();
+        const bool goesBack = request.start && request.start->kind == GoalKind::FORWARD;
+        TEST_ASSERT_EQUAL(back > 0, goesBack);
+        if (goesBack) TEST_ASSERT_FLOAT_WITHIN(1e-4f, -back, request.start->distance);
     }
 }
 
@@ -656,6 +741,7 @@ int main() {
     RUN_TEST(test_before_a_thing_on_the_ground_it_backs_off_over_the_floor_it_came_by);
     RUN_TEST(test_what_lies_past_the_walks_end_does_not_stop_it);
     RUN_TEST(test_a_walk_that_gets_nowhere_ends_as_a_bump_and_goes_back_the_way_it_came);
+    RUN_TEST(test_a_walk_that_falls_far_short_ends_as_a_bump);
     RUN_TEST(test_a_long_settling_before_the_walk_is_no_bump);
     RUN_TEST(test_a_walk_that_settles_at_its_end_is_no_bump);
     RUN_TEST(test_the_next_move_starts_while_the_last_of_the_stop_fades_out);
@@ -668,9 +754,12 @@ int main() {
     RUN_TEST(test_someone_beside_it_does_not_keep_it_from_walking_straight_on);
     RUN_TEST(test_a_look_cut_short_starts_again);
     RUN_TEST(test_floor_that_no_look_shows_is_said_to_be_unseen_and_not_walked_on_for_ever);
+    RUN_TEST(test_moved_by_its_looks_it_is_still_at_the_same_place);
     RUN_TEST(test_with_the_edge_of_the_floor_within_its_feet_it_does_not_turn);
     RUN_TEST(test_from_an_edge_it_goes_straight_back_over_floor_it_knows_and_turns_there);
-    RUN_TEST(test_it_goes_back_only_as_far_as_the_floor_is_seen_when_it_goes);
+    RUN_TEST(test_it_goes_back_the_way_it_came_as_far_as_nothing_is_recorded_there);
+    RUN_TEST(test_only_the_way_back_needs_no_seen_floor);
+    RUN_TEST(test_moved_as_it_waits_it_goes_back_no_farther_than_where_its_walk_began);
     RUN_TEST(test_the_second_half_of_a_look_is_not_begun_over_an_edge);
     RUN_TEST(test_on_floor_seen_it_keeps_closer_to_its_line);
     RUN_TEST(test_a_move_ended_by_another_ends_the_journey);

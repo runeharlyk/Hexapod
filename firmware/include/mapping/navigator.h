@@ -3,6 +3,7 @@
 #include <goal_controller.h>
 #include <leg_design.h>
 #include <mapping/geometry.h>
+#include <mapping/localizer.h>
 #include <mapping/path_planner.h>
 #include <mapping/scan.h>
 #include <algorithm>
@@ -57,6 +58,7 @@ struct MotionRequest {
 /** What the ground sensor has seen of the floor along a straight walk, or all of it where nobody asks. */
 struct FloorAhead {
     float clear = std::numeric_limits<float>::infinity(); // m the robot can walk with its feet on floor seen
+    float open = std::numeric_limits<float>::infinity();  // m to where it ends or has something on it, as recorded
     // rad to the left and to the right of the way, to the outermost floor not seen that a look from here can show.
     float left = 0, right = 0;
     float aside = 0.10f;  // m off the line of its walk by more, it plans again
@@ -177,6 +179,8 @@ class Navigator {
         }
         if (_state != NavigationState::WAITING) {
             if (!nearlyAtRest(nowUs, robot, motion)) return whileMoving(nowUs, robot, motion, moving);
+            follow(robot);
+            if (fellShort()) return heldUp(nowUs);
             wait(nowUs);
             _faded = true;
         }
@@ -186,8 +190,12 @@ class Navigator {
             return {};
         }
         if (_backOff >= SHORTEST_WALK_M) {
-            _backOff = std::min(_backOff, floor(-_backOff).clear);
-            if (_backOff >= SHORTEST_WALK_M) return backOff(nowUs, robot);
+            _backOff = std::min(wayBack(robot), floor(-_backOff).open);
+            if (_backOff >= SHORTEST_WALK_M) {
+                const MotionRequest back = backOff(nowUs, robot);
+                _retraces = true;
+                return back;
+            }
         }
         if (_lookBack != 0) {
             const FloorAhead here = floor(0);
@@ -315,6 +323,28 @@ class Navigator {
         return false;
     }
 
+    /**
+     * Whether the straight walk under way leads onto floor that `seen` does not know, as a point of the map, before it
+     * could stop. A robot that gains no ground there is left to be stopped for what holds it.
+     */
+    template <typename Seen>
+    bool leavesFloor(const Pose& robot, Seen seen) {
+        if (_state != NavigationState::WALKING || _retraces) return false;
+        if (staysOnFloor(robot, seen)) {
+            _lostFloorAt.reset();
+            return false;
+        }
+        const float walked = distance(Point {robot.x, robot.y}, Point {_moveFrom.x, _moveFrom.y});
+        if (!_lostFloorAt) _lostFloorAt = walked;
+        return walked > *_lostFloorAt + GAIN_M;
+    }
+
+    /** Ends the walk under way where the floor ahead is no longer known, which is nothing in its way. */
+    MotionRequest lookAgain(int64_t nowUs) {
+        wait(nowUs);
+        return {.start = {}, .cancel = true, .bumped = false, .unseen = false};
+    }
+
     /** Ends the walk under way for something in its way; the robot looks for another once it stands. */
     MotionRequest avoid(int64_t nowUs) {
         if (_state != NavigationState::WALKING && _state != NavigationState::TURNING) return {};
@@ -336,6 +366,19 @@ class Navigator {
         return std::fabs(p.x) < _footprint.halfWidth + SIDE_MARGIN_M && y > 0 && y < reach;
     }
 
+    // All of the walk was judged as it began, by points half a cell apart: so near its end these ones may meet a cell
+    // that those had missed.
+    template <typename Seen>
+    bool staysOnFloor(const Pose& robot, Seen seen) const {
+        const float side = _footprint.turning, stop = std::min(STOP_AHEAD_M + GAIN_M, _remaining - Grid::CELL_M);
+        for (float x = -side; x <= side; x += Grid::CELL_M / 2) {
+            const float standing = std::sqrt(_footprint.circle * _footprint.circle - x * x);
+            for (float y = standing; y <= standing + stop; y += Grid::CELL_M / 2)
+                if (!seen(robot * Point {x, _backwards ? -y : y})) return false;
+        }
+        return true;
+    }
+
     void end(JourneyEnd why) {
         _state = NavigationState::ENDED;
         _end = why;
@@ -355,19 +398,13 @@ class Navigator {
     }
 
     MotionRequest whileMoving(int64_t nowUs, const Pose& robot, GoalState motion, bool moving) {
+        const Point along = follow(robot);
         if (moving) {
-            const Point along = inverse(_moveFrom) * Point {robot.x, robot.y};
-            _walked = std::max(_backwards ? -along.y : along.y, 0.0f);
-            _remaining = std::max(_moveLength - _walked, 0.0f);
             // A move first takes its posture and the feet of its gait, which gains nothing.
             if (motion == GoalState::SETTLING) _gainedUs = nowUs;
             if (_walked > _gained + GAIN_M) _gained = _walked, _gainedUs = nowUs;
-            if (_state == NavigationState::WALKING && _remaining > LEFT_M && nowUs - _gainedUs > STUCK_US) {
-                MotionRequest stop = avoid(nowUs);
-                stop.bumped = !_backwards;
-                if (stop.bumped) _backOff = std::min(BACK_OFF_M, _walked);
-                return stop;
-            }
+            if (_state == NavigationState::WALKING && _remaining > LEFT_M && nowUs - _gainedUs > STUCK_US)
+                return heldUp(nowUs);
             const bool offLine = _state == NavigationState::WALKING && std::fabs(along.x) > _aside;
             return offLine ? avoid(nowUs) : MotionRequest {};
         }
@@ -377,8 +414,29 @@ class Navigator {
             end(JourneyEnd::REFUSED);
             return {};
         }
+        if (fellShort()) return heldUp(nowUs);
         wait(nowUs);
         return {};
+    }
+
+    /** Where the robot is on the move under way, from where that began. */
+    Point follow(const Pose& robot) {
+        const Point along = inverse(_moveFrom) * Point {robot.x, robot.y};
+        _walked = std::max(_backwards ? -along.y : along.y, 0.0f);
+        _remaining = std::max(_moveLength - _walked, 0.0f);
+        return along;
+    }
+
+    // The odometry counts the steps of a robot that is held, so that a walk may be over before STUCK_US.
+    bool fellShort() const {
+        return _state == NavigationState::WALKING && _remaining > LEFT_M + Localizer::WALK_SLIP * _moveLength;
+    }
+
+    MotionRequest heldUp(int64_t nowUs) {
+        MotionRequest stop = avoid(nowUs);
+        stop.bumped = !_backwards;
+        if (stop.bumped) _backOff = std::min(BACK_OFF_M, _walked);
+        return stop;
     }
 
     // At the end of the way it waits for the robot to be at rest, to judge whether it is there.
@@ -395,17 +453,10 @@ class Navigator {
     }
 
     // A look that did not end where it was to: its other half would start from the wrong side.
-    void lookAnew() {
-        _lookBack = 0;
-        _looks = 0;
-    }
+    void lookAnew() { _lookBack = 0; }
 
     // Turns to the side with less to see and then to the other; the way itself brings it back.
     std::optional<MotionRequest> lookAround(const FloorAhead& ahead, int64_t nowUs, const Pose& robot) {
-        if (_looks == 0 || distance(Point {robot.x, robot.y}, _lookedFrom) >= SHORTEST_WALK_M) {
-            _looks = 0;
-            _lookedFrom = {robot.x, robot.y};
-        }
         if (_looks == MOST_LOOKS) return std::nullopt;
         _looks++;
         const auto to = [](float side) {
@@ -427,6 +478,13 @@ class Navigator {
         return begin(goal, nowUs, robot);
     }
 
+    // Over the way it has just walked, which needs no seen floor: what held the robot there also makes it forget that.
+    float wayBack(const Pose& robot) const {
+        const Pose came = inverse(_moveFrom) * robot;
+        const float back = std::min(_backOff, came.y), aside = (came * Point {0, -back}).x;
+        return std::max(std::fabs(came.x), std::fabs(aside)) <= _aside ? back : 0;
+    }
+
     MotionRequest backOff(int64_t nowUs, const Pose& robot) {
         Goal goal;
         goal.kind = GoalKind::FORWARD;
@@ -437,15 +495,20 @@ class Navigator {
 
     MotionRequest begin(const Goal& goal, int64_t nowUs, const Pose& robot) {
         const bool turns = goal.kind == GoalKind::TURN;
-        if (turns) _cameBy = 0;
+        if (turns)
+            _cameBy = 0;
+        else
+            _looks = 0;
         _state = turns ? NavigationState::TURNING : NavigationState::WALKING;
         _backwards = !turns && goal.distance < 0;
+        _retraces = false;
         _moveFrom = robot;
         _moveLength = _remaining = turns ? 0 : std::fabs(goal.distance);
         _walked = _gained = 0;
         _gainedUs = nowUs;
         _startedBy = nowUs + START_US;
         _ranUs.reset();
+        _lostFloorAt.reset();
         _faded = false;
         return {.start = goal, .cancel = false, .bumped = false, .unseen = false};
     }
@@ -486,14 +549,14 @@ class Navigator {
     std::optional<int64_t> _ranUs; // when the move under way was last seen to run
     bool _faded = false;           // it is over but for the last of its stop, which the next one may cut short
     Pose _moveFrom;
-    bool _backwards = false;
+    bool _backwards = false, _retraces = false; // back over the way of the walk before
     float _moveLength = 0, _walked = 0, _remaining = 0, _aside = 0;
-    float _backOff = 0;  // m, to be walked before the next way is planned
-    float _cameBy = 0;   // m walked straight to here since the last turn
-    float _lookBack = 0; // rad, the second half of a look to both sides
-    int _looks = 0;      // from the place below
-    Point _lookedFrom;
-    float _gained = 0; // m of the walk, and when it last grew
+    std::optional<float> _lostFloorAt; // m of the walk, where the floor ahead was no longer known
+    float _backOff = 0;                // m, to be walked before the next way is planned
+    float _cameBy = 0;                 // m walked straight to here since the last turn
+    float _lookBack = 0;               // rad, the second half of a look to both sides
+    int _looks = 0;                    // since the last walk: what it touches as it turns may move it
+    float _gained = 0;                 // m of the walk, and when it last grew
     int64_t _gainedUs = 0;
 };
 
