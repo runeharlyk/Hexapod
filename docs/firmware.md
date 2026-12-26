@@ -47,6 +47,10 @@ Paths are relative to `firmware/` unless they start at the repository root.
 | HTTP server and origin check | `include/communication/webserver.h`, `src/communication/webserver.cpp`, `include/communication/origin_policy.h` |
 | Embedded web app | `include/www_mount.hpp`, `src/www_mount.cpp` |
 | Per-tick telemetry | `include/telemetry/telemetry.h`, `include/telemetry/spsc_ring.h` |
+| Lidar (packets, scans, UART and task) | `include/lidar/ld500.h`, `include/lidar/scan_assembler.h`, `include/lidar/scan_stream.h`, `include/lidar/lidar_service.h` |
+| Mapping, place and way-finding | `include/mapping/`, `include/mapping/room_navigation.h`, `include/mapping/mapping_service.h` |
+| Ground sensor (VL53L5CX) | `include/ground/`, `vendor/vl53l5cx/` (ST's driver, BSD 3-clause) |
+| Control-loop counters | `include/control_timing.h` |
 | Firmware update (OTA) | `include/ota_service.h`, `include/ota_session.h`, `include/ota_flash.h`, `include/ota_image.h` |
 | Filesystem and file transfer | `include/filesystem.h`, `src/filesystem.cpp`, `include/file_transfer.h` |
 | Camera | `include/camera_service.h` |
@@ -62,6 +66,7 @@ Paths are relative to `firmware/` unless they start at the repository root.
 
 - The **control task** (`control`, core 1, priority 5) runs a fixed 5 ms loop: `readSensors()`, `planMotion()`, `updateActuators()` on the `Hexapod` object, then probes up to eight addresses of a requested I2C scan, records a telemetry sample if anyone listens and publishes the servo angles every 20 ms.
   The period is held with `xTaskDelayUntil`; after an overrun the schedule restarts from the current tick instead of replaying the missed ones.
+  The loop counts its ticks, its overruns (a tick still at work when the next was due) and the time it spent at work, and `AnalyticsData` carries the totals since boot, so the difference between two frames is exact however many frames the link lost.
 - The **service task** (`service`, priority 2) brings up WiFi, mDNS and the soft AP, then the HTTP server, the transports, ESP-NOW and the camera, in that order.
   It then loops every 100 ms: services WiFi and the AP, restarts mDNS once an update of its settings has changed them and no scan holds it, expires an abandoned OTA session, ships telemetry batches, begins and polls a requested mDNS scan and sends its reply, resends the state pushes a client could not take, samples CPU usage and emits analytics while subscribed, and confirms the running OTA image once the control loop has run 200 ticks.
 
@@ -71,6 +76,9 @@ Other tasks are created by the components that need them:
 - `camstream` (core 0, priority 5, 4 KB stack in PSRAM), which takes each camera frame once and sends it to every MJPEG viewer, so a stream never holds the HTTP server's task and its WebSocket; a fourth viewer is refused with 503;
 - `BLE_Process` (core 0, priority 6), which reassembles and decodes BLE frames;
 - `serial_rx` (priority 4), which reads and decodes the USB serial link;
+- `lidar` (core 0, priority 3, 4 KB stack in PSRAM), which reads the lidar and sends its scans, and sleeps while nobody listens ([Lidar](#lidar));
+- `mapping` (core 0, priority 1, 8 KB stack in PSRAM), made when a client first starts the mapping, which draws the map and walks the robot over it, and sleeps while the mapping is off ([Mapping](#mapping));
+- `ground` (core 0, priority 2, 4 KB stack in PSRAM), on a board with a ground sensor only and made with the mapping's, which reads that sensor while the robot maps ([The ground sensor](#the-ground-sensor));
 - `dns_server` for the soft AP's captive-portal resolver;
 - `imu_cal` (core 1, priority 4, 4 KB stack), started for an IMU calibration request and ended with the calibration, so its I2C transfers run on the core the bus's interrupt is bound to ([I2C scan](#i2c-scan)); the transport task waits for it at most 10 s, within the app's 15 s request timeout, and answers 504 past that, and a calibration that ends later is dropped;
 - `ota_download` while an HTTPS firmware download runs (the camera is released first to free its internal RAM); the restart after an update, and the restart or deep sleep a system command asks for, run 1.5 s after the reply from a one-shot `esp_timer` created at boot (`include/after_reply.h`), so they need no memory when they fire;
@@ -289,6 +297,10 @@ The IMU is read every 25 ms and the control runs every 5 ms, so a packet's rate 
 The two rates are weighted by their variances, which puts the gyro's weight up while walking and the feet's while standing.
 The gyro's bias is learned by a scalar Kalman filter on the difference of the two rates, and only while the robot is still: every foot down and no gait cycling, the body's yaw over the planted feet still, and the feet's own rate quiet, all kept up for `SETTLE_S` (0.2 s).
 A stance change, a body tilt or an easing body shift is therefore taken neither for bias nor for travel.
+A still robot whose gyro reads more than `HAND_TURN_RATE` (0.15 rad/s, three times the bias the filter expects) off the feet and the learned bias is being turned by hand: the heading takes the gyro's turn, and nothing is learned from it.
+A slower turn by hand is learned as bias within seconds and lost to the odometry, so do not count on its heading after one.
+The mapping, which sees the walls, follows such a turn, but its heading stays up to 5 deg off after a quarter turn (simulated).
+Do not lower the threshold or tie it to the bias's variance: a robot turned slowly in its first seconds would learn that as bias, take standing still for a hand's turn from then on, and its heading would run away without recovering.
 The constants are Leika's (gyro noise measured on its Pico, the feet's error model fitted in its MuJoCo model); neither is measured on this robot.
 The feet's own yaw is kept beside the fused one as `kinematicYaw`, for diagnosis.
 The odometry runs in every mode that steps the gait, is paused when the motion leaves it (so no sample or stillness spans the gap), and holds its value otherwise.
@@ -582,6 +594,122 @@ The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to
 A servo calibration carries the name of the robot it was made on (`ServoSettings.robot`, empty on the first robot), and a robot refuses another's: on the wrong legs it would turn joints the wrong way.
 The main board's robot also refuses a centre whose angle lies outside the joint's travel, since "Centre all servos" would drive the joint there; the first robot takes any, so that no calibration stored on it is dropped.
 
+## Lidar
+
+An LD500 (the LDROBOT family: LD06, LD19, STL-19P) sends its points on one wire at 230400 baud, in packets of 12 with a CRC-8.
+Its data wire goes to the board's pin for it (`lidarData` in `include/board.h`: GPIO14 on the Freenove board, 38 on the main board), its supply to the board's 5 V and ground; its PWM input, unused, is tied to ground, which makes it hold its own speed.
+GPIO14 is free on the Freenove board as the robot is wired: the camera holds 4 to 13 and 15 to 18, the I2C bus 21 and 47, the LED 48, USB 19 and 20 and the console 43 and 44.
+
+While a client subscribes to `lidar_scan` or the robot maps, and only then, the `lidar` task opens UART1; with neither left it closes the port, which frees its 2 KB of internal RAM.
+To its subscribers it sends one `LidarScan` a revolution, and to the mapping it hands every packet with the time its last byte arrived, which `lidar_clock.h` tells from the lidar's own time stamps, since a packet is often read later than it came.
+A scan holds whole packets, each with its first and last angle, and begins with the packet whose last point is the first past the lidar's own zero.
+It holds at most 46 packets, the most that fit `PROTO_BUFFER_SIZE`; a slower revolution goes out in parts marked `continued`.
+The angles are in the body frame of `docs/conventions.md`: counter-clockwise seen from above, 0 along +x, the robot's right.
+The lidar counts clockwise from the direction of its arrow (LD19 manual), so the firmware sends `lidarMountingDeg` of the board less the lidar's angle; it is the body angle the arrow points to, 90 for forward, and a packet's angles fall from its first point to its last.
+`lidar_slam.py` converts a lidar on a serial port by the same formula and its `--mounting`.
+A packet with a wrong checksum is left out and counted, and a revolution with a gap of more than 50 ms is dropped.
+
+The scans do not pass through the EventBus, whose workers run on the control task's core and above its priority: the `lidar` task encodes and sends them itself, on core 0.
+A client that cannot take a scan loses it, and `seq` shows the gap.
+A scan is about 1.6 KB, so ten a second suit WiFi or USB; over BLE, where a chunk that cannot be sent ends the connection, do not subscribe to them.
+`test/test_lidar/` and `simulation/tests/test_lidar.py` read the same streams and the same expected frames, `platform_shared/lidar_vectors.json`.
+
+## Mapping
+
+`include/mapping/` draws a map of the room from the lidar, keeps the robot's place in it and walks it to a goal.
+All but `mapping_service.h` is headers without ESP-IDF, so the host tests and the simulation run the same code.
+`room_navigation.h` puts the parts together, `room_walk.h` runs them with the rules for walking by itself, and `mapping_service.h` gives them a task and some 1.6 MB of PSRAM when a client first starts the mapping.
+
+- `scan.h` places every return by the odometry and the tilt at the moment it was measured, and leaves out the floor and the robot's own legs.
+  A beam without return says nothing, least of all that the way is free.
+- `occupancy_map.h` holds 20 x 20 m in cells of 5 cm, a byte each.
+- `localizer.h` with `scan_matcher.h` corrects the odometry's pose by each scan.
+  What a scan does not show, such as the way along a bare corridor, stays as the odometry tells.
+  While the scans keep pulling the pose away from the odometry, which is a robot that is carried or held, the odometry counts less and nothing is drawn.
+  Once the robot has turned itself on the spot, all of a scan is drawn only every 10 s or after 5 cm, and the scans in between add only what was never seen: drawn as often as otherwise, a robot that looks to and fro makes its map and its place creep.
+  After the robot was blind, in a mode that neither stands nor walks or without scans, its place counts as in doubt: nothing is drawn and no goal taken until five scans in a row agree with the map, and where they do not the place is lost.
+- `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
+- `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else and 0.50 m to a drop; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
+  It also knows on which cells that sensor saw the floor.
+- `navigator.h` walks the way with the robot's goal moves, plans again before each, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s for a bump.
+
+The lidar's place in the body frame is a build flag in mm, `LIDAR_X_MM`, `LIDAR_Y_MM` and `LIDAR_Z_MM` (0, -50 and 80, the new body's), and its direction `lidarMountingDeg` in `include/board.h`.
+The present robot's mount has not been measured; set them to it, as the map is drawn wrong by whatever they are off.
+
+### The ground sensor
+
+A VL53L5CX in the front of the body looks 25 deg down at what the lidar passes over, 8 x 8 zones 15 times a second.
+`tofEnable` in `include/board.h`, the GPIO of its enable pin, says that a board has one, as the main board does (GPIO40); the present robot has none, and its firmware neither holds the driver nor behaves otherwise for it.
+
+- `ground/vl53l5cx.h` runs ST's driver over `I2CBus::camera()`, in pieces of 256 bytes with a rest after each, so that the camera and others get the bus; never put it on `I2CBus::instance()`, whose transfers must stay short.
+  A start loads 84 KB into the sensor and takes 2 to 3 s; `ground/look_stream.h` starts it with the mapping, and again 2 s after it failed.
+- `mapping/ground_look.h` turns each zone into a point by the tilt and height the body had at that moment, and calls it floor, raised or a drop only where a flat floor cannot explain it, whatever part of the zone returned the light.
+  A zone that sees nothing is a drop where a floor would surely have returned its light; so a black floor passes for a drop, and the robot does not walk on it.
+- `mapping/ground_watch.h` puts them into the obstacle layer, one verdict a cell and look, and stops a walk for what is in the strip ahead.
+  The robot then backs off by up to 0.15 m over the floor it came by, as its feet sweep a circle when it turns.
+- With the sensor the robot walks by itself at 0.6 of its top speed, `RoomWalk::WATCHING_SPEED`, for it knows an edge of the floor only some 0.3 m ahead of the body's middle.
+
+A walk that began with the sensor seeing ends when no look has shown the floor for 0.5 s; it can be started again without, and `MappingStatus.ground` tells the app to say so.
+Near the feet the sensor sees less than the robot's width, so the outer feet can touch the end of a low box that it did not see from farther off.
+An edge met at less than some 35 deg to the way would for that reason be seen only once the foot next to it had passed it, so the robot walks on no floor that it has not seen:
+
+- A walk goes only as far as all the floor its feet can touch, 0.24 m to either side of its middle, was seen by the sensor or stood on (`RoomNavigation::floorAhead`).
+  With less than 0.10 m of that ahead the robot turns to one side and the other to look, and goes on.
+- Floor seen stays known until the map is cleared or the place on it is in doubt, so the second way over it takes no longer than without the looks.
+- Floor that no look shows is closed, and another way sought.
+- Every move is judged by the floor known as it begins, one back from an edge and the second half of a look round included.
+- Where it is set down, the robot takes the circle of its feet for floor, as it cannot look there without turning: set it down with 0.25 m of floor all round.
+  With a drop seen within that circle it does not turn; it first goes straight back, if it has seen the floor behind it.
+- `no_open_stairs` in the mapping settings switches all this off, for a home without a drop.
+  Then an edge met at a flat angle is seen too late: the simulated robot tipped over a stair met at 20 deg.
+
+It is not counted on to see glass, and none of this has been tried on a robot; close off stairs until it has.
+
+Its place is a build flag in mm, `TOF_X_MM`, `TOF_Y_MM` and `TOF_Z_MM` (0, 117 and 2, the new body's), its angle `TOF_DOWN_DEG`, and `TOF_QUARTER_TURNS` how it is turned about its line of sight (`mapping::GroundMount`).
+To try one on the present board, wire a module to 3V3 and GND, SDA to GPIO 4 and SCL to GPIO 5, the camera's bus, and LPn to GPIO 41.
+`pio run -e esp32-wroom-camera-tof-bench` prints what the sensor sees and starts nothing else; `esp32-wroom-camera-tof` is the robot with it.
+
+### What a client sees
+
+- `MappingControl` starts, stops and clears the mapping; the map lies in RAM alone and is gone after a restart.
+- `mapping_status` is a state topic: whether the robot knows its place, the walk under way or why the last one ended, and the way in corners.
+- `map_pose` is a stream, once for each scan taken in: the place, the map's version and what the scan cost in time.
+  The task takes the newest scan whenever it is done with the one before, so its rate follows from its speed; `scans_missed` counts the revolutions it left out.
+- `MapTilesGet` answers with the tiles of the map that changed since a version, twelve at most, so the map never goes out unasked.
+- `mapping_settings` is a settings topic with two switches, `walk_without_app` and `no_open_stairs`.
+
+### Walking by itself
+
+A `RoomGoal` from a client is the only thing that starts a walk over the map; a restart, a reconnect or a place found again starts none.
+It is refused unless the robot stands or walks, has an IMU and is sure of its place, and while the handheld drives or an update runs.
+It walks in the gait the robot starts in, the tripod gait or the main board robot's `WALK`, at the neutral posture, and ends for good, with the reason in `mapping_status`, on each of these:
+
+| End | What | Seen by |
+| --- | --- | --- |
+| `STOPPED` | a `GoalCancel`, the app's stop | motion inbox |
+| `HANDHELD`, `STICK` | the handheld moves an axis, or a client's stick is off centre, even one that does not drive yet as no client has centred its own since the handheld drove | motion inbox |
+| `MODE`, `GAIT`, `OTHER_GOAL` | another mode, gait or stance, or a `GoalMove` | motion inbox |
+| `TILTED` | the body tilts by more than 12 deg | control task |
+| `SERVOS` | the servo switch, a servo board that does not answer, or, on the main board, servos that lost their supply or are about to | control task, motion inbox |
+| `MAPPING_OFF` | the mapping is switched off, also if it is switched on again at once | motion inbox |
+| `NO_SCAN` | the last scan that showed the room ended more than 300 ms ago; one with fewer than 125 returns from beyond the robot shows only what covers the lidar | control task, mapping task |
+| `PLACE_LOST` | five scans in a row do not fit the map, or the map was cleared | mapping task, motion inbox |
+| `LINK_LOST` | the client that gave the goal left or sent nothing, 2 s after it was last heard and whoever has its id by then, unless `walk_without_app` is set | mapping task |
+| `GROUND_UNSEEN` | the ground sensor, seeing as the walk began, showed no floor for 0.5 s | mapping task |
+| `GOAL_CLOSED`, `NO_WAY`, `TOO_MANY_WAYS` | the goal is too near something, no way leads there, or more than ten new ways had to be found | mapping task |
+| `REFUSED` | the motion refused a move, or 20 in a row were planned too slowly to begin | mapping task |
+
+Whatever the control task or the inbox sees stops the robot within a tick or a reading of the IMU, however long the mapping's task is at work.
+A scan that comes in while the task works on another is old by the time it is taken in, so the 300 ms also bound the task's time per scan (`scan_us`): in simulation all 36 goals were reached at 80 ms a scan, and one of 36 at 100 ms.
+The inbox counts these takeovers (`MotionInbox::takeovers`), and a move is refused when there was one since the goal was given, so none can slip in behind a stop.
+A move carries the end time of the scan it was planned by: later than 300 ms after that it is not begun, and the walk plans again on the next scan.
+The app pings every 4 s, so while a walk it asked for is under way it pings every 0.5 s (`DataBroker.keepAlive`), on whatever page the user is.
+
+The first robot cannot measure its servos' supply: a supply that is cut while the boards still answer shows only as a robot that gains nothing, which counts as a bump and ends as `NO_WAY` or `TOO_MANY_WAYS`.
+
+`test/test_room_walk/` checks each rule on the virtual robot, `test/test_mapping_*` and `test/test_map_tiles/` test the parts in made-up rooms, `test/test_vl53l5cx/` runs ST's driver against a stand-in for the sensor, and `simulation/room_run.py` walks the simulated robot through furnished ones with the same code.
+`pio run -e esp32-wroom-camera-mapping-bench` builds a firmware that only prints what the library costs on the chip.
+
 ## Status LED
 
 The board's WS2812 (GPIO 48) shows the motion mode and whether a client is connected.
@@ -611,6 +739,7 @@ The app reaches the robot over three byte transports that carry the same protobu
 - **WebSocket** at `/api/ws` on the HTTP server (`Websocket`).
   A socket that stays full for longer than a stall limit is treated as gone, since TCP alone notices a vanished peer only after minutes.
 - **BLE**, the Nordic UART Service on NimBLE (`BLE`), with one connection; messages larger than the MTU travel as length-prefixed chunks and are reassembled on `BLE_Process`.
+  That task also lets a client go, so that none of its frames counts as the next one's, which has the same id.
 - **USB serial** on the native USB Serial/JTAG port (`SerialAdapter`, behind `USE_SERIAL_LINK`), framed as COBS with a CRC-16 so a reader can resynchronise after lost bytes (`include/communication/serial_frame.h`, test vectors in `platform_shared/serial_frame_vectors.json`).
   The log console stays on UART0, so log output and frames never interleave.
 
@@ -619,7 +748,7 @@ Its `ProtoDecoder` dispatches each decoded message to the handler registered for
 `emit` encodes a message once and sends it to the clients subscribed to its tag, or to one client for a reply; with no subscriber it returns before encoding.
 
 `registerHandlers` in `src/request_handlers.cpp` registers the same handlers on every adapter.
-Commands, modes, gaits and raw servo signals are validated and republished onto the EventBus; animation requests and dragged joints call into `Hexapod`; a `CorrelationRequest` is answered with a `CorrelationResponse` carrying the same correlation id (system information, features, I2C scan, the WiFi networks scan, the updates of the WiFi, AP, mDNS, servo, peripheral and camera settings, the mDNS scan, servo centring, IMU calibration, OTA chunks, file chunks, directory listing and creation, animation listing and validation).
+Commands, modes, gaits and raw servo signals are validated and republished onto the EventBus; animation requests and dragged joints call into `Hexapod`; a `CorrelationRequest` is answered with a `CorrelationResponse` carrying the same correlation id (system information, features, I2C scan, the WiFi networks scan, the updates of the WiFi, AP, mDNS, servo, peripheral, camera and mapping settings, starting and stopping the mapping, a goal on the map and its tiles, the mDNS scan, servo centring, IMU calibration, OTA chunks, file chunks, directory listing and creation, animation listing and validation).
 A request the firmware does not know is answered 501 without a message, and no other reply is a 501, so the app reads it as firmware too old for the request (`app/src/lib/transport/reply.ts`).
 Firmware up to v0.1.1 answered a bare 400 there, the status of a malformed request too, so the app reads that as too old only for a request without fields.
 The mDNS scan is answered later: its query collects answers for 3 s, and a transport task that waited them out took no other message from its client meanwhile, sticks, modes and pings included.
@@ -630,10 +759,10 @@ One scan runs at a time, a second request is refused with 503, and a client that
 
 Outgoing data takes one of four shapes, chosen by the kind of data:
 
-- **Streams** (servo angles, IMU, analytics, per-tick telemetry) are emitted at their own rate while a client subscribes.
-- **Observable state** (mode, gait, WiFi status, AP status, OTA progress, animation status, goal status) is published on the EventBus by its producer when it changes and pushed to every subscribed client; a subscribe is answered with the current value, so a client that joins late needs no request.
+- **Streams** (servo angles, IMU, analytics, per-tick telemetry, lidar scans, the place on the map) are emitted at their own rate while a client subscribes.
+- **Observable state** (mode, gait, WiFi status, AP status, OTA progress, animation status, goal status, mapping status) is published on the EventBus by its producer when it changes and pushed to every subscribed client; a subscribe is answered with the current value, so a client that joins late needs no request.
   State is never sent on a timer.
-- **Settings** (servo, peripheral, camera, WiFi, AP and mDNS) are state topics written by an update request, which is answered with the stored group; there is no get request.
+- **Settings** (servo, peripheral, camera, WiFi, AP, mDNS and mapping) are state topics written by an update request, which is answered with the stored group; there is no get request.
   A push carries the whole group, which the app's form folds into a draft field by field, so a push never overwrites a field being edited.
 - **Commands** (sticks, mode, dragged joints) are fire-and-forget.
   Restart, factory reset and sleep are requests instead, answered before the robot acts on them (`include/system_command.h`): a reset's reply says whether every setting was erased, and it restarts either way.
@@ -819,7 +948,10 @@ The same measurement attributed roughly 64 KB to WiFi initialisation, 64 KB to t
 These are one measurement, not datasheet figures; `docs/ram-budget.md` (roadmap 1.5) will replace this section with a per-stage table.
 On 2026-10-15 `logHeap("camera")` read 32.4 KB of internal RAM free, largest block 23.5 KB, on `v0.1.1`; before the bus workers moved to PSRAM it read 5.1 KB, and some workers or the camera failed to start (`docs/hardware-acceptance.md`).
 
-`logHeap()` in `src/main.cpp` logs free internal RAM, free DMA RAM and the largest free block of each at the tight points of the service task's bring-up.
+`AnalyticsData` carries the free DMA-capable RAM and its largest block, and `simulation/lidar_load_test.py` compares them, and the control loop's overruns, with and without the lidar's scans.
+
+`logHeap()` (`include/utils/heap_log.h`) logs free internal RAM, free DMA RAM and the largest free block of each at the tight points of the service task's bring-up, and before and after the mapping takes its memory.
+By the ELF's symbols the mapping holds 2.7 KB of internal RAM from boot, most of it its two buses; once started it adds the task's and the two workers' control blocks and, with the lidar's port open, that port's 2 KB, which has not been measured on the robot.
 The bring-up order follows from the budget: the soft AP claims its buffers first, because its driver does not null-check its allocations and panics when starved, while BLE, the camera and ESP-NOW degrade cleanly and come later.
 `sdkconfig.defaults` (repository root) moves what it can out of internal RAM: WiFi, LWIP, NimBLE host and TLS buffers into PSRAM, WiFi and BT controller code into flash, smaller WiFi buffer pools and a peripheral-only BLE controller, and software AES and SHA so the crypto drivers allocate no DMA buffers.
 Large one-off buffers in the firmware (telemetry ring, animation clips) are allocated so they land in PSRAM.

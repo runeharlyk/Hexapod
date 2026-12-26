@@ -85,11 +85,26 @@ void test_a_held_sda_leaves_the_cameras_bus_open() {
     i2c_master_bus_rm_device(camera);
 }
 
+void test_a_16_bit_register_goes_out_high_byte_first_in_one_transfer() {
+    I2CBus& bus = I2CBus::camera();
+    std::vector<uint8_t> data(I2CBus::LONGEST_PIECE + 1, 0xAB);
+    TEST_ASSERT_EQUAL(ESP_OK, bus.writeReg16(0x29, 0x2C34, data.data(), 3));
+    TEST_ASSERT_TRUE(cameraPort().sent == (std::vector<uint8_t> {0x2C, 0x34, 0xAB, 0xAB, 0xAB}));
+    TEST_ASSERT_EQUAL(ESP_OK, bus.readReg16(0x29, 0x5440, data.data(), 12));
+    TEST_ASSERT_TRUE(cameraPort().sent == (std::vector<uint8_t> {0x54, 0x40}));
+    TEST_ASSERT_EQUAL_INT(2, cameraPort().transfers);
+    // Longer ones would hold the bus past the driver's timeout.
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_SIZE, bus.writeReg16(0x29, 0, data.data(), data.size()));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_SIZE, bus.readReg16(0x29, 0, data.data(), data.size()));
+    TEST_ASSERT_EQUAL_INT(2, cameraPort().transfers);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_two_buses_are_open_at_once_on_their_own_pins);
     RUN_TEST(test_a_held_line_on_one_bus_leaves_the_other_working);
     RUN_TEST(test_a_held_sda_restarts_the_control_loops_bus);
     RUN_TEST(test_a_held_sda_leaves_the_cameras_bus_open);
+    RUN_TEST(test_a_16_bit_register_goes_out_high_byte_first_in_one_transfer);
     return UNITY_END();
 }

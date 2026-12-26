@@ -42,8 +42,8 @@ struct Board {
     uint8_t rightServoBoard;  // PCA9685 address, servos 0-8: legs 0-2
     uint8_t leftServoBoard;   // PCA9685 address, servos 9-17: legs 3-5
     uint8_t servoChannel[18]; // each servo's channel on its side's PCA9685, in servo order
-    uint16_t pulseStart[18] =
-        {}; // where in the PCA9685's 4096 counts of 20 ms each servo's pulse begins, in servo order
+    // Where in the PCA9685's 4096 counts of 20 ms each servo's pulse begins, in servo order.
+    uint16_t pulseStart[18] = {};
     uint8_t channelsPerTransfer; // of a servo board's write, which takes 90 us a channel at 400 kHz
     Imu imu;
     bool hmc5883;
@@ -51,9 +51,12 @@ struct Board {
     I2cPins cameraBus;
     bool cameraSharesBus; // other parts are on the camera's bus, so I2CBus::camera() opens it rather than its driver
     CameraPins camera;
+    int lidarData;        // the pin the lidar's data comes in on
+    int lidarMountingDeg; // the body angle its arrow points to, 90 for forward
     PowerPins power;
     bool newLegs;      // the new robot's (leg_design.h)
     const char* robot; // the name a servo calibration made on it carries; none on the first robot
+    int tofEnable;     // the enable pin (LPn) of a VL53L5CX on the camera's bus that looks at the ground; -1 for none
 };
 
 // The Freenove ESP32-S3 WROOM CAM (the camera is wired as on the ESP32-S3-EYE) with two PCA9685 modules, an MPU6050 and
@@ -73,9 +76,20 @@ inline constexpr Board FREENOVE_S3_CAM = {
     .cameraBus = {.sda = 4, .scl = 5},
     .cameraSharesBus = false,
     .camera = {.xclk = 15, .vsync = 6, .href = 7, .pclk = 13, .data = {11, 9, 8, 10, 12, 18, 17, 16}},
+    .lidarData = 14,
+    .lidarMountingDeg = 90,
     .newLegs = false,
     .robot = "",
+    .tofEnable = -1,
 };
+
+// The same with a VL53L5CX module wired to it, to try the sensor out.
+inline constexpr Board FREENOVE_S3_CAM_TOF = [] {
+    Board b = FREENOVE_S3_CAM;
+    b.cameraSharesBus = true;
+    b.tofEnable = 41;
+    return b;
+}();
 
 // PROPOSAL, no board exists: the values of the main board's circuit as drawn on 2026-12-24. Its compass is another
 // chip, whose driver is not written.
@@ -99,10 +113,13 @@ inline constexpr Board MAIN_BOARD = {
     .cameraBus = {.sda = 4, .scl = 5},
     .cameraSharesBus = true,
     .camera = {.xclk = 15, .vsync = 6, .href = 7, .pclk = 13, .data = {11, 9, 8, 10, 12, 18, 17, 16}},
+    .lidarData = 38,
+    .lidarMountingDeg = 90,
     .power = {.servoSupply = 14, .servoOutputsOff = 42, .fiveVolt = 46, .batterySense = 1, .charger = 0x6B,
               .overloadAlarm = 3, .rightCurrents = 0x42, .leftCurrents = 0x43},
     .newLegs = true,
     .robot = "main-board",
+    .tofEnable = 40,
 };
 // clang-format on
 

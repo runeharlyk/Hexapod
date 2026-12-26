@@ -2,11 +2,9 @@
 #include <freertos/task.h>
 #include <esp_log.h>
 #include <esp_system.h>
-#include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <nvs_flash.h>
-#include <atomic>
 #include <cstdio>
 
 #include <board.h>
@@ -27,7 +25,14 @@
 #include <after_reply.h>
 #include <event_bus.h>
 #include <message_types.h>
+#include <utils/heap_log.h>
 #include <utils/timing.h>
+#if MAPPING_BENCH
+#include <mapping/bench.h>
+#endif
+#if GROUND_BENCH
+#include <ground/bench.h>
+#endif
 
 static const char *TAG = "main";
 
@@ -36,15 +41,6 @@ static_assert(board::BOARD.power.fitted());
 #else
 static_assert(!board::BOARD.power.fitted(), "a board that switches its servos' supply needs -D SWITCHED_SUPPLY=1");
 #endif
-
-// Internal DMA RAM is the binding constraint here, and total free heap hides it: PSRAM dominates.
-static void logHeap(const char *stage) {
-    ESP_LOGW(TAG, "HEAP %-18s internal=%6u largestInt=%6u DMA=%6u largestDMA=%6u", stage,
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
-}
 
 WiFiService wifiService;
 APService apService;
@@ -70,14 +66,19 @@ I2CScan i2cScan;
 #if FT_ENABLED(USE_ESPNOW)
 EspNowAdapter espNow;
 #endif
+LidarService lidar;
+extern MappingService mappingService;
+GroundService ground {[](const mapping::GroundLook &look) { mappingService.addLook(look); }};
+MappingService mappingService {robot, lidar, ground};
+MappingSettingsService mappingSettingsService {mappingService};
 CpuMonitor cpuMonitor;
 TaskStats taskStats;
 EspCoreDumpStore coreDumpStore;
 core_dump::Readout coreDump(coreDumpStore);
 
-// Control-loop iterations since boot. The OTA image is only confirmed once this shows the loop has
-// been running for a while, not merely that app_main was reached.
-static std::atomic<uint32_t> controlTicks {0};
+// The OTA image is only confirmed once its ticks show the loop has been running for a while, not merely that app_main
+// was reached.
+ControlTiming controlTiming;
 static constexpr uint32_t TICKS_BEFORE_IMAGE_CONFIRM = 200; // 1 s of the 5 ms loop
 
 // Before the transports and the control task start: the check reads the whole dump from flash, parking the other
@@ -230,6 +231,7 @@ static void controlLoop(void *) {
         robot.readSensors();
         robot.planMotion();
         robot.updateActuators();
+        mappingService.noteMotion(startUs);
         i2cScan.step();
         if (telemetry->recording()) {
             socket_message_TickSample tick = socket_message_TickSample_init_zero;
@@ -243,10 +245,12 @@ static void controlLoop(void *) {
         seq++;
         previousStartUs = startUs;
         robot.emitTelemetry();
-        controlTicks.fetch_add(1, std::memory_order_relaxed);
+        const uint32_t workUs = static_cast<uint32_t>(esp_timer_get_time() - startUs);
         // After an overrun (each I2C transfer that times out stalls a tick by 20 ms) the schedule restarts from now
         // instead of replaying every missed tick back to back.
-        if (xTaskDelayUntil(&last, pdMS_TO_TICKS(5)) == pdFALSE) last = xTaskGetTickCount();
+        const bool overran = xTaskDelayUntil(&last, pdMS_TO_TICKS(5)) == pdFALSE;
+        if (overran) last = xTaskGetTickCount();
+        controlTiming.record(workUs, overran);
     }
 }
 
@@ -289,7 +293,7 @@ static void serviceLoop(void *) {
         // Rollback protection: only an image that brought up networking and kept the control loop
         // running is marked valid; one that crashes before this point reverts on the next reset.
         if (!imageConfirmed && flash_writes::mayWrite() &&
-            controlTicks.load(std::memory_order_relaxed) >= TICKS_BEFORE_IMAGE_CONFIRM) {
+            controlTiming.ticks.load(std::memory_order_relaxed) >= TICKS_BEFORE_IMAGE_CONFIRM) {
             ota_service::confirmRunningImage();
             imageConfirmed = true;
         }
@@ -322,6 +326,18 @@ extern "C" void app_main() {
         flash_writes::allowed = [] { return robot.servos().still() && !supplyClaim.heldBy(SupplyUser::BENCH); };
     }
     ESP_LOGI(TAG, "Booting %s (ESP-IDF)", APP_NAME);
+#if MAPPING_BENCH
+    for (;;) {
+        mapping::bench::run(esp_timer_get_time, [](auto... line) {
+            std::printf(line...);
+            std::printf("\n");
+        });
+        vTaskDelay(pdMS_TO_TICKS(5000));
+    }
+#endif
+#if GROUND_BENCH
+    ground_bench::run();
+#endif
     esp_log_level_set("NimBLE", ESP_LOG_WARN); // NimBLE logs every notify at INFO, a flood
     initNvs();
 
@@ -337,6 +353,7 @@ extern "C" void app_main() {
     peripheralSettingsService.begin();
     imuCalibrationService.begin(); // before the control task applies the offsets
     cameraSettingsService.begin(); // before the service task starts the camera with them
+    mappingSettingsService.begin();
     checkCoreDump();
     if constexpr (board::BOARD.power.fitted()) power_service::start();
 

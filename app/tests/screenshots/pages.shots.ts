@@ -34,7 +34,8 @@ const PAGES: { name: string; path: string; streams?: boolean }[] = [
   { name: 'system-update', path: '/system/update' },
   { name: 'bluetooth', path: '/bluetooth' },
   { name: 'connection', path: '/connection' },
-  { name: 'setup', path: '/setup' }
+  { name: 'setup', path: '/setup' },
+  { name: 'map', path: '/map' }
 ]
 
 for (const shown of PAGES.filter(p => !only || only.includes(p.name)))
@@ -44,6 +45,7 @@ for (const shown of PAGES.filter(p => !only || only.includes(p.name)))
         await page.setViewportSize(viewport)
         await page.emulateMedia({ colorScheme: theme })
         const { robot } = await serveStockRobot(page)
+        if (shown.name === 'map') robot.room.show()
         await page.goto(`${base}${shown.path}`)
         await page.waitForLoadState('networkidle')
         if (shown.streams)
@@ -51,6 +53,7 @@ for (const shown of PAGES.filter(p => !only || only.includes(p.name)))
             robot.push(AnalyticsData, analyticsAt(tick))
             robot.push(IMUData, imuAt(tick))
           }
+        if (shown.name === 'map') robot.room.scan(0.4, -0.3, 0.6)
         // The pages slide their sections in and Chart.js eases its lines; both settle well within this.
         await page.waitForTimeout(1500)
         await page.screenshot({

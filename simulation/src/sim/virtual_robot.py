@@ -24,7 +24,8 @@ WINDOWS = sys.platform == "win32"
 FIRST_ROBOT, MAIN_BOARD = "FREENOVE_S3_CAM", "MAIN_BOARD"  # firmware/include/board.h's names
 LIBRARIES = {board: ROOT / ".pio" / "virtual_robot" / (f"{name}.dll" if WINDOWS else f"lib{name}.so")
              for board, name in ((FIRST_ROBOT, "virtual_robot"), (MAIN_BOARD, "virtual_main_board"))}
-SOURCES = [FIRMWARE / "host" / name for name in ("virtual_robot_api.cpp", "policy_api.cpp", "filesystem_host.cpp")]
+SOURCES = [FIRMWARE / "host" / name for name in ("virtual_robot_api.cpp", "policy_api.cpp", "mapping_api.cpp",
+                                                "filesystem_host.cpp")]
 C_SOURCES = ([ROOT / "submodules" / "nanopb" / name for name in ("pb_common.c", "pb_decode.c", "pb_encode.c")]
              + [GENERATED / f"{name}.pb.c" for name in ("animation", "api", "message")])
 

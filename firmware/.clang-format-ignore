@@ -4,3 +4,5 @@ include/gait_envelope.h
 include/gait_new_legs.h
 include/gait_tuned.h
 include/policy/hexapod_policy.h
+# Nor are ST's own files.
+vendor/vl53l5cx/vl53l5cx_*

@@ -5,9 +5,9 @@
 // held within travel as the robot's controller holds them, whether the boards are awake and which servos a pulse
 // drives, which is what a simulated robot's actuators need. It keeps angles rather than pulses, so of a calibration it
 // takes only each coxa's travel, the factory's until one arrives on ServoSettingsBus, and none of the servo page's
-// single pulses (ServoSignalMsg), and a write never fails, so no board is backed off, left asleep or started again.
-// Hexapod owns its ServoController, so the output and the coxa travel are shared by every instance and read through
-// output() and coxaTravelOf().
+// single pulses (ServoSignalMsg), and a write never fails, so no board is backed off, left asleep or started again;
+// setAnswering() alone says that the boards do not answer. Hexapod owns its ServoController, so the output and the coxa
+// travel are shared by every instance and read through output() and coxaTravelOf().
 
 #include <cmath>
 #include <optional>
@@ -25,6 +25,7 @@ class ServoController {
 
     struct Output {
         bool awake = false;            // activated, so the PCA9685s run
+        bool answering = true;         // as the test sets it; the writes succeed all the same
         bool refuse = false;           // set by a test: the servos stay without power, as on a board that switches it
         bool lost = false;             // set by a test: they lost it
         bool limitsLoad = false;       // set with the first load: the walk keeps the servos' currents down
@@ -79,6 +80,8 @@ class ServoController {
     std::optional<ServoLoad> takeLoad() { return std::exchange(state().load, std::nullopt); }
     void endTick() {}
     uint32_t driven() const { return state().driven; }
+    static void setAnswering(bool answering) { state().answering = answering; }
+    bool answering() const { return state().answering; }
     void deactivate() {
         state().awake = false;
         state().driven = 0;

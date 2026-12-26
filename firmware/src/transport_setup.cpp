@@ -174,6 +174,7 @@ static constexpr Topic TOPICS[] = {
          sink.put(latestOr<socket_message_AnimationStatus>(socket_message_AnimationStatus_init_zero));
      }},
     {MessageTraits<socket_message_TelemetryBatch>::tag, TopicKind::STREAM, nullptr},
+    {MessageTraits<socket_message_LidarScan>::tag, TopicKind::STREAM, nullptr},
     {MessageTraits<socket_message_GoalStatus>::tag, TopicKind::STATE,
      [](SnapshotSink &sink) { sink.put(robot.motion().goalStatus()); }},
     {MessageTraits<api_ServoSettings>::tag, TopicKind::STATE,
@@ -192,6 +193,15 @@ static constexpr Topic TOPICS[] = {
      [](SnapshotSink &sink) {
          sink.put(latestOr<socket_message_PowerStatus, PowerStatusBus>(socket_message_PowerStatus_init_zero));
      }},
+    {MessageTraits<api_MappingSettings>::tag, TopicKind::STATE,
+     [](SnapshotSink &sink) { settings_topics::snapshot(mappingSettingsService, sink); }},
+    {MessageTraits<socket_message_MappingStatus>::tag, TopicKind::STATE,
+     [](SnapshotSink &sink) {
+         socket_message_MappingStatus status;
+         mappingService.status(status);
+         sink.put(status);
+     }},
+    {MessageTraits<socket_message_MapPose>::tag, TopicKind::STREAM, nullptr},
 };
 static_assert(servesEveryTopic(TOPICS), "TOPICS serves every topic of TOPIC_KINDS, a snapshot for each state");
 
@@ -251,6 +261,16 @@ void setupComm() {
     observeStatus<socket_message_AnimationStatus>();
     observeStatus<socket_message_GoalStatus, GoalStatusBus>();
     observeStatus<socket_message_PowerStatus, PowerStatusBus>();
+    observeStatus<socket_message_MappingStatus, mapping::MappingStatusBus>();
+    observeStatus<socket_message_MapPose, mapping::MapPoseBus>();
+
+    // No EventBus: its workers run above the control task on the control task's core, so the lidar's task sends itself.
+    lidar.begin([](const socket_message_LidarScan &scan) { emitAll(scan); },
+                [](const ld500::Packet &packet, int64_t arrivalUs) { mappingService.addPacket(packet, arrivalUs); });
+    {
+        std::lock_guard<std::mutex> lock(bridgeMutex);
+        bridges()[MessageTraits<socket_message_LidarScan>::tag] = [](bool wanted) { lidar.setListening(wanted); };
+    }
 
     // Every stored change to a settings group is pushed, whichever client or task made it.
     settings_topics::pushOnChange(servoSettingsService, [](const api_ServoSettings &s) { emitAll(s); });
@@ -259,17 +279,21 @@ void setupComm() {
     settings_topics::pushOnChange(apService, [](const api_APSettings &s) { emitAll(s); });
     settings_topics::pushOnChange(mdnsService, [](const api_MDNSSettings &s) { emitAll(s); });
     settings_topics::pushOnChange(cameraSettingsService, [](const api_CameraSettings &s) { emitAll(s); });
+    settings_topics::pushOnChange(mappingSettingsService, [](const api_MappingSettings &s) { emitAll(s); });
 
-    // A client that leaves ends the goal it asked for; losing the last client on every transport stops an animation,
-    // so nothing walks or plays unattended.
+    // A client that leaves ends the goal it asked for, and nobody keeps its walk over the map going; losing the last
+    // client on every transport stops an animation, so nothing walks or plays unattended.
     const auto onClientGone = [](const CommAdapterBase *adapter, int clientId) {
         robot.goalClientGone({adapter, clientId});
+        mappingService.clientGone({adapter, clientId});
         mdnsScan.clientGone({adapter, clientId});
         if (!anyClientConnected()) robot.animationControlLost();
     };
-    // Any frame keeps a goal's owner alive; one that falls silent loses its goal (MotionService::ownerHeard).
+    // Any frame keeps a goal's owner alive; one that falls silent loses its goal (MotionService::ownerHeard), or its
+    // walk over the map (mapping::RoomWalk::clientHeard).
     const auto onClientHeard = [](const CommAdapterBase *adapter, int clientId) {
         robot.goalOwnerHeard({adapter, clientId});
+        mappingService.clientHeard({adapter, clientId});
     };
     wsSocket.onClientGone(onClientGone);
     bleAdapter.onClientGone(onClientGone);

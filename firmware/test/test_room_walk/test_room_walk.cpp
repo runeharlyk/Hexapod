@@ -1,0 +1,804 @@
+// The native env compiles only the test directory, so the host sources are pulled in here.
+#include <filesystem_host.cpp>
+// The robot's own walks over the map (mapping/room_walk.h) on the virtual robot in a made-up room: nothing but a goal
+// starts one, and each thing that is to end it stops the robot, for good.
+
+#define USE_POLICY 1
+#define USE_MPU6050 1
+
+#include <unity.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+#include <ground_scene.h>
+#include <lidar_room.h>
+#include <imu_frame.h>
+#include <mapping/room_walk.h>
+#include <settings/mapping_settings.h>
+#include <virtual_robot.h>
+
+using namespace mapping;
+
+namespace {
+
+constexpr float DEG = PI / 180;
+constexpr LidarMount MOUNT {.x = 0, .y = -0.05f, .z = 0.08f};
+constexpr int64_t STEP_US = 10000, LOOK_US = 66667;
+
+const int transport = 0;
+const GoalOwner APP {&transport, 1}, OTHER_CLIENT {&transport, 2};
+
+/** The robot in the room, on feet that do not slip, and its mapping task beside the control loop. */
+struct World {
+    explicit World(std::optional<GroundMount> groundSensor)
+        : walk(std::make_unique<RoomWalk>(robot.hexapod(), RobotShape {.lidar = MOUNT, .ground = groundSensor})),
+          groundRuns(groundSensor.has_value()) {}
+
+    VirtualRobot robot;
+    std::unique_ptr<RoomWalk> walk;
+    lidar_room::Lidar lidar {lidar_room::furnished(), MOUNT};
+    std::vector<socket_message_MappingStatus> pushes;
+    MappingStatusBus::Handle listener =
+        MappingStatusBus::subscribe([this](const socket_message_MappingStatus& s) { pushes.push_back(s); });
+
+    ground_scene::Ground ground = ground_scene::flat;
+    ground_scene::Sensor groundSensor;
+    bool groundRuns;
+    bool lidarRuns = true, taskRuns = true, appSends = true;
+    float stepTakes = 0; // s, of the mapping's task, while the robot and its lidar go on
+    // Of a revolution, that is covered from right before the lidar: the robot's own returns.
+    float covered = 0;
+    float tilt = 0;      // of the gravity the IMU reads, forwards
+    float aside = 0;     // m along x that the robot was carried, unseen by its odometry
+    float appHeight = 0; // the app's slider, in each of its heartbeats
+    float height = 0;    // m, of the body, at its last report
+    unsigned goalMoves = 0;
+
+    void tick() {
+        Peripherals::Imu imu;
+        imu.rpyRad[2] = imu_frame::YAW_SIGN * robot.odometry().kinematicYaw;
+        imu.gravityUp[1] = std::sin(tilt);
+        imu.gravityUp[2] = std::cos(tilt);
+        robot.setImu(imu);
+        const int64_t now = host_clock::nowUs();
+        if (appSends && now / 200000 != (now + VirtualRobot::TICK_US) / 200000) {
+            CommandMsg heartbeat {};
+            heartbeat.h = appHeight;
+            robot.command(heartbeat);
+            walk->clientHeard(APP);
+        }
+        robot.tick();
+        walk->noteMotion(host_clock::nowUs());
+        if (const auto body = robot.hexapod().bodyMotion(now)) height = body->height;
+        const OdometryEstimate at = robot.odometry();
+        _been.push_back({host_clock::nowUs(), {at.x + aside, at.y, at.yaw}});
+        turnLidar();
+        if (groundRuns && now / LOOK_US != (now - VirtualRobot::TICK_US) / LOOK_US) {
+            walk->addLook(
+                groundSensor.look(ground, {.x = at.x + aside, .y = at.y, .yaw = at.yaw, .height = height}, now));
+        }
+        if (taskRuns && host_clock::nowUs() / STEP_US != (host_clock::nowUs() - VirtualRobot::TICK_US) / STEP_US)
+            step();
+        const uint32_t id = robot.goalStatus().id;
+        goalMoves += id != _goalId;
+        _goalId = id;
+    }
+
+    void run(float seconds) {
+        for (int i = 0; i < std::lround(seconds * 200); i++) tick();
+    }
+
+    /** Runs until `done`, and says after how many seconds; fails after `limit`. */
+    float until(const std::function<bool()>& done, float limit) {
+        for (int i = 0; i < limit * 200; i++) {
+            if (done()) return i / 200.0f;
+            tick();
+        }
+        TEST_FAIL_MESSAGE("it never came to that");
+        return limit;
+    }
+
+    void step() {
+        // What the lidar sends meanwhile comes too late for this step.
+        std::vector<std::pair<ld500::Packet, int64_t>> late;
+        if (stepTakes > 0)
+            host_clock::afterRead = [&] {
+                _late = &late;
+                taskRuns = false;
+                run(stepTakes);
+                taskRuns = true;
+                _late = nullptr;
+            };
+        walk->step();
+        for (const auto& [packet, arrival] : late) walk->addPacket(packet, arrival);
+    }
+
+    bool moving() const {
+        const int state = robot.goalStatus().state;
+        return state == socket_message_GoalState_GOAL_SETTLING || state == socket_message_GoalState_GOAL_RUNNING;
+    }
+    bool ended() const { return walk->status().walk == socket_message_RoomWalkState_ROOM_WALK_ENDED; }
+
+    void standOnTheMap() {
+        robot.setMode(MOTION_STATE::STAND);
+        run(1);
+        walk->setMapping(true);
+        run(2);
+        TEST_ASSERT_EQUAL(socket_message_MapState_MAP_TRACKING, walk->status().map);
+    }
+
+    /** On its way up the room, well within its first move: of 1 m, or as far as it saw the floor when it looked round.
+     */
+    void walkUp() {
+        standOnTheMap();
+        TEST_ASSERT_EQUAL(202, walk->goTo({0, 1.8f}, APP).status);
+        until([&] { return robot.odometry().y > 0.15f; }, groundRuns ? 40 : 6);
+        TEST_ASSERT_TRUE(moving());
+        if (!groundRuns) TEST_ASSERT_EQUAL(1, goalMoves);
+    }
+
+    /** The walk is over for that reason, the robot stands, and neither starts again in what follows. */
+    void assertOver(socket_message_RoomWalkEnd why) {
+        run(1.5f);
+        TEST_ASSERT_EQUAL(why, walk->status().end);
+        TEST_ASSERT_TRUE(ended());
+        TEST_ASSERT_FALSE(moving());
+        lidarRuns = taskRuns = appSends = true;
+        tilt = covered = stepTakes = 0;
+        const unsigned moves = goalMoves;
+        const float y = robot.odometry().y;
+        run(8);
+        TEST_ASSERT_EQUAL(moves, goalMoves);
+        TEST_ASSERT_FLOAT_WITHIN(0.03f, y, robot.odometry().y);
+        TEST_ASSERT_TRUE(ended());
+    }
+
+  private:
+    struct Been {
+        int64_t timeUs;
+        lidar_room::Body body;
+    };
+
+    void turnLidar() {
+        const auto truth = [this](int64_t t) {
+            const auto after = std::find_if(_been.begin(), _been.end(), [&](const Been& b) { return b.timeUs >= t; });
+            return after == _been.end() ? _been.back().body : after->body;
+        };
+        while (_lidarFromUs + lidar.timeUs() + 5000 <= host_clock::nowUs()) {
+            auto [packet, arrival] = lidar.next([&](int64_t t) { return truth(_lidarFromUs + t); });
+            if (packet.startAngle < covered * 36000)
+                std::fill(std::begin(packet.distanceMm), std::end(packet.distanceMm), 60);
+            if (!lidarRuns) continue;
+            if (_late)
+                _late->push_back({packet, _lidarFromUs + arrival});
+            else
+                walk->addPacket(packet, _lidarFromUs + arrival);
+        }
+        if (_been.size() > 100) _been.erase(_been.begin(), _been.begin() + 50);
+    }
+
+    const int64_t _lidarFromUs = host_clock::nowUs();
+    std::vector<Been> _been;
+    std::vector<std::pair<ld500::Packet, int64_t>>* _late = nullptr;
+    uint32_t _goalId = robot.goalStatus().id;
+};
+
+// One at a time, as one VirtualRobot exists at a time. A failed assertion leaves its test without unwinding.
+std::unique_ptr<World> current;
+
+World& newWorld(std::optional<GroundMount> groundSensor = std::nullopt) {
+    current.reset();
+    current = std::make_unique<World>(groundSensor);
+    return *current;
+}
+
+} // namespace
+
+void setUp() {}
+void tearDown() {
+    host_clock::afterRead = nullptr;
+    current.reset();
+}
+
+void test_a_goal_from_the_app_is_walked_to_and_the_robot_then_stands() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({1.0f, 1.2f}, APP).status);
+    w.until([&] { return w.ended(); }, 40);
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 1.0f, w.robot.odometry().x);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 1.2f, w.robot.odometry().y);
+    const unsigned moves = w.goalMoves;
+    w.run(5);
+    TEST_ASSERT_EQUAL(moves, w.goalMoves);
+    TEST_ASSERT_FALSE(w.moving());
+}
+
+// The scans and the ground's measurements are placed with it; a raised body has them farther below it.
+void test_the_map_gets_the_height_of_the_body_above_its_feet() {
+    World& w = newWorld();
+    for (const float slider : {0.0f, -0.5f, 0.3f}) { // counts downwards
+        w.appHeight = slider;
+        w.robot.setMode(MOTION_STATE::STAND);
+        w.run(3);
+        float lowest = 0;
+        for (const auto& foot : w.robot.bodyState().feet) lowest = std::min(lowest, foot[2]);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, bodyHeightMm(slider), w.robot.bodyState().zm);
+        TEST_ASSERT_FLOAT_WITHIN(0.001f, (-lowest - bodyHeightMm(slider)) / 1000, w.height);
+    }
+}
+
+void test_no_walk_starts_without_a_goal() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.run(3);
+    w.lidarRuns = false; // the lidar, the app and the place go and come back
+    w.appSends = false;
+    w.run(3);
+    w.lidarRuns = w.appSends = true;
+    w.run(3);
+    w.walk->setMapping(false);
+    w.run(1);
+    w.walk->setMapping(true);
+    w.robot.setMode(MOTION_STATE::IDLE);
+    w.run(1);
+    w.robot.setMode(MOTION_STATE::STAND);
+    w.run(3);
+    TEST_ASSERT_EQUAL(0, w.goalMoves);
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkState_ROOM_WALK_IDLE, w.walk->status().walk);
+}
+
+// The control task stops the robot by itself: the mapping's task hangs from the moment each of these happens.
+void test_whatever_takes_the_walk_over_stops_the_robot_and_ends_the_walk() {
+    controller_packet_t sticks {};
+    sticks.left_y = AXIS_FULL_SCALE / 2;
+    CommandMsg stick {};
+    stick.ly = 0.5f;
+    const struct {
+        const char* what;
+        std::function<void(World&)> act;
+        socket_message_RoomWalkEnd end;
+    } CASES[] = {
+        {"stop", [](World& w) { w.robot.goalCancel(); }, socket_message_RoomWalkEnd_ROOM_WALK_STOPPED},
+        {"handheld", [&](World& w) { w.robot.handheld(sticks); }, socket_message_RoomWalkEnd_ROOM_WALK_HANDHELD},
+        {"stick", [&](World& w) { w.robot.command(stick); }, socket_message_RoomWalkEnd_ROOM_WALK_STICK},
+        {"stand", [](World& w) { w.robot.setMode(MOTION_STATE::STAND); }, socket_message_RoomWalkEnd_ROOM_WALK_MODE},
+        {"off", [](World& w) { w.robot.setMode(MOTION_STATE::DEACTIVATED); },
+         socket_message_RoomWalkEnd_ROOM_WALK_MODE},
+        {"gait", [](World& w) { w.robot.setGait(NEW_LEGS ? GaitType::RUN : GaitType::RIPPLE); },
+         socket_message_RoomWalkEnd_ROOM_WALK_GAIT},
+        {"tilt", [](World& w) { w.tilt = 13 * DEG; }, socket_message_RoomWalkEnd_ROOM_WALK_TILTED},
+        {"servo switch", [](World& w) { w.robot.servoSwitch(false); }, socket_message_RoomWalkEnd_ROOM_WALK_SERVOS},
+        {"servo boards", [](World&) { ServoController::setAnswering(false); },
+         socket_message_RoomWalkEnd_ROOM_WALK_SERVOS},
+        {"supply lost", [](World&) { ServoController::losePower(); }, socket_message_RoomWalkEnd_ROOM_WALK_SERVOS},
+        {"mapping off", [](World& w) { w.walk->setMapping(false); }, socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF},
+        {"mapping off and on again",
+         [](World& w) {
+             w.walk->setMapping(false);
+             w.walk->setMapping(true);
+         },
+         socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF},
+        {"map cleared", [](World& w) { w.walk->clearMap(); }, socket_message_RoomWalkEnd_ROOM_WALK_PLACE_LOST},
+        {"supply about to go", [](World& w) { w.robot.sitDown(); }, socket_message_RoomWalkEnd_ROOM_WALK_SERVOS},
+        // Not on the new legs, which refuse the crab.
+        {"stance", [](World& w) { w.robot.setStance(Stance::CRAB); }, socket_message_RoomWalkEnd_ROOM_WALK_GAIT},
+    };
+    for (const auto& c : CASES) {
+        if (NEW_LEGS && std::string(c.what) == "stance") continue;
+        World& w = newWorld();
+        w.walkUp();
+        w.taskRuns = false;
+        c.act(w);
+        w.run(0.03f); // the IMU is read every 25 ms
+        TEST_ASSERT_FALSE_MESSAGE(w.moving(), c.what);
+        w.run(0.1f);
+        ServoController::setAnswering(true);
+        w.taskRuns = true;
+        w.assertOver(c.end);
+    }
+}
+
+void test_a_tilt_within_the_limit_does_not_end_it() {
+    World& w = newWorld();
+    w.walkUp();
+    w.tilt = 11 * DEG;
+    w.run(0.05f);
+    TEST_ASSERT_TRUE(w.moving());
+}
+
+// Another goal move is the client's own and goes on; the walk over the map is over.
+void test_another_goal_move_replaces_the_walk() {
+    World& w = newWorld();
+    w.walkUp();
+    const Goal other {.kind = GoalKind::FORWARD, .distance = 0.3f, .speed = 0.5f};
+    TEST_ASSERT_EQUAL(202, w.robot.goalMove(other, {}, STARTING_GAIT));
+    w.run(1);
+    TEST_ASSERT_TRUE(w.ended());
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_OTHER_GOAL, w.walk->status().end);
+    TEST_ASSERT_TRUE(w.moving());
+    TEST_ASSERT_EQUAL(2, w.goalMoves);
+}
+
+void test_no_scan_for_300_ms_stops_the_robot() {
+    for (const bool taskHangs : {false, true}) {
+        World& w = newWorld();
+        w.walkUp();
+        if (taskHangs)
+            w.taskRuns = false;
+        else
+            w.lidarRuns = false;
+        // The last scan taken in ended up to one revolution earlier.
+        const float after = w.until([&] { return !w.moving(); }, 1);
+        TEST_ASSERT_FLOAT_WITHIN(0.06f, 0.25f, after);
+        w.taskRuns = true;
+        w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_NO_SCAN);
+    }
+}
+
+// A hand or a cloth over the lidar: it runs, and shows the robot itself, or a sliver of the room.
+void test_a_covered_lidar_counts_as_none() {
+    for (const float share : {1.0f, 0.85f}) {
+        World& w = newWorld();
+        w.walkUp();
+        w.covered = share;
+        const float after = w.until([&] { return !w.moving(); }, 1);
+        // The revolution under way as it was covered may still show enough of the room.
+        TEST_ASSERT_FLOAT_WITHIN(0.12f, 0.27f, after);
+        w.run(0.1f);
+        TEST_ASSERT_EQUAL(socket_message_MapState_MAP_NO_SCANS, w.walk->status().map);
+        TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1}, APP).status);
+        w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_NO_SCAN);
+    }
+}
+
+// Covered as the goal is given, before anything moves: the scans that still come must not start the walk.
+void test_no_walk_starts_with_a_covered_lidar() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.covered = 1;
+    w.run(0.25f);
+    w.walk->goTo({0, 1.5f}, APP);
+    w.run(0.3f);
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_NO_SCAN, w.walk->status().end);
+}
+
+// What crosses its view, or a leg beside it, hides a part of the room at any time.
+void test_a_lidar_covered_in_part_goes_on() {
+    World& w = newWorld();
+    w.walkUp();
+    w.covered = 0.5f;
+    w.run(1);
+    TEST_ASSERT_TRUE(w.moving());
+}
+
+// The robot must not set off on what its scan showed so long ago. The walk is not over: it plans again.
+void test_a_move_planned_too_long_is_not_begun() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.stepTakes = 0.35f;
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.0f}, APP).status);
+    w.run(0.1f); // 10 of the mapping's steps, so 3.5 s
+    TEST_ASSERT_EQUAL(0, w.goalMoves);
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_UNDER_WAY, w.walk->status().end);
+    w.stepTakes = 0;
+    w.until([&] { return w.ended(); }, 20);
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+    TEST_ASSERT_EQUAL(0, w.walk->status().new_ways);
+}
+
+void test_a_task_always_too_slow_gives_the_walk_up() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.stepTakes = 0.35f;
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.0f}, APP).status);
+    w.until([&] { return w.ended(); }, 20);
+    w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_REFUSED);
+    TEST_ASSERT_EQUAL(0, w.goalMoves);
+}
+
+// The scan's age counts from its end, not from the move: a hung task is noticed as soon as in the middle of a walk.
+void test_a_move_begun_on_an_old_scan_is_stopped_300_ms_after_that_scan() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.stepTakes = 0.15f;
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.0f}, APP).status);
+    w.until([&] { return w.moving(); }, 2);
+    w.taskRuns = false;
+    TEST_ASSERT_LESS_THAN_FLOAT(0.16f, w.until([&] { return !w.moving(); }, 1));
+}
+
+// The next client gets the same id, as a WebSocket gets the socket of the one before.
+void test_another_client_on_the_same_id_does_not_keep_the_walk() {
+    for (const bool waiting : {false, true}) {
+        World& w = newWorld();
+        if (waiting) {
+            w.standOnTheMap();
+            w.taskRuns = false;
+            TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.8f}, APP).status);
+            w.walk->clientGone(APP);
+            w.taskRuns = true;
+        } else {
+            w.walkUp();
+            w.walk->clientGone(OTHER_CLIENT);
+            w.run(0.1f);
+            w.walk->clientGone(APP);
+        }
+        const float after = w.until([&] { return w.ended(); }, 3); // the app's heartbeats go on
+        TEST_ASSERT_FLOAT_WITHIN(0.25f, 1.9f, after);
+        w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_LINK_LOST);
+    }
+}
+
+void test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on() {
+    World& w = newWorld();
+    w.walkUp();
+    w.appSends = false;
+    const float after = w.until(
+        [&] {
+            w.walk->clientHeard(OTHER_CLIENT);
+            return w.ended();
+        },
+        3);
+    TEST_ASSERT_FLOAT_WITHIN(0.25f, 1.9f, after);
+    w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_LINK_LOST);
+
+    World& alone = newWorld();
+    alone.walk->setWalksWithoutApp(true);
+    alone.walkUp();
+    alone.appSends = false;
+    alone.until([&] { return alone.ended(); }, 40);
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, alone.walk->status().end);
+}
+
+// The room is another one from one moment to the next, as for a robot carried off.
+void test_a_lost_place_ends_the_walk_and_finding_it_does_not_resume_it() {
+    World& w = newWorld();
+    w.walkUp();
+    const lidar_room::Room home = w.lidar.room;
+    for (lidar_room::Box& b : w.lidar.room) b.y0 += 1.1f, b.y1 += 1.1f, b.x0 -= 0.7f, b.x1 -= 0.7f;
+    w.until([&] { return w.walk->status().map == socket_message_MapState_MAP_LOST; }, 3);
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_PLACE_LOST, w.walk->status().end);
+    TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1}, APP).status);
+    w.lidar.room = home;
+    w.until([&] { return w.walk->status().map == socket_message_MapState_MAP_TRACKING; }, 10);
+    w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_PLACE_LOST);
+}
+
+void test_switching_the_mapping_off_ends_the_walk() {
+    World& w = newWorld();
+    w.walkUp();
+    w.walk->setMapping(false);
+    w.run(0.1f);
+    TEST_ASSERT_FALSE(w.moving());
+    TEST_ASSERT_EQUAL(socket_message_MapState_MAP_OFF, w.walk->status().map);
+    w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF);
+}
+
+// Off before the mapping has looked at the goal, and on again, well within the time the app may be silent.
+void test_a_goal_that_waits_as_the_mapping_is_switched_off_or_cleared_is_dropped() {
+    for (const bool clears : {false, true})
+        for (const float off : {0.0f, 1.0f}) {
+            World& w = newWorld();
+            w.standOnTheMap();
+            w.taskRuns = false;
+            TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.5f}, APP).status);
+            if (clears)
+                w.walk->clearMap();
+            else
+                w.walk->setMapping(false);
+            w.taskRuns = off > 0;
+            w.run(off);
+            w.taskRuns = true;
+            w.walk->setMapping(true);
+            w.assertOver(clears ? socket_message_RoomWalkEnd_ROOM_WALK_PLACE_LOST
+                                : socket_message_RoomWalkEnd_ROOM_WALK_MAPPING_OFF);
+            TEST_ASSERT_EQUAL(0, w.goalMoves);
+        }
+}
+
+// The last status said that the robot knew its place, and the task has not said otherwise yet.
+void test_no_goal_is_taken_on_the_status_of_a_map_that_is_gone() {
+    for (const bool clears : {false, true})
+        for (const bool againOn : {false, true}) {
+            World& w = newWorld();
+            w.standOnTheMap();
+            w.taskRuns = false;
+            if (clears) w.walk->clearMap();
+            if (!clears || !againOn) w.walk->setMapping(false);
+            if (againOn) w.walk->setMapping(true);
+            TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1.5f}, APP).status);
+        }
+}
+
+// Switched while the task is in the middle of a step, which then says once more what it knew before.
+void test_a_map_cleared_during_a_step_takes_no_goal_before_the_next() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.taskRuns = false;
+    w.run(0.2f); // a step with a scan, which reads the timer once more at the end of its work
+    bool cleared = false;
+    host_clock::afterRead = [&] { host_clock::afterRead = [&] { w.walk->clearMap(), cleared = true; }; };
+    w.walk->step();
+    TEST_ASSERT_TRUE(cleared);
+    TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1.5f}, APP).status);
+}
+
+void test_a_goal_is_refused_unless_the_robot_stands_on_its_map() {
+    World& w = newWorld();
+    TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1}, APP).status);
+    w.robot.setMode(MOTION_STATE::STAND);
+    w.run(1);
+    TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1}, APP).status);
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(400, w.walk->goTo({0, 100}, APP).status);
+    TEST_ASSERT_EQUAL(400, w.walk->goTo({NAN, 1}, APP).status);
+    controller_packet_t sticks {};
+    sticks.left_y = AXIS_FULL_SCALE / 2;
+    w.robot.handheld(sticks);
+    w.tick();
+    TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1}, APP).status);
+    w.robot.handheld({});
+    w.run(1);
+    w.robot.setMode(MOTION_STATE::IDLE);
+    w.run(0.1f);
+    TEST_ASSERT_EQUAL(409, w.walk->goTo({0, 1}, APP).status);
+    TEST_ASSERT_EQUAL(0, w.walk->status().walk_id);
+}
+
+// Whoever takes the robot between the goal's answer and the mapping's next look keeps it.
+void test_a_stop_right_after_the_goal_was_given_counts() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    w.taskRuns = false;
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.5f}, APP).status);
+    w.robot.goalCancel();
+    w.run(0.2f);
+    w.taskRuns = true;
+    w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_STOPPED);
+    TEST_ASSERT_EQUAL(0, w.goalMoves);
+}
+
+// After the handheld has driven, a client's stick does not drive before one was centred. It is a hand on a stick still.
+void test_a_stick_that_does_not_drive_yet_ends_the_walk() {
+    World& w = newWorld();
+    w.appSends = false; // its heartbeat is centred
+    w.walk->setWalksWithoutApp(true);
+    w.robot.setMode(MOTION_STATE::STAND);
+    w.run(1);
+    controller_packet_t sticks {};
+    sticks.left_y = AXIS_FULL_SCALE / 2;
+    w.robot.handheld(sticks);
+    w.tick();
+    w.robot.handheld({});
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.5f}, APP).status);
+    w.until([&] { return w.robot.odometry().y > 0.15f; }, 6);
+    CommandMsg stick {};
+    stick.ly = -0.5f;
+    w.taskRuns = false;
+    for (int i = 0; i < 5; i++) {
+        w.robot.command(stick);
+        w.run(0.1f);
+        TEST_ASSERT_FALSE(w.moving());
+    }
+    const float y = w.robot.odometry().y;
+    w.robot.command(stick);
+    w.run(0.3f);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, y, w.robot.odometry().y);
+    w.taskRuns = true;
+    w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_STICK);
+}
+
+// Set down elsewhere while it saw nothing, it must not take a goal before its map has proved to fit again.
+void test_a_robot_that_was_blind_takes_no_goal_until_its_place_is_sure() {
+    for (int phase = 0; phase < 20; phase++) { // of the lidar's turn at which it sees again
+        World& w = newWorld();
+        w.standOnTheMap();
+        w.robot.setMode(MOTION_STATE::IDLE);
+        w.run(1 + phase * 0.005f);
+        TEST_ASSERT_EQUAL(socket_message_MapState_MAP_PAUSED, w.walk->status().map);
+        w.aside = 1.2f;
+        w.robot.setMode(MOTION_STATE::STAND);
+        w.until([&] { return w.walk->goTo({0, 1}, APP).status == 202; }, 10);
+        TEST_ASSERT_FLOAT_WITHIN(0.1f, 1.2f, w.walk->navigation().localizer().atLastScan().pose.x);
+    }
+}
+
+// The app sends its sliders with every heartbeat; while the robot stands before it looks for another way, they must
+// not move the body.
+void test_the_apps_sliders_do_not_change_the_walks_posture() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.5f}, APP).status);
+    w.run(0.1f);
+    w.appHeight = 1;
+    w.until([&] { return w.robot.odometry().y > 0.2f; }, 6);
+    const float ahead = w.robot.odometry().y + 0.35f;
+    w.lidar.room.push_back({-0.2f, ahead, 0.2f, ahead + 0.1f});
+    w.until([&] { return !w.moving(); }, 1);
+    w.lidar.room.pop_back();
+    const float posture = NEW_LEGS ? bodyHeightMm(newLegBodyHeight(new_leg_gaits::WALK)) : 0;
+    while (!w.ended()) {
+        w.tick();
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, posture, w.robot.bodyCommand().zm);
+    }
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+    TEST_ASSERT_EQUAL(1, w.walk->status().new_ways);
+}
+
+// As fast as the walks simulated in the rooms (simulation/room_run.py), and no faster.
+void test_it_walks_no_faster_than_the_starting_gait_at_the_neutral_posture() {
+    World& w = newWorld();
+    w.robot.setGait(NEW_LEGS ? GaitType::RUN : GaitType::AUTO);
+    w.walkUp();
+    TEST_ASSERT_EQUAL(int(STARTING_GAIT), int(w.robot.gait()));
+    const float from = w.robot.odometry().y;
+    w.run(1);
+    const float speed = w.robot.odometry().y - from;
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.05f, speed);
+    TEST_ASSERT_LESS_OR_EQUAL_FLOAT(1.02f * w.robot.goalTopSpeed(), speed);
+}
+
+void test_the_status_goes_out_on_a_change_alone() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    const size_t before = w.pushes.size();
+    w.run(3);
+    TEST_ASSERT_EQUAL(before, w.pushes.size());
+    w.walk->goTo({0, 1.0f}, APP);
+    w.until([&] { return w.ended(); }, 20);
+    w.run(1);
+    TEST_ASSERT_GREATER_THAN(before + 2, w.pushes.size());
+    for (size_t i = 1; i < w.pushes.size(); i++) {
+        const auto &a = w.pushes[i - 1], &b = w.pushes[i];
+        TEST_ASSERT_TRUE(a.map != b.map || a.walk != b.walk || a.end != b.end || a.walk_id != b.walk_id ||
+                         a.new_ways != b.new_ways || a.ground != b.ground || a.path_cm_count != b.path_cm_count ||
+                         !std::equal(a.path_cm, a.path_cm + a.path_cm_count, b.path_cm));
+    }
+    TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.pushes.back().end);
+}
+
+/** Past the edge of a stair down that starts `EDGE` ahead of the robot and runs `slope` up for each metre right. */
+struct Stair {
+    static constexpr float EDGE = 1.0f;
+    float slope;
+    float past(const Point& p) const { return (p.y - EDGE - slope * p.x) / std::hypot(1.0f, slope); }
+    float ground(float x, float y) const { return past({x, y}) > 0 ? -0.18f : 0; }
+};
+
+/** Sends the robot past the stair and returns how far a standing foot came past its edge, at most. */
+float farthestFoot(World& w, const Stair& stair, const Point& goal) {
+    w.ground = [stair](float x, float y) { return stair.ground(x, y); };
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(socket_message_GroundSensorState_GROUND_SEEN, w.walk->status().ground);
+    TEST_ASSERT_EQUAL(202, w.walk->goTo(goal, APP).status);
+    float farthest = -10;
+    w.until(
+        [&] {
+            const OdometryEstimate at = w.robot.odometry();
+            const auto& feet = w.robot.bodyState().feet;
+            float ground = feet[0][2];
+            for (const auto& foot : feet) ground = std::min(ground, foot[2]);
+            for (const auto& foot : feet)
+                if (foot[2] < ground + 1)
+                    farthest = std::max(farthest,
+                                        stair.past(Pose {at.x, at.y, at.yaw} * Point {foot[0] / 1000, foot[1] / 1000}));
+            return w.ended();
+        },
+        700);
+    return farthest;
+}
+
+// Straight ahead, and at 20 deg to the edge, where an outer foot reaches it long before the sensor's own strip does.
+void test_a_stair_across_the_room_is_not_walked_down() {
+    for (const float slope : {0.0f, 2.75f}) {
+        World& w = newWorld(GroundMount {});
+        const float farthest = farthestFoot(w, {slope}, {0, 1.8f});
+        printf("a standing foot %.3f m before the stair, at a slope of %.2f\n", -farthest, slope);
+        TEST_ASSERT_GREATER_THAN_FLOAT(-0.4f, farthest); // it did walk there
+        TEST_ASSERT_LESS_THAN_FLOAT(0.0f, farthest);
+        TEST_ASSERT_NOT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+    }
+}
+
+// It was set down with the edge between its front feet's circle and its body, and the goal lies behind it.
+void test_a_robot_set_down_at_an_edge_does_not_turn_on_it() {
+    World& w = newWorld(GroundMount {});
+    w.ground = [](float, float y) { return y > 0.17f ? -0.18f : 0; };
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(202, w.walk->goTo({0, -1.5f}, APP).status);
+    w.until([&] { return w.ended(); }, 60);
+    TEST_ASSERT_EQUAL(0, w.goalMoves);
+}
+
+void test_with_the_users_word_that_there_is_no_stair_it_walks_without_looking_round() {
+    for (const bool word : {false, true}) {
+        World& w = newWorld(GroundMount {});
+        w.walk->setNoOpenStairs(word);
+        w.walkUp();
+        if (word)
+            TEST_ASSERT_EQUAL(1, w.goalMoves);
+        else
+            TEST_ASSERT_GREATER_THAN(3, w.goalMoves);
+    }
+}
+
+void test_a_ground_sensor_that_falls_silent_ends_the_walk_and_the_next_goes_without_it() {
+    for (const bool blind : {false, true}) {
+        World& w = newWorld(GroundMount {});
+        w.walkUp();
+        if (blind)
+            w.groundSensor.blind = true;
+        else
+            w.groundRuns = false;
+        const float after = w.until([&] { return w.ended(); }, 2);
+        TEST_ASSERT_FLOAT_WITHIN(0.12f, 0.5f, after);
+        w.assertOver(socket_message_RoomWalkEnd_ROOM_WALK_GROUND_UNSEEN);
+        TEST_ASSERT_EQUAL(socket_message_GroundSensorState_GROUND_UNSEEN, w.walk->status().ground);
+        TEST_ASSERT_EQUAL(202, w.walk->goTo({0, 1.8f}, APP).status);
+        w.until([&] { return w.ended(); }, 30);
+        TEST_ASSERT_EQUAL(socket_message_RoomWalkEnd_ROOM_WALK_REACHED, w.walk->status().end);
+    }
+}
+
+void test_a_change_of_either_switch_is_stored() {
+    MappingSettings stored = MappingSettings_defaults();
+    TEST_ASSERT_FALSE(stored.no_open_stairs);
+    MappingSettings asked = stored;
+    TEST_ASSERT_EQUAL(int(StateUpdateResult::UNCHANGED), int(MappingSettings_update(asked, stored)));
+    asked.no_open_stairs = true;
+    TEST_ASSERT_EQUAL(int(StateUpdateResult::CHANGED), int(MappingSettings_update(asked, stored)));
+    TEST_ASSERT_TRUE(stored.no_open_stairs);
+    asked.walk_without_app = true;
+    TEST_ASSERT_EQUAL(int(StateUpdateResult::CHANGED), int(MappingSettings_update(asked, stored)));
+    TEST_ASSERT_TRUE(stored.walk_without_app);
+}
+
+void test_a_robot_without_the_ground_sensor_says_so() {
+    World& w = newWorld();
+    w.standOnTheMap();
+    TEST_ASSERT_EQUAL(socket_message_GroundSensorState_GROUND_NO_SENSOR, w.walk->status().ground);
+}
+
+int main() {
+    UNITY_BEGIN();
+    RUN_TEST(test_a_goal_from_the_app_is_walked_to_and_the_robot_then_stands);
+    RUN_TEST(test_the_map_gets_the_height_of_the_body_above_its_feet);
+    RUN_TEST(test_no_walk_starts_without_a_goal);
+    RUN_TEST(test_whatever_takes_the_walk_over_stops_the_robot_and_ends_the_walk);
+    RUN_TEST(test_a_tilt_within_the_limit_does_not_end_it);
+    RUN_TEST(test_another_goal_move_replaces_the_walk);
+    RUN_TEST(test_no_scan_for_300_ms_stops_the_robot);
+    RUN_TEST(test_a_covered_lidar_counts_as_none);
+    RUN_TEST(test_no_walk_starts_with_a_covered_lidar);
+    RUN_TEST(test_a_lidar_covered_in_part_goes_on);
+    RUN_TEST(test_a_move_planned_too_long_is_not_begun);
+    RUN_TEST(test_a_task_always_too_slow_gives_the_walk_up);
+    RUN_TEST(test_a_move_begun_on_an_old_scan_is_stopped_300_ms_after_that_scan);
+    RUN_TEST(test_another_client_on_the_same_id_does_not_keep_the_walk);
+    RUN_TEST(test_a_client_silent_for_2_s_ends_the_walk_unless_it_is_set_to_go_on);
+    RUN_TEST(test_a_lost_place_ends_the_walk_and_finding_it_does_not_resume_it);
+    RUN_TEST(test_switching_the_mapping_off_ends_the_walk);
+    RUN_TEST(test_a_goal_that_waits_as_the_mapping_is_switched_off_or_cleared_is_dropped);
+    RUN_TEST(test_no_goal_is_taken_on_the_status_of_a_map_that_is_gone);
+    RUN_TEST(test_a_map_cleared_during_a_step_takes_no_goal_before_the_next);
+    RUN_TEST(test_a_goal_is_refused_unless_the_robot_stands_on_its_map);
+    RUN_TEST(test_a_stop_right_after_the_goal_was_given_counts);
+    RUN_TEST(test_a_stick_that_does_not_drive_yet_ends_the_walk);
+    RUN_TEST(test_a_robot_that_was_blind_takes_no_goal_until_its_place_is_sure);
+    RUN_TEST(test_the_apps_sliders_do_not_change_the_walks_posture);
+    RUN_TEST(test_it_walks_no_faster_than_the_starting_gait_at_the_neutral_posture);
+    RUN_TEST(test_the_status_goes_out_on_a_change_alone);
+    RUN_TEST(test_a_stair_across_the_room_is_not_walked_down);
+    RUN_TEST(test_a_robot_set_down_at_an_edge_does_not_turn_on_it);
+    RUN_TEST(test_with_the_users_word_that_there_is_no_stair_it_walks_without_looking_round);
+    RUN_TEST(test_a_ground_sensor_that_falls_silent_ends_the_walk_and_the_next_goes_without_it);
+    RUN_TEST(test_a_change_of_either_switch_is_stored);
+    RUN_TEST(test_a_robot_without_the_ground_sensor_says_so);
+    return UNITY_END();
+}

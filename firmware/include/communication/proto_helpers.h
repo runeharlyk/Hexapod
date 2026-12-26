@@ -37,12 +37,15 @@ DEFINE_MESSAGE_TRAITS(CorrelationRequest, correlation_request)
 DEFINE_MESSAGE_TRAITS(CorrelationResponse, correlation_response)
 DEFINE_MESSAGE_TRAITS(OtaStatusData, ota_status)
 DEFINE_MESSAGE_TRAITS(TelemetryBatch, telemetry_batch)
+DEFINE_MESSAGE_TRAITS(LidarScan, lidar_scan)
 DEFINE_MESSAGE_TRAITS(AnimationPlay, animation_play)
 DEFINE_MESSAGE_TRAITS(AnimationStop, animation_stop)
 DEFINE_MESSAGE_TRAITS(PoseData, pose)
 DEFINE_MESSAGE_TRAITS(AnimationStatus, animation_status)
 DEFINE_MESSAGE_TRAITS(GoalStatus, goal_status)
 DEFINE_MESSAGE_TRAITS(PowerStatus, power_status)
+DEFINE_MESSAGE_TRAITS(MappingStatus, mapping_status)
+DEFINE_MESSAGE_TRAITS(MapPose, map_pose)
 
 #undef DEFINE_MESSAGE_TRAITS
 
@@ -109,6 +112,15 @@ struct MessageTraits<api_CameraSettings> {
         msg.message.camera_settings = data;
     }
     static const api_CameraSettings& access(const socket_message_Message& msg) { return msg.message.camera_settings; }
+};
+
+template <>
+struct MessageTraits<api_MappingSettings> {
+    static constexpr pb_size_t tag = socket_message_Message_mapping_settings_tag;
+    static void assign(socket_message_Message& msg, const api_MappingSettings& data) {
+        msg.message.mapping_settings = data;
+    }
+    static const api_MappingSettings& access(const socket_message_Message& msg) { return msg.message.mapping_settings; }
 };
 
 class ProtoDecoder {

@@ -4,6 +4,7 @@ import {
   GaitData,
   GoalState,
   GoalStatus,
+  MappingStatus,
   ModeData,
   OtaState,
   OtaStatusData,
@@ -81,6 +82,7 @@ export const robotState = (broker: DataBroker) => {
   const animationState = watch(AnimationStatus, broker)
   const otaState = watch(OtaStatusData, broker)
   const powerState = watch(PowerStatus, broker)
+  const mappingState = watch(MappingStatus, broker)
   return {
     modeState,
     gaitState,
@@ -88,6 +90,7 @@ export const robotState = (broker: DataBroker) => {
     goalState,
     animationState,
     powerState,
+    mappingState,
     /** The robot's mode, DEACTIVATED until it reports one, and null for one this app does not know (UNKNOWN_MODE_HINT). */
     mode: derived(modeState, ({ value }): MotionModes | null =>
       value === undefined ? MotionModes.DEACTIVATED : (modeFromWire(value.mode) ?? null)
@@ -116,6 +119,7 @@ export const {
   goalState,
   animationState,
   powerState,
+  mappingState,
   mode,
   handheldDriving,
   gait,

@@ -28,6 +28,8 @@ VirtualRobot &instance() {
 
 } // namespace
 
+VirtualRobot &hostRobot() { return instance(); }
+
 extern "C" {
 
 // The clock starts over too, so a new robot's run does not depend on the runs before it in the process.

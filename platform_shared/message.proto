@@ -128,6 +128,12 @@ message AnalyticsData {
   float cpu_usage = 13;
   repeated I2CDeviceErrors i2c_errors = 14;
   uint32 i2c_bus_recoveries = 15;  // times a device holding SDA low was clocked free
+  int32 free_dma = 16;             // DMA-capable internal RAM
+  int32 max_alloc_dma = 17;        // its largest free block
+  // The control loop since boot, for the difference between two frames; all wrap at 2^32.
+  uint32 control_ticks = 18;
+  uint32 control_overruns = 19;    // ticks still at work when the next was due, 5 ms after their own start was
+  uint32 control_busy_us = 20;     // time the ticks spent at work
 }
 
 // One I2C device's failed transfers since boot.
@@ -281,6 +287,22 @@ message TelemetryBatch {
   repeated TickSample ticks = 3;
 }
 
+// One revolution of the lidar, in whole packets of 12 points: it begins with the packet whose last point is the first
+// past the lidar's own zero, wherever that points on the robot. Sent only while a client subscribes, and lost when the client cannot take it.
+message LidarScan {
+  uint32 seq = 1;                     // counts the scans made since boot, so a gap is a scan that was lost on the way
+  uint64 t_us = 2;                    // esp_timer clock, when the last packet was read, up to some 6 ms after it was sent
+  uint32 duration_ms = 3;             // from the first packet to the last, by the lidar's clock
+  bool continued = 4;                 // the revolution was too slow for one message and goes on in the next
+  uint32 bad_packets = 5;             // packets whose checksum failed since boot
+  repeated uint32 packet_angles = 6;  // each packet's first and last point, 0.01 deg in the body frame of
+                                      // docs/conventions.md: counter-clockwise from above, 0 along +X, the robot's right.
+                                      // The lidar turns clockwise, so the angles fall from the first point to the last,
+                                      // through 0 to 359.99 where they pass it; the points between are evenly spaced
+  repeated uint32 distances = 7;      // mm, 12 a packet; 0 for no return
+  bytes intensities = 8;              // 12 a packet
+}
+
 // Reads the odometry; with reset, zeroes its pose after the read. The gyro bias it learned stays.
 message OdometryGet {
   bool reset = 1;
@@ -341,6 +363,112 @@ message GoalStatus {
   float y = 7;
   float yaw = 8;
   uint32 passes = 9;   // passes started, the first included
+}
+
+// The map the robot draws from its lidar, its place on it, and the walk to a goal on it. Lengths are in m in the map's
+// frame, which is the body frame of docs/conventions.md where the robot stood at the first scan.
+enum MappingCommand {
+  MAPPING_NONE = 0;
+  MAPPING_START = 1;  // goes on with the map there is
+  MAPPING_STOP = 2;   // keeps the map, and ends a walk over it
+  MAPPING_CLEAR = 3;  // drops the map; a mapping that is on starts a new one
+}
+// Answered Empty, or 503 when there is no memory for the map; the status topic says what became of it.
+message MappingControl {
+  MappingCommand command = 1;
+}
+// Walks to a place on the map. Answered 202 with the MappingStatus, 400 for a place off the map, or 409 when the robot
+// cannot go now: it does not map, does not know its place, neither stands nor walks, has no IMU, or the handheld
+// drives. It is the only thing that starts such a walk; GoalCancel ends it, and so does all that RoomWalkEnd lists.
+message RoomGoal {
+  float x = 1;
+  float y = 2;
+}
+enum MapState {
+  MAP_OFF = 0;
+  MAP_NO_SCANS = 1;  // nothing comes from the lidar
+  // The robot neither stands nor walks, so its height and its steps are not known, or did not until now and its place
+  // is not proved yet.
+  MAP_PAUSED = 2;
+  MAP_TRACKING = 3;
+  MAP_LOST = 4;      // the scans do not fit the map; the robot looks for its place while it stands
+}
+enum RoomWalkState {
+  ROOM_WALK_IDLE = 0;     // no goal since boot
+  ROOM_WALK_WAITING = 1;  // stands, before it looks for a way
+  ROOM_WALK_TURNING = 2;
+  ROOM_WALK_WALKING = 3;
+  ROOM_WALK_ENDED = 4;    // for the reason in RoomWalkEnd
+}
+enum RoomWalkEnd {
+  ROOM_WALK_UNDER_WAY = 0;
+  ROOM_WALK_REACHED = 1;
+  ROOM_WALK_STOPPED = 2;         // by a GoalCancel
+  ROOM_WALK_HANDHELD = 3;        // the handheld moved one of its axes
+  ROOM_WALK_STICK = 4;           // a client's stick off centre
+  ROOM_WALK_MODE = 5;            // another mode was asked for
+  ROOM_WALK_GAIT = 6;            // another gait or stance was asked for
+  ROOM_WALK_OTHER_GOAL = 7;      // a GoalMove
+  ROOM_WALK_TILTED = 8;
+  ROOM_WALK_SERVOS = 9;          // switched, or a servo board does not answer
+  ROOM_WALK_NO_SCAN = 10;        // the last scan is too old
+  ROOM_WALK_PLACE_LOST = 11;
+  ROOM_WALK_LINK_LOST = 12;      // the client that asked for it fell silent (api.MappingSettings)
+  ROOM_WALK_GOAL_CLOSED = 13;    // the goal is too near something, or was never seen
+  ROOM_WALK_NO_WAY = 14;
+  ROOM_WALK_TOO_MANY_WAYS = 15;  // one way after the other turned out not to lead there
+  ROOM_WALK_REFUSED = 16;        // the motion refused a move
+  ROOM_WALK_MAPPING_OFF = 17;
+  ROOM_WALK_GROUND_UNSEEN = 18;  // the ground sensor saw at its start and then no longer; a new goal goes without it
+}
+// The sensor that looks at the ground ahead, for low things and drops.
+enum GroundSensorState {
+  GROUND_NO_SENSOR = 0;  // the robot has none
+  GROUND_SEEN = 1;
+  GROUND_UNSEEN = 2;     // it is silent, or sees nothing
+}
+// Observable: pushed on every change.
+message MappingStatus {
+  MapState map = 1;
+  RoomWalkState walk = 2;
+  RoomWalkEnd end = 3;
+  uint32 walk_id = 4;  // the walk's number since boot, 0 before the first
+  float goal_x = 5;
+  float goal_y = 6;
+  uint32 new_ways = 7;           // how often another way had to be found
+  repeated sint32 path_cm = 8;   // x and y of each corner of the way, from the robot to the goal
+  GroundSensorState ground = 9;
+}
+// Stream: the robot's place after each scan it took in, and what that cost.
+message MapPose {
+  float x = 1;
+  float y = 2;
+  float yaw = 3;
+  uint32 map_version = 4;     // MapTiles.version of the map now
+  uint32 fit_percent = 5;     // of the returns that fall on the known map, those that fall on something known to stand there
+  uint32 scan_us = 6;         // the time this scan took
+  uint32 worst_scan_us = 7;   // the most a scan took since the mapping started, but for those with a way or a search
+  uint32 plan_us = 8;         // the last scan that a way was looked for with
+  uint32 search_us = 9;       // the last scan that a lost place was looked for with
+  uint32 scans_missed = 10;   // revolutions not taken in since the mapping started, as the one before took too long
+}
+// The tiles of the map that changed after version `since`, from tile `from` on: a client asks from 0 and then from each
+// reply's `next` until that is 0, and the next time with the first reply's version. Answered with MapTiles.
+message MapTilesGet {
+  uint32 since = 1;
+  uint32 from = 2;
+}
+// 1 x 1 m in 20 x 20 cells of 5 cm, 2 bits a cell from the lowest: 0 never seen, 1 free, 2 something stands there,
+// 3 something the lidar does not see. Rows from the lowest y, columns from the lowest x. The map is 20 x 20 tiles with
+// its origin in the middle; a tile's index counts as its cells do.
+message MapTile {
+  uint32 index = 1;
+  bytes cells = 2;
+}
+message MapTiles {
+  uint32 version = 1;
+  repeated MapTile tiles = 2;
+  uint32 next = 3;
 }
 
 // The crash the robot kept: on a panic the IDF writes an ELF core dump to the coredump partition, which survives
@@ -412,6 +540,10 @@ message CorrelationRequest {
     GoalMove goal_move = 131;
     GoalCancel goal_cancel = 132;
     TaskStatsRequest task_stats_request = 140;
+    MappingControl mapping_control = 170;
+    RoomGoal room_goal = 171;
+    MapTilesGet map_tiles_get = 172;
+    api.MappingSettings mapping_settings_update = 173;
     CoreDumpGet core_dump_get = 150;
     CoreDumpRead core_dump_read = 151;
     CoreDumpErase core_dump_erase = 152;
@@ -446,6 +578,9 @@ message CorrelationResponse {
     OdometryData odometry = 130;
     GoalStatus goal_status = 131;
     TaskStats task_stats = 140;
+    MappingStatus mapping_status = 170;
+    MapTiles map_tiles = 172;
+    api.MappingSettings mapping_settings = 173;
     CoreDumpReport core_dump_report = 150;
   }
 }
@@ -579,6 +714,7 @@ message Message {
     PoseData pose = 282;
     AnimationStatus animation_status = 283;  // observable status: pushed while an animation runs
     TelemetryBatch telemetry_batch = 290;    // stream: every control tick while subscribed
+    LidarScan lidar_scan = 291;              // stream: every revolution of the lidar while subscribed
     GoalStatus goal_status = 300;            // observable status: pushed while a goal runs
     api.ServoSettings servo_settings = 310;            // observable settings: pushed on every write
     api.PeripheralSettings peripheral_settings = 311;  // observable settings: pushed on every write
@@ -587,5 +723,8 @@ message Message {
     api.MDNSSettings mdns_settings = 314;              // observable settings: pushed on every write
     api.CameraSettings camera_settings = 315;          // observable settings: pushed on every write
     PowerStatus power_status = 322;  // observable status: pushed on change, figures once a second at the most
+    api.MappingSettings mapping_settings = 316;        // observable settings: pushed on every write
+    MappingStatus mapping_status = 320;                // observable status: pushed on every change
+    MapPose map_pose = 321;                            // stream: every scan the mapping took in while subscribed
   }
 }

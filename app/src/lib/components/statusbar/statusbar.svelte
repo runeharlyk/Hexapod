@@ -3,6 +3,7 @@
   import UpdateIndicator from '#lib/components/statusbar/UpdateIndicator.svelte'
   import LinkIndicator from '#lib/components/statusbar/LinkIndicator.svelte'
   import FullscreenButton from './FullscreenButton.svelte'
+  import StopWalk from './StopWalk.svelte'
   import ViewSelector from './ViewSelector.svelte'
   import { Hamburger } from '../icons'
   import { handheldDriving } from '#lib/robot/state.ts'
@@ -34,6 +35,8 @@
       Handheld driving
     </span>
   {/if}
+
+  <StopWalk />
 
   <UpdateIndicator />
 

@@ -544,6 +544,46 @@ void registerHandlers(CommAdapterBase &c) {
                 robot.cancelGoal();
                 break;
             }
+            case socket_message_CorrelationRequest_mapping_control_tag: {
+                res.which_response = socket_message_CorrelationResponse_empty_tag;
+                switch (req.request.mapping_control.command) {
+                    case socket_message_MappingCommand_MAPPING_START:
+                        if (mappingService.start()) break;
+                        res.status_code = 503;
+                        strncpy(res.error_message, "No memory for the map", sizeof(res.error_message) - 1);
+                        break;
+                    case socket_message_MappingCommand_MAPPING_STOP: mappingService.stop(); break;
+                    case socket_message_MappingCommand_MAPPING_CLEAR: mappingService.clear(); break;
+                    default: res.status_code = 400;
+                }
+                break;
+            }
+            case socket_message_CorrelationRequest_room_goal_tag: {
+                const auto &goal = req.request.room_goal;
+                res.which_response = socket_message_CorrelationResponse_mapping_status_tag;
+                const auto [status, reason] = ota_service::inProgress
+                                                  ? mapping::RoomWalk::Answer {409, "The robot is being updated"}
+                                                  : mappingService.goTo({goal.x, goal.y}, {adapter, clientId});
+                res.status_code = status;
+                strncpy(res.error_message, reason, sizeof(res.error_message) - 1);
+                mappingService.status(res.response.mapping_status);
+                break;
+            }
+            case socket_message_CorrelationRequest_map_tiles_get_tag: {
+                res.which_response = socket_message_CorrelationResponse_map_tiles_tag;
+                mappingService.tiles(req.request.map_tiles_get, res.response.map_tiles);
+                break;
+            }
+            case socket_message_CorrelationRequest_mapping_settings_update_tag: {
+                mappingSettingsService.update(
+                    [&req](MappingSettings &s) {
+                        return MappingSettings_update(req.request.mapping_settings_update, s);
+                    },
+                    "correlation");
+                res.which_response = socket_message_CorrelationResponse_mapping_settings_tag;
+                settings_topics::readRedacted(mappingSettingsService, res.response.mapping_settings);
+                break;
+            }
             case socket_message_CorrelationRequest_task_stats_request_tag: {
                 res.which_response = socket_message_CorrelationResponse_task_stats_tag;
                 // The snapshot masks interrupts for longer than the overload alarm can wait (power/overload_guard.h).

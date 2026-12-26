@@ -210,6 +210,9 @@ class FusedOdometry {
     // The bias the filter starts out expecting: the scale of one a boot calibration leaves when the robot moved
     // through it.
     static constexpr float BIAS_PRIOR = 0.05f; // rad/s
+    // A still robot's gyro rate this far from the feet's and the bias learned so far is a hand's turn, which the feet
+    // do not see, and no bias: three standard deviations of the prior.
+    static constexpr float HAND_TURN_RATE = 3 * BIAS_PRIOR; // rad/s
     // How fast the bias wanders, assumed: about 0.006 rad/s over an hour, a few degrees' warming.
     static constexpr float BIAS_WALK = 1e-4f; // rad/s per square-root second
     // The feet's yaw rate error at a standstill (planted feet barely turn: assumed), per m/s walked and per rad/s
@@ -329,6 +332,7 @@ class FusedOdometry {
                                   motionVariance * std::exp(-interval / SETTLE_S));
         const float feetVariance = square(KIN_STILL) + motionVariance;
         if (stillS >= SETTLE_S && motionVariance < square(STILL_RATE)) {
+            if (std::fabs(gyroRate - feetRate - bias) > HAND_TURN_RATE) return (gyroRate - bias) * interval;
             const float gain = biasVariance / (biasVariance + square(GYRO_NOISE) + feetVariance);
             bias += gain * (gyroRate - feetRate - bias);
             biasVariance *= 1 - gain;

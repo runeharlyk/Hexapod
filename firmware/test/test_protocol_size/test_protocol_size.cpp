@@ -136,6 +136,33 @@ void test_a_camera_settings_push_fits_one_frame() {
     TEST_ASSERT_LESS_OR_EQUAL(PROTO_BUFFER_SIZE - 64, encodedSize(msg));
 }
 
+// The map goes out by request, twelve tiles a reply, and a walk's status with every corner its way can have.
+void test_the_largest_map_messages_fit_one_frame() {
+    static socket_message_Message msg = socket_message_Message_init_zero;
+    msg.which_message = socket_message_Message_correlation_response_tag;
+    auto &res = msg.message.correlation_response;
+    res.correlation_id = UINT32_MAX;
+    res.status_code = UINT32_MAX;
+    res.which_response = socket_message_CorrelationResponse_map_tiles_tag;
+    auto &map = res.response.map_tiles;
+    map.version = map.next = UINT32_MAX;
+    map.tiles_count = std::size(map.tiles);
+    for (auto &tile : map.tiles) {
+        tile.index = UINT32_MAX;
+        tile.cells.size = sizeof(tile.cells.bytes);
+    }
+    TEST_ASSERT_LESS_OR_EQUAL(PROTO_BUFFER_SIZE - 64, encodedSize(msg));
+
+    msg = socket_message_Message_init_zero;
+    msg.which_message = MessageTraits<socket_message_MappingStatus>::tag;
+    auto &status = msg.message.mapping_status;
+    status.path_cm_count = std::size(status.path_cm);
+    for (auto &c : status.path_cm) c = -1000; // the map's edge, 10 m from its middle
+    status.walk_id = status.new_ways = UINT32_MAX;
+    status.goal_x = status.goal_y = -10;
+    TEST_ASSERT_LESS_OR_EQUAL(PROTO_BUFFER_SIZE - 64, encodedSize(msg));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_protocol_structs_stay_small);
@@ -144,5 +171,6 @@ int main(int, char **) {
     RUN_TEST(test_the_largest_mdns_update_fits_one_ble_frame);
     RUN_TEST(test_the_largest_file_list_reply_fits_one_frame_and_holds_as_many_entries_as_fit);
     RUN_TEST(test_a_camera_settings_push_fits_one_frame);
+    RUN_TEST(test_the_largest_map_messages_fit_one_frame);
     return UNITY_END();
 }
