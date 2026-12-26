@@ -13,7 +13,7 @@
 class StandUp {
   public:
     // The last servo to start gets 0.45 s for its jump.
-    static constexpr float SPREAD_S = ServosInTurn::LAST_S + 0.45f, SET_DOWN_S = 0.6f, RISE_S = 1.0f;
+    static constexpr float SPREAD_S = ServosInTurn::LAST_S + 0.45f, SET_DOWN_S = 0.6f, RISE_S = 1.05f;
 
     void begin() {
         _seconds = 0;
