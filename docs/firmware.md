@@ -648,7 +648,7 @@ A scan is about 1.6 KB, so ten a second suit WiFi or USB; over BLE, where a chun
 
 `include/mapping/` draws a map of the room from the lidar, keeps the robot's place in it and walks it to a goal.
 All but `mapping_service.h` is headers without ESP-IDF, so the host tests and the simulation run the same code.
-`room_navigation.h` puts the parts together, `room_walk.h` runs them with the rules for walking by itself, and `mapping_service.h` gives them a task and some 1.6 MB of PSRAM when a client first starts the mapping.
+`room_navigation.h` puts the parts together, `room_walk.h` runs them with the rules for walking by itself, and `mapping_service.h` gives them a task and some 1.8 MB of PSRAM when a client first starts the mapping.
 
 - `scan.h` places every return by the odometry and the tilt at the moment it was measured, and leaves out the floor and the robot's own legs.
   A beam without return says nothing, least of all that the way is free.
