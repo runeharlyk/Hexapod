@@ -573,9 +573,10 @@ void registerHandlers(CommAdapterBase &c) {
             case socket_message_CorrelationRequest_room_goal_tag: {
                 const auto &goal = req.request.room_goal;
                 res.which_response = socket_message_CorrelationResponse_mapping_status_tag;
-                const auto [status, reason] = ota_service::inProgress
-                                                  ? mapping::RoomWalk::Answer {409, "The robot is being updated"}
-                                                  : mappingService.goTo({goal.x, goal.y}, {adapter, clientId});
+                const auto [status, reason] =
+                    ota_service::inProgress()
+                        ? mapping::RoomWalk::Answer {409, "The robot is being updated"}
+                        : mappingService.goTo({goal.x, goal.y}, {adapter, clientId, adapter->reportsLeaving()});
                 res.status_code = status;
                 strncpy(res.error_message, reason, sizeof(res.error_message) - 1);
                 mappingService.status(res.response.mapping_status);

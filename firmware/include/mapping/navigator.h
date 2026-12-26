@@ -152,6 +152,10 @@ class Navigator {
     bool active() const { return _state != NavigationState::IDLE && _state != NavigationState::ENDED; }
     NavigationState state() const { return _state; }
     JourneyEnd ended() const { return _end; }
+    /** The straight walk under way, if any: backwards or not. */
+    std::optional<bool> walksBackwards() const {
+        return _state == NavigationState::WALKING ? std::optional(_backwards) : std::nullopt;
+    }
     const Point& goal() const { return _goal; }
     int newWays() const { return _newWays; }
     const Path& path() const { return _path; }
@@ -286,6 +290,12 @@ class Navigator {
         for (size_t i = 0; i < scan.count; i++)
             returns += scan.points[i].solid && inStrip(scan.points[i].at, STOP_AHEAD_M);
         return returns >= HAZARD_RETURNS;
+    }
+
+    /** What the scan does not show of where a straight walk would have to stop, seen from the lidar. */
+    Gaps gapsInWay(const Scan& scan, bool backwards) const {
+        const float before = _footprint.front - (backwards ? -scan.lidar.y : scan.lidar.y);
+        return scan.gaps(backwards ? PI : 0, std::atan2(_footprint.halfWidth + SIDE_MARGIN_M, before));
     }
 
     /** Whether something the ground sensor saw, in the level frame under the body, is in the way of the walk. */

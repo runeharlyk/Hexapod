@@ -457,6 +457,12 @@ message MapPose {
   uint32 plan_us = 8;         // the last scan that a way was looked for with
   uint32 search_us = 9;       // the last scan that a lost place was looked for with
   uint32 scans_missed = 10;   // revolutions not taken in since the mapping started, as the one before took too long
+  // The widest gap that three scans in a row left since the mapping started, where the robot walks: one that returned
+  // nothing, and one in which it saw itself. A walk ends on 32 and 12.
+  uint32 gap_ahead_deg = 11;
+  uint32 self_ahead_deg = 12;
+  uint32 gap_behind_deg = 13;
+  uint32 self_behind_deg = 14;
 }
 // The tiles of the map that changed after version `since`, from tile `from` on: a client asks from 0 and then from each
 // reply's `next` until that is 0, and the next time with the first reply's version. Answered with MapTiles.

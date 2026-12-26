@@ -78,7 +78,11 @@ export class FakeRoom {
         scanUs: 14200,
         worstScanUs: 23900,
         planUs: 61000,
-        scansMissed: 2
+        scansMissed: 2,
+        gapAheadDeg: 8,
+        selfAheadDeg: 0,
+        gapBehindDeg: 10,
+        selfBehindDeg: 4
       })
     )
   }
