@@ -18,9 +18,11 @@
 // ends and the Entry-to-Playing seam is continuous however short the Entry.
 
 #include <atomic>
+#include <bit>
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <utility>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -51,7 +53,7 @@ class AnimationRunner {
         player_ = new anim::Player(kin);
         player_->setStance(stance);
         loadMutex_ = xSemaphoreCreateMutex();
-        validateMutex_ = xSemaphoreCreateMutex();
+        scratchMutex_ = xSemaphoreCreateMutex();
         clips_[0] = allocClip();
         clips_[1] = allocClip();
         scratch_ = allocClip();
@@ -63,22 +65,34 @@ class AnimationRunner {
         return buffersReady_;
     }
 
-    // Adapter task. Loads into the buffer the player is not reading; the control task
-    // swaps and starts it on its next tick. A failed load leaves the player untouched, is logged and
-    // returns false, so the caller never switches mode for it; the same file fails the same way on a
-    // validate request, which is how the app learns why.
-    bool requestPlay(const AnimationCommandMsg &cmd) {
+    // Adapter task. Loads and checks the clip in the scratch buffer, then swaps that with the one the player is not
+    // reading; the control task starts it on its next tick. A failed load leaves the player and a play that waits
+    // untouched, is logged and returns false, so the caller never switches mode for it; the same file fails the same
+    // way on a validate request, which is how the app learns why. The new robot also refuses a clip that these
+    // parameters, on `feet`, the stance it stands on, take out of a joint's travel or bring two legs together with; the
+    // first robot plays it, held at the travel and short of the touch.
+    bool requestPlay(const AnimationCommandMsg &cmd, const float (&feet)[6][4]) {
         if (!buffersReady_) return false;
-        xSemaphoreTake(loadMutex_, portMAX_DELAY);
+        xSemaphoreTake(scratchMutex_, portMAX_DELAY);
         const char *error = nullptr;
-        const bool ok = store_.load(cmd.name, *clips_[1 - active_], error);
+        bool ok = store_.load(cmd.name, *scratch_, error);
+        char fault[FAULT_MAX] = "";
+        if (NEW_LEGS && ok) {
+            anim::ParamValue values[anim::PARAM_MAX];
+            const int count = paramValues(cmd, values);
+            ok = !describeFault(sweep(*scratch_, values, count, feet), fault);
+            error = fault;
+        }
         if (ok) {
+            xSemaphoreTake(loadMutex_, portMAX_DELAY);
+            std::swap(scratch_, clips_[1 - active_]);
             pendingParams_ = cmd;
             pendingPlay_.store(true, std::memory_order_release);
+            xSemaphoreGive(loadMutex_);
         } else {
             ESP_LOGW(TAG, "play %s refused: %s", cmd.name, error);
         }
-        xSemaphoreGive(loadMutex_);
+        xSemaphoreGive(scratchMutex_);
         logStackOnce(playStackLogged_, "load");
         return ok;
     }
@@ -112,34 +126,27 @@ class AnimationRunner {
     // A puppeteer's pose, approached at the servo's top speed.
     void setPuppet(const PoseMsg &p) { postPuppet(p, true); }
 
-    // Validate a file for a request handler on `feet`, the stance the robot stands on, a copy the caller owns. It has
-    // its own buffer, so it never overwrites a clip that is loaded and waiting for the control task, and its own lock,
-    // so the clamp sweep does not hold up a play.
-    void validate(const char *name, socket_message_AnimationReport &report, const float (&feet)[6][4]) {
+    // Validate a file, played with `values`, for a request handler on `feet`, the stance the robot stands on, a copy
+    // the caller owns. The scratch buffer has its own lock, so the control task never waits for a sweep to start a
+    // play.
+    void validate(const char *name, const anim::ParamValue *values, int count, socket_message_AnimationReport &report,
+                  const float (&feet)[6][4]) {
         if (!buffersReady_) {
             report.ok = false;
             strncpy(report.error, "no PSRAM for the animation buffers", sizeof(report.error) - 1);
             return;
         }
-        xSemaphoreTake(validateMutex_, portMAX_DELAY);
-        xSemaphoreTake(loadMutex_, portMAX_DELAY);
+        xSemaphoreTake(scratchMutex_, portMAX_DELAY);
         const char *error = nullptr;
         report.ok = store_.load(name, *scratch_, error);
-        xSemaphoreGive(loadMutex_);
         if (!report.ok) {
             strncpy(report.error, error, sizeof(report.error) - 1);
         } else {
-            Touch touch;
-            report.clamped_mask = sweepClampMask(*scratch_, feet, touch);
-            // A frame that brings two legs together is refused, as simulation's animation.clearance_error refuses it.
-            if (touch.found) {
-                report.ok = false;
-                snprintf(report.error, sizeof(report.error), "legs %s and %s touch at t=%.3f s on a %+.0f mm base",
-                         LEG_NAMES[leg_clearance::PAIRS[touch.pair][0]], LEG_NAMES[leg_clearance::PAIRS[touch.pair][1]],
-                         (double)touch.t, (double)touch.baseZ);
-            }
+            const Sweep swept = sweep(*scratch_, values, count, feet);
+            report.clamped_mask = swept.mask;
+            report.ok = !describeFault(swept, report.error);
         }
-        xSemaphoreGive(validateMutex_);
+        xSemaphoreGive(scratchMutex_);
         logStackOnce(validateStackLogged_, "validate");
     }
 
@@ -280,7 +287,7 @@ class AnimationRunner {
     int active_ = 0; // changes only under loadMutex_
     anim::Player *player_ = nullptr;
     SemaphoreHandle_t loadMutex_ = nullptr;
-    SemaphoreHandle_t validateMutex_ = nullptr;
+    SemaphoreHandle_t scratchMutex_ = nullptr; // over scratch_ and the store's load; taken before loadMutex_
     std::atomic<bool> pendingPlay_ {false};
     std::atomic<bool> pendingStop_ {false};
     std::atomic<bool> busy_ {false}; // player not idle or pose away from stance, as of the last tick
@@ -361,10 +368,9 @@ class AnimationRunner {
             if (pendingPlay_.exchange(false, std::memory_order_acq_rel)) {
                 active_ = 1 - active_;
                 anim::ParamValue values[anim::PARAM_MAX];
-                for (int i = 0; i < pendingParams_.paramCount; ++i)
-                    values[i] = {pendingParams_.params[i].id, pendingParams_.params[i].value};
+                const int count = paramValues(pendingParams_, values);
                 entryStartBase_ = baseZm_;
-                player_->play(clips_[active_], values, pendingParams_.paramCount, &current_, baseZm_);
+                player_->play(clips_[active_], values, count, &current_, baseZm_);
                 havePuppet_ = false;
             }
             xSemaphoreGive(loadMutex_);
@@ -434,50 +440,83 @@ class AnimationRunner {
         return from + fmaxf(-jointStepDeg_, fminf(jointStepDeg_, step));
     }
 
-    // The first frame of the validator's sweep that brings two legs together, and their pair (leg_clearance::PAIRS).
-    struct Touch {
+    static int paramValues(const AnimationCommandMsg &cmd, anim::ParamValue (&out)[anim::PARAM_MAX]) {
+        for (int i = 0; i < cmd.paramCount; ++i) out[i] = {cmd.params[i].id, cmd.params[i].value};
+        return cmd.paramCount;
+    }
+
+    struct Frame {
         bool found = false;
         float t = 0.0f;
         float baseZ = 0.0f;
-        int pair = 0;
+        int at = 0;
     };
+
+    // What a sweep over a clip's frames found: the union of their masks, the first frame that brings two legs together,
+    // `at` their pair (leg_clearance::PAIRS), and the first that takes a joint out of its travel, `at` its servo.
+    struct Sweep {
+        uint32_t mask = 0;
+        Frame touch, limited;
+    };
+
+    static constexpr size_t FAULT_MAX = sizeof(socket_message_AnimationReport::error);
 
     // Legs 0-5 as the app names them (docs/conventions.md), which a refusal names a pair by.
     static constexpr const char *LEG_NAMES[6] = {"RF", "RM", "RR", "LF", "LM", "LR"};
+    static constexpr const char *JOINT_NAMES[3] = {"coxa", "femur", "tibia"};
 
-    // The validator's clamp sweep: every keyframe plus 32 evenly spaced times per segment, on every
+    // Whether what the sweep found refuses the clip, and why: two legs together, as simulation's
+    // animation.clearance_error refuses them, and on the new robot also a joint out of its travel.
+    static bool describeFault(const Sweep &swept, char (&out)[FAULT_MAX]) {
+        if (const Frame &f = swept.touch; f.found) {
+            const int(&pair)[2] = leg_clearance::PAIRS[f.at];
+            snprintf(out, sizeof(out), "legs %s and %s touch at t=%.3f s on a %+.0f mm base", LEG_NAMES[pair[0]],
+                     LEG_NAMES[pair[1]], (double)f.t, (double)f.baseZ);
+            return true;
+        }
+        if (const Frame &f = swept.limited; NEW_LEGS && f.found) {
+            snprintf(out, sizeof(out), "%s %s out of its travel at t=%.3f s on a %+.0f mm base", LEG_NAMES[f.at / 3],
+                     JOINT_NAMES[f.at % 3], (double)f.t, (double)f.baseZ);
+            return true;
+        }
+        return false;
+    }
+
+    // The validator's sweep: every keyframe plus 32 evenly spaced times per segment, on every
     // base the runner may add: the clip's ride height, or both ends of the STAND slider for a clip
-    // that follows it, as simulation/tests/test_animation_library.py checks. `touch` is the first frame
-    // that brings two legs together.
-    uint32_t sweepClampMask(const anim::Clip &clip, const float (*feet)[4], Touch &touch) {
+    // that follows it, as simulation/tests/test_animation_library.py checks.
+    Sweep sweep(const anim::Clip &clip, const anim::ParamValue *values, int count, const float (*feet)[4]) {
         const float sliderEnds[2] = {-SLIDER_RANGE_MM, SLIDER_RANGE_MM};
         const float *bases = clip.hasRideHeight ? &clip.rideHeight : sliderEnds;
         const int baseCount = clip.hasRideHeight ? 1 : 2;
         float params[anim::PARAM_COUNT];
-        anim::resolveParams(clip, nullptr, 0, params);
-        uint32_t mask = 0;
+        anim::resolveParams(clip, values, count, params);
+        Sweep swept;
         for (int b = 0; b < baseCount; ++b) {
             for (int i = 0; i < clip.keyframeCount; ++i) {
                 const float t0 = clip.keyframes[i].time;
                 const float t1 = i + 1 < clip.keyframeCount ? clip.keyframes[i + 1].time : t0;
                 const int samples = i + 1 < clip.keyframeCount ? 32 : 1;
                 for (int s = 0; s < samples; ++s)
-                    mask |= clampMaskAt(clip, params, t0 + (t1 - t0) * (float)s / 32.0f, bases[b], feet, touch);
+                    sweepFrame(clip, params, t0 + (t1 - t0) * (float)s / 32.0f, bases[b], feet, swept);
             }
-            mask |= clampMaskAt(clip, params, clip.duration(), bases[b], feet, touch);
+            sweepFrame(clip, params, clip.duration(), bases[b], feet, swept);
         }
-        return mask;
+        return swept;
     }
 
-    uint32_t clampMaskAt(const anim::Clip &clip, const float *params, float t, float baseZ, const float (*feet)[4],
-                         Touch &touch) {
+    void sweepFrame(const anim::Clip &clip, const float *params, float t, float baseZ, const float (*feet)[4],
+                    Sweep &swept) {
         anim::Pose pose;
         anim::evaluate(clip, params, t, *kin_, feet, pose, baseZ);
         pose.body[anim::Z] += baseZ;
         float angles[18];
         const uint32_t mask = anim::poseToAngles(pose, *kin_, feet, angles);
-        if (mask & anim::LEGS_TOUCH && !touch.found) touch = {true, t, baseZ, leg_clearance::closest(angles).pair};
-        return mask;
+        swept.mask |= mask;
+        if (mask & anim::LEGS_TOUCH && !swept.touch.found)
+            swept.touch = {true, t, baseZ, leg_clearance::closest(angles).pair};
+        if (const uint32_t joints = mask & ~anim::LEGS_TOUCH; joints && !swept.limited.found)
+            swept.limited = {true, t, baseZ, std::countr_zero(joints)};
     }
 
     void publishStatus(bool changed) {

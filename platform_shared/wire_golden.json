@@ -452,7 +452,8 @@
   },
   "socket_message.AnimationStop": {},
   "socket_message.AnimationValidate": {
-   "name": "1 string"
+   "name": "1 string",
+   "params": "2 repeated socket_message.AnimationParam"
   },
   "socket_message.ControllerInputData": {
    "left": "1 socket_message.Vector",

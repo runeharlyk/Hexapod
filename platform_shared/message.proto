@@ -643,10 +643,16 @@ message AnimationStatus {
   float t = 3;
   uint32 clamped_mask = 4;  // bit leg*3+joint for joints pinned at a limit or an unreachable foot, bit 18 for two legs within the leg clearance
 }
-message AnimationValidate { string name = 1; }
+// The clip as a play with these parameters would show it on the stance in force.
+message AnimationValidate {
+  string name = 1;
+  repeated AnimationParam params = 2;
+}
 message AnimationReport {
   bool ok = 1;
-  string error = 2;          // first structural error, or the first frame that brings two legs within the leg clearance; empty when ok
+  // The first structural error, or the first frame that brings two legs within the leg clearance or, on the new robot,
+  // takes a joint out of its travel; empty when ok.
+  string error = 2;
   uint32 clamped_mask = 3;   // union over every keyframe and 32 intermediate times per segment
 }
 message AnimationListRequest {}

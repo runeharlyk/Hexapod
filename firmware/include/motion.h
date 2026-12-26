@@ -223,7 +223,9 @@ class MotionService {
     void handleAnimationCommand(AnimationCommandMsg const &c) {
         const MOTION_STATE mode = _inbox.appliedMode();
         if (!actuated(mode)) return;
-        if (!_animation.requestPlay(c)) return;
+        float feet[6][4];
+        _inbox.feet(feet);
+        if (!_animation.requestPlay(c, feet)) return;
         if (mode == MOTION_STATE::ANIMATE) return;
         EventBus<ModeMsg>::publish({MOTION_STATE::ANIMATE, ModeMsgKind::BORROW});
     }
@@ -247,12 +249,13 @@ class MotionService {
         if (_inbox.animating()) _animation.setPuppet(p);
     }
 
-    // Adapter task: a clip validated on the feet the robot stands on, as the control task noted them last; the live
-    // feet the control task rewrites are never read here.
-    void validateAnimation(const char *name, socket_message_AnimationReport &r) {
+    // Adapter task: a clip, played with `values`, validated on the feet the robot stands on, as the control task noted
+    // them last; the live feet the control task rewrites are never read here.
+    void validateAnimation(const char *name, const anim::ParamValue *values, int count,
+                           socket_message_AnimationReport &r) {
         float feet[6][4];
         _inbox.feet(feet);
-        _animation.validate(name, r, feet);
+        _animation.validate(name, values, count, r, feet);
     }
 
     // Adapter task: a joint dragged on the app's 3D model, in degrees as the robot reports its angles. It moves that

@@ -496,7 +496,16 @@ void registerHandlers(CommAdapterBase &c) {
             }
             case socket_message_CorrelationRequest_animation_validate_tag: {
                 res.which_response = socket_message_CorrelationResponse_animation_report_tag;
-                robot.validateAnimation(req.request.animation_validate.name, res.response.animation_report);
+                const auto &v = req.request.animation_validate;
+                anim::ParamValue values[anim::PARAM_MAX];
+                int count = 0;
+                for (; count < v.params_count && std::isfinite(v.params[count].value); ++count)
+                    values[count] = {(int)v.params[count].id, v.params[count].value};
+                if (count < v.params_count) {
+                    res.status_code = 400;
+                    break;
+                }
+                robot.validateAnimation(v.name, values, count, res.response.animation_report);
                 if (!res.response.animation_report.ok) res.status_code = 422;
                 break;
             }

@@ -9,6 +9,9 @@ import { MotionModes, UNKNOWN_MODE_HINT } from '#lib/motion.ts'
 import { gaitState, mode } from '#lib/robot/state.ts'
 import { GaitData, GaitEnum, ModeData, ModesEnum } from '#lib/platform_shared/message.ts'
 import { GaitType } from '#lib/gait.ts'
+import { refreshFeatureFlags } from '#lib/stores/featureFlags.ts'
+import { ParamId } from '#lib/platform_shared/animation.ts'
+import { STOCK } from '../fake-robot/stock'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 
 const robot = new FakeRobot()
@@ -46,6 +49,28 @@ describe('the actions that move the robot', () => {
     ])
     await link.connect()
     expect(moves()).toHaveLength(0)
+  })
+
+  it('name the reason the new robot refuses a play for, and none for one it plays', async () => {
+    robot.respond('featuresDataRequest', () => ({
+      featuresDataResponse: { ...STOCK.features, builtTarget: 'main-board' }
+    }))
+    robot.respond('animationValidate', ({ animationValidate: play }) =>
+      play!.params.some(({ id, value }) => id === ParamId.BODY_YAW && value > 1) ?
+        {
+          statusCode: 422,
+          animationReport: { ok: false, error: 'RF coxa out of its travel', clampedMask: 1 }
+        }
+      : { animationReport: { ok: true, error: '', clampedMask: 0 } }
+    )
+    await link.connect()
+    await refreshFeatureFlags()
+
+    playAnimation('roll', new Map([[ParamId.BODY_YAW, 0.5]]))
+    playAnimation('roll', new Map([[ParamId.BODY_YAW, 1.09]]))
+
+    await vi.waitFor(() => expect(errors).toEqual(['roll not played: RF coxa out of its travel']))
+    expect(moves()).toHaveLength(2)
   })
 
   it('go out at once while a link is up', async () => {

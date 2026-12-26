@@ -70,7 +70,7 @@ AnimationRunner& runner() {
 
 socket_message_AnimationReport validate(const char* name) {
     socket_message_AnimationReport report = socket_message_AnimationReport_init_zero;
-    runner().validate(name, report, STANCE);
+    runner().validate(name, nullptr, 0, report, STANCE);
     return report;
 }
 
@@ -93,6 +93,28 @@ void test_a_clip_that_keeps_the_legs_apart_validates() {
     TEST_ASSERT_TRUE(report.ok);
     TEST_ASSERT_EQUAL_STRING("", report.error);
     TEST_ASSERT_EQUAL_UINT32(0, report.clamped_mask);
+}
+
+void test_a_joint_out_of_its_travel_is_a_warning() {
+    float stance[18];
+    anim::poseToAngles(anim::Pose {}, kin, STANCE, stance);
+    animation_Animation a = animation_Animation_init_zero;
+    strncpy(a.name, "overreaching", sizeof(a.name) - 1);
+    a.schema = anim::SCHEMA_VERSION;
+    a.has_ride_height = true;
+    a.keyframes_count = 2;
+    a.keyframes[1].time = 1.0f;
+    a.keyframes[1].legs_count = 6;
+    for (int leg = 0; leg < 6; ++leg) {
+        animation_LegTarget& t = a.keyframes[1].legs[leg];
+        t.which_target = animation_LegTarget_joints_tag;
+        t.target.joints = {stance[leg * 3], leg == 0 ? 120.0f : stance[leg * 3 + 1], stance[leg * 3 + 2]};
+    }
+    writeAnimation(a);
+
+    const socket_message_AnimationReport report = validate("overreaching");
+    TEST_ASSERT_TRUE_MESSAGE(report.ok, report.error);
+    TEST_ASSERT_EQUAL_UINT32(1u << 1, report.clamped_mask);
 }
 
 // A clip that swings legs 0 and 1 45 deg into each other in a tenth of a second and back in one hundredth, then exits
@@ -129,7 +151,7 @@ void test_the_runner_is_busy_and_reports_the_touch_until_the_held_angles_catch_u
     r.enter(live, 0.0f);
     AnimationCommandMsg play {};
     strncpy(play.name, "snap", sizeof(play.name) - 1);
-    TEST_ASSERT_TRUE(r.requestPlay(play));
+    TEST_ASSERT_TRUE(r.requestPlay(play, STANCE));
     bool caughtUpAfterIdle = false;
     for (int tick = 0; tick < 200; ++tick) {
         BodyStateMsg body;
@@ -157,6 +179,7 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_a_clip_that_brings_two_legs_together_is_refused_naming_the_frame_and_the_pair);
     RUN_TEST(test_a_clip_that_keeps_the_legs_apart_validates);
+    RUN_TEST(test_a_joint_out_of_its_travel_is_a_warning);
     RUN_TEST(test_the_runner_is_busy_and_reports_the_touch_until_the_held_angles_catch_up);
     return UNITY_END();
 }

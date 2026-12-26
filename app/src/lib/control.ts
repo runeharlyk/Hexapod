@@ -2,8 +2,9 @@ import { GaitType, refusalReason } from '#lib/gait.ts'
 import { Stance, stanceToWire } from '#lib/stance.ts'
 import { MotionModes, UNKNOWN_MODE_HINT, modeToWire } from '#lib/motion.ts'
 import { mode as modeStore } from '#lib/robot/state.ts'
+import { MAIN_BOARD, robotDesign } from '#lib/robot-design.ts'
 import { dataBroker } from '#lib/transport/databroker.ts'
-import { describeFailure } from '#lib/transport/reply.ts'
+import { ask, describeFailure } from '#lib/transport/reply.ts'
 import { notifications } from '#lib/components/toasts/notifications.ts'
 import { get } from 'svelte/store'
 import { throttler } from '#lib/utilities/index.ts'
@@ -51,8 +52,21 @@ export const requestStance = (nextStance: Stance) => {
 
 export const playAnimation = (name: string, values: Map<ParamId, number>) => {
   const play = { name, params: [...values].map(([id, value]) => ({ id, value })) }
-  act(AnimationPlay, play, `${name} not played`)
+  if (act(AnimationPlay, play, `${name} not played`) && get(robotDesign) === MAIN_BOARD)
+    void sayWhyRefused(play)
 }
+
+// The new robot refuses a play that its validation refuses, with the same parameters on the same stance, and does not
+// answer the play itself. A validation that gets no answer says nothing of the play.
+const sayWhyRefused = (play: AnimationPlay) =>
+  ask(dataBroker, { animationValidate: play }, `the validation of ${play.name}`, {
+    accept: [422]
+  }).then(
+    ({ animationReport: report }) => {
+      if (report && !report.ok) notifications.error(`${play.name} not played: ${report.error}`)
+    },
+    error => console.warn(error)
+  )
 
 export const stopAnimation = () => dataBroker.emit(AnimationStop, {})
 

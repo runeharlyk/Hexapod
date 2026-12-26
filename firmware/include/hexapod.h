@@ -55,8 +55,9 @@ class Hexapod {
     void sitDown() { _motionService.requestSitDown(); }
     const ServoController &servos() const { return _servoController; }
     int centreServos() { return _motionService.requestCentreServos(); }
-    void validateAnimation(const char *name, socket_message_AnimationReport &r) {
-        _motionService.validateAnimation(name, r);
+    void validateAnimation(const char *name, const anim::ParamValue *values, int count,
+                           socket_message_AnimationReport &r) {
+        _motionService.validateAnimation(name, values, count, r);
     }
 
     bool imuPresent() const { return _peripherals.imuActive(); }
