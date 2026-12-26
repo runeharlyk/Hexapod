@@ -7,7 +7,7 @@ from enum import IntEnum
 
 import numpy as np
 
-from src.sim.virtual_robot import native_library
+from src.sim.virtual_robot import FIRST_ROBOT, native_library
 
 CELL_M = 0.05  # Grid::CELL_M
 
@@ -17,18 +17,6 @@ Walk = IntEnum("Walk", "IDLE WAITING TURNING WALKING ENDED", start=0)  # RoomWal
 End = IntEnum("End", "UNDER_WAY REACHED STOPPED HANDHELD STICK MODE GAIT OTHER_GOAL TILTED SERVOS NO_SCAN PLACE_LOST "
                      "LINK_LOST GOAL_CLOSED NO_WAY TOO_MANY_WAYS REFUSED MAPPING_OFF "
                      "GROUND_UNSEEN", start=0)  # RoomWalkEnd
-
-
-@dataclass(frozen=True)
-class Shape:
-    """RobotShape, in m."""
-    lidar: tuple[float, float, float]
-    self_radius: float = 0.22
-    needed: float = 0.30
-    wished: float = 0.45
-    half_width: float = 0.20
-    front: float = 0.22
-    ground_sensor: bool = False
 
 
 @dataclass(frozen=True)
@@ -47,11 +35,12 @@ class Status:
 class RoomWalk:
     """Times are the firmware's clock in s."""
 
-    def __init__(self, shape: Shape):
-        lib = self._lib = native_library()
+    def __init__(self, lidar_at: np.ndarray, ground_sensor: bool, board: str = FIRST_ROBOT):
+        """`lidar_at`: in the body frame, in m."""
+        lib = self._lib = native_library(board)
         c_float, c_double, c_int = ctypes.c_float, ctypes.c_double, ctypes.c_int
         bytes_ = np.ctypeslib.ndpointer(np.int8, flags="C")
-        lib.mappingReset.argtypes = [c_float] * 8 + [ctypes.c_bool]
+        lib.mappingReset.argtypes = [c_float] * 3 + [ctypes.c_bool]
         lib.mappingSetNoOpenStairs.argtypes = [ctypes.c_bool]
         lib.mappingClock.restype = c_double
         lib.mappingPacket.argtypes = [c_int, c_int, ctypes.POINTER(ctypes.c_uint16), c_double]
@@ -60,12 +49,17 @@ class RoomWalk:
         lib.mappingGoTo.argtypes = [c_float, c_float]
         lib.mappingStatus.argtypes = [ctypes.POINTER(c_double)]
         lib.mappingCells.argtypes = [bytes_, bytes_]
-        lib.mappingReset(*shape.lidar, shape.self_radius, shape.needed, shape.wished, shape.half_width, shape.front,
-                         shape.ground_sensor)
+        lib.mappingReset(*lidar_at, ground_sensor)
 
     def set_no_open_stairs(self, none: bool) -> None:
         """Whether the user vouches for every floor, so that the robot does not look at it before it walks there."""
         self._lib.mappingSetNoOpenStairs(none)
+
+    def footprint(self) -> tuple[float, float, float]:
+        """The room the robot takes for itself: half its width, its front and the circle round it, in m."""
+        out = (ctypes.c_float * 3)()
+        self._lib.mappingFootprint(out)
+        return tuple(out)
 
     def clock(self) -> float:
         return self._lib.mappingClock() * 1e-6

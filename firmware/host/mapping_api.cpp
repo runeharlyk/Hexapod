@@ -20,18 +20,20 @@ std::unique_ptr<RoomWalk> walk;
 
 extern "C" {
 
-// Starts mapping, on the robot reset() made last. The lidar's place in the body frame and the radius of the robot's own
-// returns; the needed and the wished clearance; the half width and the front of the footprint. In m. `groundSensor`:
+// Starts mapping, on the robot reset() made last, with the lidar's place in the body frame, in m. `groundSensor`:
 // whether it looks at the ground ahead, from where GroundMount says.
-API void mappingReset(float x, float y, float z, float selfRadius, float needed, float wished, float halfWidth,
-                      float front, bool groundSensor) {
+API void mappingReset(float x, float y, float z, bool groundSensor) {
     RobotShape shape;
-    shape.lidar = {.x = x, .y = y, .z = z, .selfRadius = selfRadius};
-    shape.clearance = {.needed = needed, .wished = wished};
-    shape.footprint = {.halfWidth = halfWidth, .front = front};
+    shape.lidar = {.x = x, .y = y, .z = z};
     if (groundSensor) shape.ground.emplace();
     walk = std::make_unique<RoomWalk>(hostRobot().hexapod(), shape);
     walk->setMapping(true);
+}
+
+// The room the robot takes for itself: half its width, its front and the circle round it, in m.
+API void mappingFootprint(float out[3]) {
+    constexpr Footprint FEET;
+    out[0] = FEET.halfWidth, out[1] = FEET.front, out[2] = FEET.circle;
 }
 
 API void mappingSetNoOpenStairs(bool none) { walk->setNoOpenStairs(none); }

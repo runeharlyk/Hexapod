@@ -36,8 +36,9 @@ class RoomWalk {
     static constexpr float SPEED =
         1.0f; // of its gait's top speed at the neutral posture, as simulated on the first robot
     // With a ground sensor, which knows an edge met at 45 deg only 0.37 m ahead of the body's middle: from this speed
-    // the robot stops with its nearer foot before it (simulated: 0.35 m), from the top speed 2 cm past it.
-    static constexpr float WATCHING_SPEED = 0.6f;
+    // the robot in use, then at 0.21 m/s, stops with its nearer foot before it (simulated: 0.35 m), from its top speed
+    // 2 cm past it. The new robot's top speed is 0.20 m/s, and it stops in as short a way.
+    static constexpr float WATCHING_SPEED = NEW_LEGS ? 1.0f : 0.6f;
     static constexpr int64_t LIDAR_SILENCE_US = 300000;
     static constexpr int64_t LINK_SILENCE_US = 2000000;
     static constexpr int64_t MOTION_SILENCE_US = 100000; // the IMU is read every 25 ms
