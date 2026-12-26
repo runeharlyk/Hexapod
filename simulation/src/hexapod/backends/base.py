@@ -26,7 +26,8 @@ class Mode(IntEnum):
 
 
 class Gait(IntEnum):
-    """firmware GaitType, by wire value (platform_shared/message.proto GaitEnum)."""
+    """firmware GaitType, by wire value (platform_shared/message.proto GaitEnum). GAIT_WALK, GAIT_RUN and GAIT_SPRINT
+    are the gaits of the robot on the main board, the others the first robot's; each robot refuses the other's."""
 
     TRI_GATE = 0
     BI_GATE = 1
@@ -34,6 +35,9 @@ class Gait(IntEnum):
     RIPPLE = 3
     TUNED = 4
     AUTO = 5
+    GAIT_WALK = 6
+    GAIT_RUN = 7
+    GAIT_SPRINT = 8
 
 
 class Stance(IntEnum):
@@ -66,8 +70,9 @@ class GoalState(IntEnum):
 
 
 ENDED = (GoalState.REACHED, GoalState.CANCELLED, GoalState.TIMED_OUT, GoalState.REFUSED)
-# The gaits a goal walks; TUNED has no speed envelope, and the robot refuses it with 422.
-GOAL_GAITS = (Gait.TRI_GATE, Gait.BI_GATE, Gait.WAVE, Gait.RIPPLE, Gait.AUTO)
+# The gaits a goal walks, GAIT_WALK on the main board's robot and the others on the first one; a robot refuses any
+# other with 422.
+GOAL_GAITS = (Gait.TRI_GATE, Gait.BI_GATE, Gait.WAVE, Gait.RIPPLE, Gait.AUTO, Gait.GAIT_WALK)
 
 
 @dataclass(frozen=True)

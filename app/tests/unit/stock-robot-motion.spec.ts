@@ -89,6 +89,25 @@ describe("the stock robot's motion", () => {
     expect(await pushes()).toEqual(['stance STANCE_DEFAULT'])
   })
 
+  it("takes the main board's gaits alone once it walks one, and neither the sprint, the crab nor WALK_NN", async () => {
+    gait(GaitEnum.GAIT_RUN)
+    expect(await pushes()).toEqual(['gait TRI_GATE'])
+    robot.set(GaitData, { gait: GaitEnum.GAIT_WALK })
+    await pushes()
+    gait(GaitEnum.GAIT_RUN)
+    gait(GaitEnum.GAIT_SPRINT)
+    gait(GaitEnum.WAVE)
+    stance(StanceEnum.STANCE_CRAB)
+    mode(ModesEnum.WALK_NN)
+    expect(await pushes()).toEqual([
+      'gait GAIT_RUN',
+      'gait GAIT_RUN',
+      'gait GAIT_RUN',
+      'stance STANCE_DEFAULT',
+      'mode STAND'
+    ])
+  })
+
   // The firmware steps the feet off the crab in a stand or a walk alone, and refuses meanwhile what the crab refuses.
   it("keeps the crab's feet after the default stance asked for outside STAND and WALK, until a stand", async () => {
     stance(StanceEnum.STANCE_CRAB)

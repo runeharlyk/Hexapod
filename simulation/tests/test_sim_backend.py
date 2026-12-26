@@ -490,3 +490,9 @@ def test_a_pwm_outside_the_boards_counts_is_refused_before_it_is_sent(sim):
     assert np.array_equal(sim._servos.pwm, written)
     robot.set_servo_pwm(1, 4095)
     assert sim._servos.pwm[1] == 4095
+
+
+def test_the_main_boards_gaits_are_refused_for_their_legs(sim):
+    for gait in (Gait.GAIT_WALK, Gait.GAIT_RUN, Gait.GAIT_SPRINT):
+        with pytest.raises(RobotError, match="another robot's legs"):
+            sim.set_gait(gait)

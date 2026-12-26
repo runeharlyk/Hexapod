@@ -35,6 +35,7 @@ Paths are relative to `firmware/` unless they start at the repository root.
 | I2C error counts and bus recovery | `include/peripherals/i2c_health.h` |
 | Board description: pins, addresses, servo channels, fitted parts | `include/board.h` |
 | Legs: geometry, joint travel, stand, link radii; signs and centre angles | `include/kinematics.h`, `include/gait_speed.h`, `include/leg_clearance.h`, `include/settings/servo_factory.h`; the main board's robot: `include/leg_design.h` |
+| Gaits of the main board's robot, and which robot walks which gait | generated `include/gait_new_legs.h`, `newLegWalkTarget` in `include/gait_speed.h`, `include/robot_gaits.h` |
 | Servo board write backoff and restart | `include/peripherals/servo_board.h` |
 | Servo supply, overload alarm, battery and pack check of the main board, and what the app is told of them | `include/power/`, `src/power/`, `include/peripherals/drivers/bq25887.h`, `include/peripherals/drivers/ina3221.h` |
 | Status LED | `include/peripherals/status_led.h`, `include/peripherals/status_led_pattern.h` |
@@ -143,6 +144,11 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A board the all-off does not reach is left asleep and counts as a failed write, in the backoff and the tick's telemetry, until a later write reaches it and wakes it so before its own pulses.
   The servo page's switch (`ServoStateData`) wakes the boards or puts them to sleep whatever the mode: it reaches the control task through `MotionInbox`, the only task that writes the cached pulses and the driven servos, which applies it at its next tick before the modes taken with it and publishes the angles with the servos it leaves limp.
   `STAND`, `WALK`, `WALK_NN` and `ANIMATE` write all 18 on their first tick, as a stand-up from `DEACTIVATED` always did.
+  On the main board's legs these modes first stand up whenever a servo is limp (`include/stand_up.h`): the servos are switched on one after another, 0.15 s apart (`include/servos_in_turn.h`), which spreads the feet above the floor within 3 s, the feet are set down in 0.6 s, and the body rises over them in 1.05 s, no faster than the 60 mm/s its height may change at.
+  All 18 at once would draw up to 20 times a servo's stall current and trip the overload alarm.
+  A servo that goes limp meanwhile starts the stand-up over.
+  For the same reason `STAND` and `WALK` change the body's height at 60 mm/s at most, as between the stand and a gait.
+  The mode is reported at once and takes over from the neutral stand, with the sticks, the posture, the goal or the play that arrived meanwhile; limp servos end a goal under way.
 - `IDLE` keeps the boards powered and computes no pose.
   Entered from a mode that drives the servos, every servo holds the pulse it had when the motion stopped and the first write after it moves nothing else; activated from `DEACTIVATED`, every servo stays limp until a joint or the centring writes it.
   Two writes are taken in IDLE alone, through `MotionInbox` and by the control task: a joint dragged on the app's 3D model (`JointAngleData`, `Message` 212) and the calibration page's "Centre all servos" (`ServoCentreRequest`, request 82).
@@ -150,6 +156,7 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   A joint that would bring two legs within `LEG_CLEARANCE_MM` (`include/leg_clearance.h`), judged against the angles held with the tick's earlier joints, is refused: its servo keeps its angle, and the angles held are published.
   The inbox drops a joint on arrival unless the mode applied last is `IDLE` and keeps the newest per servo until the take; the control task writes the joints only if the modes taken before them leave the robot in `IDLE`, so a joint sent behind a mode leaving it moves nothing.
   The centring is answered at once, 200 when the mode applied last is `IDLE` and no mode is queued, 409 otherwise, and sends every servo to its calibrated centre pulse at the next tick (`setCenterPwm`), before the modes that tick takes, so a mode that arrives after it cannot drop it.
+  On the main board's legs it sends them one after another, as a stand-up does, over 2.6 s; a mode that leaves `IDLE` or a servo that goes limp meanwhile ends it.
   It replaces the joints posted before it, and a joint posted after it is written after it.
   IDLE publishes the angles its servos hold (`ServoAnglesMsg`, bridged to the `angles` topic) on change alone: as it is entered, within travel as the controller held the last pose, after each tick that writes a joint, with the joint held within its travel, and after the centring, as the centre pose in joint angles (`ServoController::centreAngle`, the calibration's centre angle negated, less the tibia's 90); never on a timer.
   A servo no pulse has driven since the boards woke has no known angle: it is published limp (`ServoAnglesMsg::limp`, from `ServoController::driven`), and crosses the wire as a bit of `AnglesData.limp` with the angle 0, or, while every servo is limp, as no angles at all (`include/servo_angles_wire.h`).
@@ -237,6 +244,7 @@ The gait and kinematics math has two mirrors outside the firmware.
 `simulation/src/robot/firmware_gait.py` is the port the simulation's research modes run on and must stay in step, enforced by `simulation/tests/test_firmware_gait_parity.py`; the app draws the robot with its own forward kinematics, which the firmware has none of.
 `include/gait_tuned.h` is generated by `simulation/export_gait.py`, `include/gait_envelope.h` by `simulation/export_envelope.py` and `include/policy/hexapod_policy.h` by `simulation/export_policy.py`; none is edited by hand.
 `include/gait_climb.h` is generated by `simulation/export_climb.py` and is not edited by hand either.
+The same holds for `include/gait_new_legs.h`, by `simulation/export_new_gaits.py`.
 
 ### Handheld priority
 
@@ -295,7 +303,7 @@ A goal is a correlation request (`goal_move`, 131) carrying a kind and the walki
 The kinds are `FORWARD` (m, negative is backwards), `SIDEWAYS` (m, positive is right in the firmware's frame, which the facade maps), `TURN` (rad, counter-clockwise positive) and `ARC` (radius in m above 0 and an angle, positive curving left; a circle is an arc of 360 deg).
 The style carries `gait`, `speed`, `stride`, `s1`, `h` and `fd`.
 Speed is a share in (0, 1] of the gait's top speed at the posture (`goalTops` over `gait_speed.h`'s envelope), and AUTO's is the stick it walks on AUTO's speed scale, whose top is the span of its linear run (`auto_morph::StickScale`), so the speed a goal slows and stops at walks in proportion to its stick.
-The reply is 202 with the goal's status when accepted, 400 when malformed, 409 when the mode the robot last reported, not one requested and not yet applied, is other than `STAND` or `WALK` (deactivated, animating, or `WALK_NN`, which has no stance flags for the odometry) or a firmware update is running, and 422 for a style it cannot walk: TUNED (no speed envelope), or a posture none of whose cells walks the goal's axes.
+The reply is 202 with the goal's status when accepted, 400 when malformed, 409 when the mode the robot last reported, not one requested and not yet applied, is other than `STAND` or `WALK` (deactivated, animating, or `WALK_NN`, which has no stance flags for the odometry) or a firmware update is running, and 422 for a style it cannot walk: TUNED (no speed envelope), a posture none of whose cells walks the goal's axes, and on the main board's robot any gait but `WALK` (`walksGoals`).
 A goal asked for while the ESP-NOW handheld drives is answered 423 (Handheld priority).
 A goal accepted while a `DEACTIVATED` is queued is answered 202, and is then refused at the take with the status `REFUSED`, since the robot is deactivated by then.
 A goal accepted while another runs replaces it.
@@ -319,6 +327,7 @@ Each kind of goal sets its sticks from the rest pose:
   One on its end point whose heading misses gets a pass that turns in place; one whose angle is swept off its circle has no remainder to walk and ends `TIMED_OUT`.
 
 The goal's walk strides no further along its axis than what remains from its rest pose (`GoalController::strokeCap`, applied in `applyWalkTarget` by `withStrokeCap` in `gait_speed.h`): every stroke is scaled down alike and the cadence raised in proportion, up to the shorter strokes' top cadence at the duty walked, AUTO's plan's own under the morph, so the speed holds and no step carries the robot past the target; the cap never goes under the gait's deadband, which would stop the gait with the goal still running, and a client's walk keeps the stride's stroke.
+The main board's robot needs no cap: its stick shortens the stroke itself, so the slowdown's last steps are short ones.
 
 Once stopping now lands nearer the target than stopping at the next prediction would (the rest pose within half of what it moved since the last), or the rest pose is within a quarter of the tolerance (`ARRIVE_SLACK`), the pass has arrived for good: the sticks centre, or a straight walk off its line walks only across it, and the controller waits until the gait is not commanded and the feet are at rest, then judges the settled pose.
 The capped stroke makes the last centimetre slow at the wave family's high duties, whose short strokes step at about 1.2 cycles a second.
@@ -440,7 +449,8 @@ While the servos run the sensors measure currents alone, so a leg whose voltage 
 - a low battery: under 6.9 V at the start, or under 6.5 V for 3 s, latched until the next start.
 
 When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
-Whoever holds the controller is told why: `PowerStatus` (`Message` 320, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice.
+A robot that was standing up is lowered from the height it had reached, one whose body still lies on the floor goes limp at once, and one whose servos are limp already wakes none.
+Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice.
 A reason is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
 On the robot in use the message stays zero and the app shows nothing.
 A low battery on battery power then ends in deep sleep, half a second after its reason went out, without a wake-up source; the switch or the reset button starts the robot again.
@@ -457,6 +467,8 @@ So a bus that hangs, a task that does not run and a sensor that does not answer 
   Rounds follow each other until the pin has been high for a round of conversions, 0.46 ms: reading the flags clears them, and the datasheet does not say whether the pin follows.
 - The readings are the `overload` task's (core 1, priority 20, 3 KB stack in internal RAM, `SensorReader`).
   By the clock, every 17 ms and during an alarm between two rounds, it also reads one leg's current or one of the sensors' settings (`SensorWatch`).
+  Behind that, outside an alarm, it reads both sides' sums for the step rate limit: two transfers under one hold of the bus, 0.24 ms, that leave the sensors' flags, limits and conversions as they are.
+  An alarm that comes meanwhile waits for one transfer at the most.
   It cuts when a leg passes 5 A in ten readings running, over a second (three stalled servos take 3.75 A), when a setting is not what was written, and when a sensor misses three readings running.
   A leg's current older than 0.3 s counts as none.
 - Simulated with a servo board's write before every round, the proofs keep a harmless alarm alive up to 0.17 ms a transfer (`test/test_overload_guard/`).
@@ -503,11 +515,41 @@ Only the built robot can show the rest:
 - **Signs:** (+, -, +) for coxa, femur and tibia follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise, which no document states.
   Move each joint alone, with the legs off the ground, before the first stand.
 - **Travel:** the femur's and the tibia's mechanical travel is wider than a servo's, so on this robot every joint's pulse, and not a coxa's alone, is held within the servos' safe span.
-  Two neighbouring coxas turned towards each other meet between 35 and 40 degrees, and a single joint dragged in the app is not checked for it.
-- **Walking:** the speed envelope, the climb posture, TUNED and WALK_NN's policy were made for the first robot's legs.
-  Until this robot has its own (`GAITS_FIT_LEGS`), WALK and WALK_NN are refused with the mode restated, a goal is answered 422, and the robot stands, poses and animates.
+  A coxa is held within 30 degrees of straight out towards a middle leg, and a middle leg's within 30 to either side, since the two meet in some poses of the other joints when both turn 33 towards each other and at 30 in none; a corner coxa turns 35 the other way.
+  A knee folds at most 155 degrees, and less the lower its femur (`foldLimit`: 145 with the femur at -50, 139 at -70), before the foot meets its own coxa or the tray.
+  A pose that asks for more has its knee held, a dragged knee stops there, and a femur dragged down stops where its knee begins to hold it; only the servo page's raw pulses, which know no angle, are free of it.
+- **Walking:** the robot walks `WALK`, `RUN` and `SPRINT`, tripods tuned in MuJoCo for these legs, and starts in `WALK`.
+
+### Gaits of the main board's robot
+
+`include/gait_new_legs.h` holds each gait's feet, height, lift, duty, cadence and stroke.
+`simulation/export_new_gaits.py` generates it from `simulation/src/resources/new_leg_gaits.json`, a copy of the tuner's result, and a build for other legs than the gaits were tuned on fails.
+The sprint walks 92 % of its tuned stroke (`SHARE_OF_STROKE` there), which keeps its coxas within the 30 degrees they turn towards the middle legs; the figures of sprints below were taken at the full one.
+A new tuning is one command, `python simulation/export_new_gaits.py --tuned <final.json>`, which replaces the copy and the header.
+The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to be tuned again once that is measured.
+
+- **Swing:** the feet follow the tuner's own path: straight and even on the floor, and in the air a curve that leaves and meets the floor at the floor's speed.
+- **Speed:** a stick scales the stroke at the gait's own cadence, and the speed slider gives 60 % of the full stroke at its default and all of it at its end.
+  In `main-board-measure` the slider sets the step rate at the full stroke instead, 60 % at its default and never under 40 % (`slowing`).
+- **Step rate limit:** the robot slows its steps before its currents reach the overload alarm (`StepRateLimit` in `include/power/step_rate_limit.h`).
+  Step rate is what counts: in MuJoCo a sprint of 20.1 A peaked at 17.8 A with 40 % of its stroke and at 13.1 A with 40 % of its step rate.
+  Each gait starts at 40 % of its rate after a boot and rises once a half cycle by 2 % for every ampere the highest total read in it left under 17 A.
+  A total over 17 A, or a leg over 5 A in five readings running, takes 15 % off and holds it there for 20 s.
+  The rate reached is kept from one walk to the next, for each gait on its own.
+  It cannot answer a peak that is under way, so the alarm remains the protection; `main-board-measure` and robots without current sensors walk without it.
+- **Goals:** only `WALK` walks them, at the rate the limit allows, and a goal's clock runs at that rate too.
+  In MuJoCo goals of 0.1 to 1 m, 10 to 90 degrees and two arcs ended in one pass at 5 and 20 ms between pulses, within 8 mm on the odometry and 35 mm in truth (49 with the stiffest and strongest servo assumed), as slip is not measured.
+- **Posture:** each gait walks on feet and a height of its own, so in `WALK` the height, feet distance, step height, stride and climb of a command change nothing, and the app hides them.
+- **Heading hold:** `RUN` and `SPRINT` veer, most of all sideways, and the feet's own yaw does not show it: with the simulated IMU the hold cut a sideways run's 18 degrees in 5 s to 1, and without one it cannot, which is the main board's case until its IMU has a driver.
+- **Between gaits:** the robot steps to the gait's feet before it walks, on a duty of at least `WALK`'s, since `RUN` has moments with no foot on the floor.
+- **Refused:** the first robot's gaits, the crab and `WALK_NN` on this robot, and these three gaits on the first one (`include/robot_gaits.h`): their tables were made for the other legs.
+- **Sprint:** it may draw more than the supply gives, so until its currents are measured on the robot only `pio run -e main-board-measure` and the simulation take it (`OFFER_SPRINT`); any other build refuses it, with the reason in its log, and the app shows the reason.
+- **Odometry:** it counts no travel while no foot is on the floor and knows no slip, so it is only roughly right in `RUN` and `SPRINT`: in MuJoCo it read 1.57 m of a run of 2.13 m forward, and 3.83 m of a sideways sprint of 3.12 m, against 0.95 m of 0.96 m in `WALK`.
+
+`test/test_new_gaits/` checks travel, reach, clearance and pulses in every direction, and `simulation/tests/test_new_gaits.py` compares the joints with the tuned paths.
 
 A servo calibration carries the name of the robot it was made on (`ServoSettings.robot`, empty on the first robot), and a robot refuses another's: on the wrong legs it would turn joints the wrong way.
+The main board's robot also refuses a centre whose angle lies outside the joint's travel, since "Centre all servos" would drive the joint there; the first robot takes any, so that no calibration stored on it is dropped.
 
 ## Status LED
 

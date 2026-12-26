@@ -26,8 +26,9 @@ struct ModeMsg {
 };
 
 // TUNED is the CMA-ES-searched gait from simulation/src/resources/gait_library.json, emitted into
-// gait_tuned.h by simulation/export_gait.py. Gaits are appended, never reordered, so the wire values stay stable.
-enum class GaitType { TRI_GATE, BI_GATE, WAVE, RIPPLE, TUNED, AUTO };
+// gait_tuned.h by simulation/export_gait.py. WALK, RUN and SPRINT are the new robot's (gait_new_legs.h), the others the
+// first one's (robot_gaits.h). Gaits are appended, never reordered, so the wire values stay stable.
+enum class GaitType { TRI_GATE, BI_GATE, WAVE, RIPPLE, TUNED, AUTO, WALK, RUN, SPRINT };
 
 struct GaitMsg {
     GaitType gait;
@@ -42,9 +43,10 @@ struct StanceMsg {
     Stance stance;
 };
 
-// TUNED and AUTO walk the default stance alone: TUNED was searched in it, and AUTO chooses from its envelope alone.
+// TUNED and AUTO walk the default stance alone: TUNED was searched in it, and AUTO chooses from its envelope alone. The
+// new robot's gaits each have feet of their own.
 // WALK_NN does too, which the mode arbiter refuses in the crab (animation/mode_arbiter.h).
-inline bool defaultStanceOnly(GaitType gait) { return gait == GaitType::TUNED || gait == GaitType::AUTO; }
+inline bool defaultStanceOnly(GaitType gait) { return gait >= GaitType::TUNED; }
 
 struct ServoAnglesMsg {
     float angles[NUM_SERVO];

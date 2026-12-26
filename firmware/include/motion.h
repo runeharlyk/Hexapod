@@ -26,6 +26,8 @@
 #include <animation/animation_runner.h>
 #include <animation/mode_arbiter.h>
 #include <motion_inbox.h>
+#include <robot_gaits.h>
+#include <stand_up.h>
 
 /** The goal status the motion pushes: a few pushes a tick at most, to the app's bridge. */
 using GoalStatusBus = EventBus<socket_message_GoalStatus, 4, 2, 1>;
@@ -39,6 +41,8 @@ class MotionService {
         stanceFeet(Stance::DEFAULT, feetScale(_feetDistance), default_feet_pos);
         _inbox.noteFeet(default_feet_pos);
         crabRestCoxas(kinematics, _crabRestCoxas);
+        gait.setGait(gait_state);
+        target_gait_state = gait_state;
     }
 
     void begin() {
@@ -58,10 +62,11 @@ class MotionService {
 
   private:
     // Control task, at the start of the tick after the gait arrived; the goal it ends was ended on arrival. A gait that
-    // walks only the default stance is refused in the crab, and the gait in force is published again as the reply.
-    // requestGait already refuses such a gait from a client, so one reaches here only if the crab was taken after it.
+    // walks only the default stance is refused in the crab, and one made for other legs always, and the gait in force
+    // is published again as the reply. requestGait already refuses such a gait from a client, so one reaches here only
+    // from the handheld or if the crab was taken after it.
     void handleInputGait(GaitType gait) {
-        if (defaultStanceOnly(gait) && crab()) {
+        if (!robotWalks(gait) || (defaultStanceOnly(gait) && crab())) {
             _gaitRefused = gait;
             selectGait(_requestedGait);
             return;
@@ -142,11 +147,8 @@ class MotionService {
         _handbackSent = false;
         const ModeArbiterDecision d =
             decideMode({motionState, _borrowedMode, _previousMode, m.mode, m.kind, _animation.busy() || _enterFromHeld,
-                        _idleHeld, crab(), GAITS_FIT_LEGS});
-        if (d.action == ModeArbiterDecision::RESTATE) {
-            _walkRefused |= !GAITS_FIT_LEGS && isWalkingMode(m.mode);
-            _walkNnRefused |= GAITS_FIT_LEGS && m.mode == MOTION_STATE::WALK_NN;
-        }
+                        _idleHeld, crab(), POLICY_FITS_LEGS});
+        if (d.action == ModeArbiterDecision::RESTATE) _walkNnRefused |= m.mode == MOTION_STATE::WALK_NN;
         _borrowedMode = d.borrowed;
         _previousMode = d.previous;
         if (d.cancelPending) _animation.cancelPendingPlay();
@@ -265,7 +267,7 @@ class MotionService {
     // control task answers it with the gait in force at its next tick. False when refused.
     bool requestGait(GaitType gait) {
         if (!_inbox.gaitOffered(gait)) {
-            ESP_LOGW("MotionService", "Gait %d refused: the crab walks the classic gaits alone", (int)gait);
+            ESP_LOGW("MotionService", "Gait %d refused: %s", (int)gait, gaitRefusal(gait));
             _inbox.postGaitRefused();
             return false;
         }
@@ -470,6 +472,10 @@ class MotionService {
             // The odometry holds its pose; whatever moves the feet meanwhile is no travel it can measure.
             _odometry.pause();
         }
+        if constexpr (NEW_LEGS) {
+            if (standUp(dt)) return true;
+            centreInTurn(dt);
+        }
         // Entering and leaving ANIMATE are handled here, once every mode the tick took is applied. An ANIMATE taken
         // out of IDLE-held angles in a tick that began in ANIMATE left it for that IDLE and enters it again: the IDLE
         // ended what ANIMATE ran, and the ease starts from the angles it holds.
@@ -491,7 +497,7 @@ class MotionService {
             case MOTION_STATE::STAND: {
                 body_state.xm = lerpf(body_state.xm, target_body_state.xm, smoothing_factor);
                 body_state.ym = lerpf(body_state.ym, target_body_state.ym, smoothing_factor);
-                body_state.zm = lerpf(body_state.zm, target_body_state.zm, smoothing_factor);
+                approachHeight(dt);
                 levelAttitude(body_state, target_body_state.phi, target_body_state.omega, _peripherals->angleX(),
                               _peripherals->angleY(), STAND_TILT_LIMIT_RAD);
                 // A walk left for the stand ramps out at its own lift: another lift, a falling one above all, can leave
@@ -533,7 +539,7 @@ class MotionService {
             case MOTION_STATE::WALK: {
                 body_state.xm = lerpf(body_state.xm, target_body_state.xm, smoothing_factor);
                 body_state.ym = lerpf(body_state.ym, target_body_state.ym, smoothing_factor);
-                body_state.zm = lerpf(body_state.zm, target_body_state.zm, smoothing_factor);
+                approachHeight(dt);
                 levelAttitude(body_state, target_body_state.phi, target_body_state.omega, _peripherals->angleX(),
                               _peripherals->angleY());
                 // A walk that steps before its first classic command, TUNED's, leaves the stand's posture.
@@ -542,6 +548,7 @@ class MotionService {
                 slewStride(dt);
                 // Before the ramp: it clears the 2 mm deadband in one tick, closing the window.
                 updateAutoGait();
+                if constexpr (NEW_LEGS) limitStepRate(dt);
                 _commandRamp.step(gait_state, target_gait_state, dt, GAIT_COMMAND_TAU_S);
                 stepFeet(dt);
                 noteFeetOffCrab();
@@ -575,7 +582,7 @@ class MotionService {
         }
         if (_gaitTaken) ESP_LOGI("MotionService", "Gait %d", (int)*_gaitTaken);
         if (const std::optional<GaitType> refused = std::exchange(_gaitRefused, std::nullopt))
-            ESP_LOGW("MotionService", "Gait %d refused: the crab walks the classic gaits alone", (int)*refused);
+            ESP_LOGW("MotionService", "Gait %d refused: %s", (int)*refused, gaitRefusal(*refused));
         switch (std::exchange(_crabRefused, CrabRefusal::NONE)) {
             case CrabRefusal::NONE: break;
             case CrabRefusal::WALK_NN:
@@ -590,9 +597,7 @@ class MotionService {
             ESP_LOGW("MotionService", "Crab left: a corner coxa's new calibration cannot turn it %.1f deg",
                      CRAB_COXA_MAX_DEG);
         if (std::exchange(_walkNnRefused, false))
-            ESP_LOGW("MotionService", "WALK_NN refused: the policy walks the default stance alone");
-        if (std::exchange(_walkRefused, false))
-            ESP_LOGW("MotionService", "Walk refused: no gait was made for these legs");
+            ESP_LOGW("MotionService", "WALK_NN refused: the policy walks the first robot's default stance alone");
         if (std::exchange(_predictionLogDue, false))
             ESP_LOGI("MotionService", "goal %u: rest prediction worst %lld us of %d", (unsigned)_predictionLog.id,
                      (long long)_predictionLog.worstUs, _predictionLog.count);
@@ -600,6 +605,8 @@ class MotionService {
     }
 
     float *getAngles() { return msgAngles.angles; }
+    // The servos the angles are for, a bit each; the others are not switched on yet.
+    uint32_t posedServos() const { return _standUp.running() ? _standUp.servos() : ServoController::ALL_SERVOS; }
     // The coxa travel the servos hold the angles of the last pose within, and the angles IDLE then holds.
     CoxaTravel coxaTravel() const { return _coxaTravel; }
 
@@ -629,15 +636,15 @@ class MotionService {
 
     // Adapter task: the reply to a goal, 202 when the control task is to walk it from its next tick. A malformed goal
     // or style is 400, a robot that is neither standing nor walking 409, and so is a style judged in a stance another
-    // client changed meanwhile; a style whose speed envelope is empty 422: TUNED, which has none, AUTO in the crab, or
+    // client changed meanwhile; a style whose speed envelope is empty 422: TUNED and the new robot's gaits, which have
+    // none, a gait of other legs, AUTO in the crab, or
     // a posture none of whose cells walks the goal's axes, and a goal while the handheld drives 423. The style's
     // posture is clamped as the sliders' is, in the stance selected, and its sticks are the goal's. A goal accepted
     // while another runs replaces it.
     int startGoal(const Goal &goal, const CommandMsg &style, GaitType gait, GoalOwner owner) {
         CommandMsg s = style;
-        if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || (int)gait > (int)GaitType::AUTO)
-            return 400;
-        if (!GAITS_FIT_LEGS) return 422;
+        if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || gait > GaitType::SPRINT) return 400;
+        if (!walksGoals(gait)) return 422;
         // The mode the robot reports: a script waits for the stand it asked for to be reported before it sends a goal.
         const MOTION_STATE mode = _inbox.appliedMode();
         if (mode != MOTION_STATE::STAND && mode != MOTION_STATE::WALK) return 409;
@@ -726,6 +733,8 @@ class MotionService {
     bool _enterFromHeld = false; // control task only: ANIMATE is entered from such an IDLE
     bool _sittingDown = false;
     unsigned long _sitDownSince = 0;
+    StandUp _standUp;               // control task
+    ServosInTurn _centring;         // control task
     bool _handheldReported = false; // control task only: whether the handheld drove, as last reported
 
     BodyStateMsg body_state = {0, 0, 0, 0, 0, 0};
@@ -733,7 +742,7 @@ class MotionService {
     static constexpr float DEFAULT_STEP_HEIGHT_MM = 15.f;
     static constexpr float DEFAULT_STEP_DEPTH = 0.002f;
     gait_state_t gait_state = {
-        DEFAULT_STEP_HEIGHT_MM,  0, 0, 0, 1, DEFAULT_STEP_DEPTH, default_stand_frac, GaitType::TRI_GATE,
+        DEFAULT_STEP_HEIGHT_MM,  0, 0, 0, 1, DEFAULT_STEP_DEPTH, default_stand_frac, STARTING_GAIT,
         {0, 0.5, 0, 0.5, 0, 0.5}};
     // The command gait_state eases toward every tick (_commandRamp).
     gait_state_t target_gait_state = gait_state;
@@ -741,6 +750,9 @@ class MotionService {
     FusedOdometry _odometry;      // control task
     HeadingHold _headingHold;     // control task
     float _headingTurn = 0;       // control task: the turn stick the hold adds to the client's walk
+
+    // Control task: of WALK, RUN and SPRINT, each kept from one walk to the next.
+    std::array<StepRateLimit, 3> _stepRates {};
 
     // What the other tasks post for the control task to take. A goal is asked for on an adapter task and walked by the
     // control task; whoever ends it early, on any task, asks the control task to through the inbox.
@@ -803,7 +815,7 @@ class MotionService {
 
     float default_feet_pos[6][4];
 
-    GaitType _requestedGait = GaitType::TRI_GATE;
+    GaitType _requestedGait = STARTING_GAIT;
     // The last WALK stick, posture clamped, its share of BI's top speed and the gait AUTO picks for it; all are
     // cleared when the locomotion command stops.
     CommandMsg lastWalkCommand_ {};
@@ -858,7 +870,6 @@ class MotionService {
     bool _crabLeftLogDue = false;
     float _crabRestCoxas[6] = {}; // crabRestCoxas'
     bool _walkNnRefused = false;
-    bool _walkRefused = false;
     float _tunedVelocity[3] = {0.f, 0.f, 0.f};
     bool _tunedLogDue = false;
     // The dead-man stop is in force: it fired, and no command or goal has come since.
@@ -934,7 +945,9 @@ class MotionService {
         // A dead-man or a stop clears the command and with it the hold, before holdHeading lets its turn go.
         const float rx = c.holdHeading ? c.rx + _headingTurn : c.rx;
         WalkTarget w {};
-        if (p.climb) {
+        if (NEW_LEGS) {
+            w = newLegWalkTarget(newLegGait(gait_state.gait_type), c.lx, c.ly, rx, slowing(c.s, stepRateShare()));
+        } else if (p.climb) {
             // AUTO climbs on WAVE, the gait that stands on the most feet; no goal climbs (takeGoalStyle).
             _walkSpeed01 = 0.f;
             _autoGait = GaitType::WAVE;
@@ -971,6 +984,21 @@ class MotionService {
         target_gait_state.phase_rate = held ? 0.f : w.phaseRate;
     }
 
+    // Control task: the share of its step rate the gait walked now may take, 1 where nothing measures the currents.
+    float stepRateShare() const {
+        return NEW_LEGS && _servoController->limitsLoad() ? _stepRates[stepRateOf(gait_state.gait_type)].share() : 1.f;
+    }
+    static size_t stepRateOf(GaitType gait) { return static_cast<size_t>(gait) - static_cast<size_t>(GaitType::WALK); }
+
+    // Control task, WALK, on the new robot.
+    void limitStepRate(float dt) {
+        const std::optional<ServoLoad> load = _servoController->takeLoad();
+        if (!_servoController->limitsLoad() || !gaitIsCommanded(gait_state)) return;
+        const float before = stepRateShare();
+        _stepRates[stepRateOf(gait_state.gait_type)].stepped(load, 2.f * gait_state.phase_rate * dt, dt);
+        if (stepRateShare() != before) applyWalkTarget();
+    }
+
     // Control task, IDLE, after the tick's modes and the centring before them: the joints dragged while the robot
     // idled. A joint writes its own servo alone, so every other servo holds the pulse it had when the motion stopped,
     // or stays limp; a joint posted before a mode leaving IDLE was applied never gets here. The angles the servos hold,
@@ -1004,12 +1032,37 @@ class MotionService {
         if (entering || written || refused) publishState();
     }
 
-    // Control task, IDLE, before the tick's modes: every servo to its centre pulse, published as the centre pose.
+    // Control task, IDLE, before the tick's modes: every servo to its centre pulse, published as the centre pose; on
+    // the new robot one after another, over the ticks that follow (centreInTurn).
     void centreServos() {
-        _servoController->setCenterPwm();
-        for (int servo = 0; servo < NUM_SERVO; ++servo) msgAngles.angles[servo] = _servoController->centreAngle(servo);
+        if constexpr (NEW_LEGS) {
+            _centring.begin();
+            centre(_centring.started());
+        } else {
+            centre(ServoController::ALL_SERVOS);
+        }
+    }
+
+    void centre(uint32_t servos) {
+        _servoController->setCenterPwm(servos);
+        for (int servo = 0; servo < NUM_SERVO; ++servo)
+            if (servos & (1u << servo)) msgAngles.angles[servo] = _servoController->centreAngle(servo);
         holdIdle();
         publishState();
+    }
+
+    // Control task, the new robot, every tick: a centring goes on while the robot idles and no servo it has moved went
+    // limp, and is over otherwise. A joint dragged meanwhile is centred when its turn comes.
+    void centreInTurn(float dt) {
+        if (!_centring.running()) return;
+        const uint32_t before = _centring.started();
+        if (motionState != MOTION_STATE::IDLE || (before & ~_servoController->driven())) {
+            _centring.end();
+            return;
+        }
+        _centring.step(dt);
+        if (const uint32_t next = _centring.started() & ~before) centre(next);
+        if (_centring.started() == ServoController::ALL_SERVOS) _centring.end();
     }
 
     // Control task, at the start of each tick from the power task's request until the servos are off: a stand is
@@ -1022,7 +1075,13 @@ class MotionService {
         const bool handback = std::any_of(mail.modes.items, mail.modes.items + mail.modes.count,
                                           [](const ModeMsg &m) { return m.kind == ModeMsgKind::HANDBACK; });
         const bool begins = !std::exchange(_sittingDown, true);
-        if (begins) _sitDownSince = millis();
+        bool lying = false;
+        if (begins) {
+            _sitDownSince = millis();
+            lying = _standUp.lying();
+            if (_standUp.running()) target_body_state.zm = body_state.zm; // lowered from the height it reached
+            _standUp.end();
+        }
         const bool down = motionState == MOTION_STATE::STAND && !begins && !_standPosturePending &&
                           std::fabs(body_state.zm - target_body_state.zm) < 1.f;
 
@@ -1031,7 +1090,8 @@ class MotionService {
         own.goalCancelled = mail.goalCancelled || mail.goal;
         own.handheldDriving = mail.handheldDriving;
         own.goalDriveEnded = mail.goalDriveEnded;
-        if (stop || down || !actuated(motionState) || millis() - _sitDownSince >= SIT_DOWN_MS) {
+        const bool limp = NEW_LEGS && _servoController->driven() == 0;
+        if (stop || down || limp || lying || !actuated(motionState) || millis() - _sitDownSince >= SIT_DOWN_MS) {
             own.modes.items[own.modes.count++] = {MOTION_STATE::DEACTIVATED};
             _sittingDown = false;
         } else {
@@ -1043,6 +1103,53 @@ class MotionService {
             own.commandMs = millis();
         }
         mail = own;
+    }
+
+    // Control task, the new robot, in a mode that poses the legs: true while it stands up (stand_up.h), which it does
+    // whenever a servo is limp. The mode takes over from the neutral stand once it is up, with what arrived meanwhile;
+    // until then no gait, goal or animation is stepped. IDLE holds a rise whose servos are all driven, and the mode
+    // after it goes on with it unless a joint was dragged, which ANIMATE eases home; before that the rise is over.
+    bool standUp(float dt) {
+        const uint32_t limp = ServoController::ALL_SERVOS & ~_servoController->driven();
+        if (!actuated(motionState)) {
+            if (limp) _standUp.end();
+            return false;
+        }
+        if (limp && (!_standUp.running() || (limp & _standUp.servos())))
+            beginStandUp();
+        else if (!limp && _enterFromHeld)
+            _standUp.end();
+        else if (_standUp.running())
+            _standUp.step(dt);
+        if (!_standUp.running()) return false;
+        _idling = false;
+        _odometry.pause();
+        body_state.zm = _standUp.below();
+        kinematics.inverseKinematics(body_state, msgAngles.angles);
+        for (int leg = 0; leg < 6; ++leg) msgAngles.angles[leg * 3 + 1] = _standUp.femur(msgAngles.angles[leg * 3 + 1]);
+        _coxaTravel = CoxaTravel::SERVO;
+        return true;
+    }
+
+    // Control task: every tick until the first servo is driven. Limp legs ended whatever they were doing: a goal under
+    // way, which can no longer tell how far it got, a clip, and the stride they were in.
+    void beginStandUp() {
+        _standUp.begin();
+        _enterFromHeld = false; // from no pose the servos hold
+        if (goalActive() && _goalStarted) {
+            cancelGoalTaken();
+            releaseGoalWalk();
+        }
+        if (std::exchange(_animating, false)) _animation.reset();
+        gait_state.step_x = gait_state.step_y = gait_state.step_angle = gait_state.phase_rate = 0;
+        updateFeetTarget(0, Stance::DEFAULT);
+        gait.snapDefaultFootTarget(default_feet_pos);
+        body_state = {};
+        body_state.updateFeet(default_feet_pos);
+        target_body_state.zm = 0;
+        _atRest = false;
+        forgetWalkPosture();
+        applyWalkTarget();
     }
 
     // Control task, before the tick's modes: the servo page's switch, in any mode. The boards sleep, or wake with every
@@ -1085,8 +1192,13 @@ class MotionService {
     }
 
     // The posture a classic walk on the command stands in: the climb's in the default stance, the sliders' otherwise.
-    // The climb's s1 is the classic envelope's top lift, which no lookup reads (applyWalkTarget, walkLiftMm).
+    // The climb's s1 is the classic envelope's top lift, which no lookup reads (applyWalkTarget, walkLiftMm). A gait of
+    // the new robot stands in its own, whatever the sliders say.
     Posture walkPostureOf(const CommandMsg &c) const {
+        if constexpr (NEW_LEGS) {
+            const new_leg_gaits::Gait &own = newLegGait(gait_state.gait_type);
+            return {own.lift / 20.f - 1.f, newLegBodyHeight(own), newLegFeetDistance(own)};
+        }
         if (c.climb && _stance == Stance::DEFAULT)
             return {1.f, gait_climb::BODY_HEIGHT, gait_climb::FEET_DISTANCE, true};
         return {c.s1, c.h, c.fd};
@@ -1094,6 +1206,16 @@ class MotionService {
 
     // The lift a classic walk steps at in the posture.
     static float walkLiftMm(const Posture &p) { return p.climb ? gait_climb::LIFT_MM : (p.s1 + 1.f) * 20.f; }
+
+    // The new robot's gaits stand up to 37 mm above its stand. Approached by the smoothing alone, that starts at 440
+    // mm/s and drives twelve loaded servos at their stall current at once, which trips the overload alarm at a stall
+    // of 1.6 A.
+    static constexpr float NEW_LEGS_LIFT_MM_S = 60;
+    void approachHeight(float dt) {
+        const float now = body_state.zm, most = NEW_LEGS_LIFT_MM_S * dt;
+        body_state.zm = lerpf(now, target_body_state.zm, smoothing_factor);
+        if constexpr (NEW_LEGS) body_state.zm = std::clamp(body_state.zm, now - most, now + most);
+    }
 
     // Control task, classic walk. Takes a pending posture once the gait has stopped stepping, as a stand takes one,
     // and releases the walk once the robot has settled into it. Each stage waits for the one before to arrive:
@@ -1159,6 +1281,10 @@ class MotionService {
     // walks: a goal slows and stops on the stick's run below the gap, where it walks in proportion to the stick. A
     // sideways goal's stick is the lateral one. TUNED has no envelope.
     static GoalTops goalTops(GoalKind kind, GaitType gait, const Posture &p, float stride, Stance stance) {
+        if constexpr (NEW_LEGS) {
+            const new_leg_gaits::Gait &own = newLegGait(gait);
+            return {own.stroke * own.cadence / own.duty, own.turnStroke * own.cadence / own.duty};
+        }
         const auto top = [&](int axis) {
             const float v =
                 envelopeAt(gait == GaitType::AUTO ? GaitType::BI_GATE : gait, axis, p.s1, p.h, p.fd, stride, stance)
@@ -1256,7 +1382,8 @@ class MotionService {
             _predictions = 0;
             _predictionPending = true;
         } else {
-            _goalDt += dt;
+            // Walked at half the step rate a goal takes twice the time.
+            _goalDt += dt * stepRateShare();
             if (++_goalTicks % GOAL_PERIOD_TICKS != 0) return;
             const int64_t startUs = esp_timer_get_time();
             const OdometryEstimate rest = restPose();
@@ -1337,7 +1464,8 @@ class MotionService {
     void walkClassic(const CommandMsg &c) {
         target_body_state.xm = target_body_state.ym = 0;
         target_body_state.phi = target_body_state.omega = 0;
-        target_gait_state.step_depth = 0.002f;
+        // The curve pushes the foot down where the tuned dip draws it up.
+        target_gait_state.step_depth = NEW_LEGS ? -newLegGait(gait_state.gait_type).dip : 0.002f;
         target_gait_state.step_speed = 1.f;
         takeRestPosture(c);
         applyWalkTarget();
@@ -1410,13 +1538,13 @@ class MotionService {
     // the stand's lift over the posture's stroke can leave travel, so that walk, like any other, settles first.
     void takeRestPosture(const CommandMsg &c) {
         if (_walkPostureValid || _postureSettling || !std::exchange(_atRest, false)) return;
-        const Posture rest = _restPosture;
+        const Posture rest = _restPosture, asked = walkPostureOf(c);
         // A stand never rests in the climb's posture, whose lift is the walk's alone.
-        if (walkPostureOf(c).climb || std::fabs(c.h - rest.h) > POSTURE_DEADBAND ||
-            std::fabs(c.fd - rest.fd) > POSTURE_DEADBAND || c.s1 < rest.s1 - POSTURE_DEADBAND ||
-            _restStance != _stance || !postureWalkable(c.s1, rest.h, rest.fd, _stance))
+        if (asked.climb || std::fabs(asked.h - rest.h) > POSTURE_DEADBAND ||
+            std::fabs(asked.fd - rest.fd) > POSTURE_DEADBAND || asked.s1 < rest.s1 - POSTURE_DEADBAND ||
+            _restStance != _stance || !(NEW_LEGS || postureWalkable(asked.s1, rest.h, rest.fd, _stance)))
             return;
-        _walkPosture = {c.s1, rest.h, rest.fd};
+        _walkPosture = {asked.s1, rest.h, rest.fd};
         _walkStance = _stance;
         _walkPostureValid = true;
         _posturePending = false;

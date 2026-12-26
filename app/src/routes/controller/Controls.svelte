@@ -192,7 +192,7 @@
   const goalText = $derived($drivenGoal ? goalLine($drivenGoal) : null)
 
   // Each mode shows only the controls it reads, beside the mode selector (lib/mode-controls.ts).
-  const controls = $derived(controlsFor($drivenMode))
+  const controls = $derived(controlsFor($drivenMode, $drivenGait))
 
   // A selector shows the robot's value, never the request: the robot answers a request it refuses with the value in
   // force, which may be the one shown already, so the selector is put back on it at once and moves when the robot pushes.
@@ -256,7 +256,7 @@
         {#if $drivenMode === null}
           <option value="" disabled>Unknown mode</option>
         {/if}
-        {#each modesOffered($drivenStance) as modeValue (modeValue)}
+        {#each modesOffered($drivenStance, $drivenGait) as modeValue (modeValue)}
           <option value={modeValue}>{capitalize(modeValue)}</option>
         {/each}
       </select>
@@ -311,7 +311,7 @@
             value={$drivenGait}
             onchange={e => choose(e, driveGait, () => $drivenGait)}
           >
-            {#each gaitsOffered($drivenStance) as gaitValue (gaitValue)}
+            {#each gaitsOffered($drivenStance, $drivenGait) as gaitValue (gaitValue)}
               <option value={gaitValue}>{capitalize(gaitValue.toString())}</option>
             {/each}
           </select>
@@ -333,11 +333,13 @@
           {#if controls.feetDistance}
             <div class="min-w-0">{@render slider('feetDistance', 'Feet distance')}</div>
           {/if}
-          {#if controls.walk}
+          {#if controls.step}
             <div class="min-w-0">{@render slider('s1', 'Step height', climbing)}</div>
             <div class="min-w-0">
               {@render slider('stride', 'Stride', !strideApplies($drivenGait))}
             </div>
+          {/if}
+          {#if controls.walk}
             <label class="col-span-2 flex items-center gap-2 text-xs">
               <input
                 type="checkbox"
@@ -348,6 +350,8 @@
               />
               Hold heading while the turn stick is centred
             </label>
+          {/if}
+          {#if controls.step}
             <label class="col-span-2 flex items-center gap-2 text-xs">
               <input
                 type="checkbox"

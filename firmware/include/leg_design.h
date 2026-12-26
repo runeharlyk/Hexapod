@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <board.h>
 
 // What the legs of a robot fix: where the hips are, how long the links, how far and which way each joint turns. The
@@ -23,22 +24,32 @@ struct JointTravel {
 
 constexpr bool NEW_LEGS = board::BOARD.newLegs;
 
-// The walk's tables (gait_envelope.h, gait_climb.h, gait_tuned.h) and WALK_NN's policy were made for the legs in use,
-// and their strides mean nothing to others: a robot without tables of its own stands, poses and animates, and refuses
-// to walk.
-constexpr bool GAITS_FIT_LEGS = !NEW_LEGS;
-
-// PROPOSAL: the CAD's figures of 2026-12-24, with the long tibia. Six legs alike, so one row serves them all: coxa,
-// femur, tibia.
+// PROPOSAL: the CAD's figures of 2026-12-24, with the long tibia. Six legs alike, so what is given by joint
+// serves them all: coxa, femur, tibia.
 namespace new_legs {
 
 constexpr HexapodConfig CONFIG = {
     {60, 80, 60, -60, -80, -60}, {115, 0, -115, 115, 0, -115}, {35, 0, -35, -215, -180, -145}, 0, 36, 85, 95};
 
-// Free of contact between the solids with the other joints as they stand, but two neighbouring coxas turned towards
-// each other meet between 35 and 40 deg. A servo reaches less than some of it: ServoController holds every pulse within
-// the safe span.
-constexpr JointTravel TRAVEL[3] = {{-45, 45}, {-90, 90}, {-155, 90}};
+// Free of contact between the solids. A coxa has room for 45 deg by itself, but a middle leg and a corner leg beside it
+// meet when both turn 33 deg towards each other in some poses of the rest, and at 30 in none. The feet of the front
+// two, and of the rear two, would meet under the body with both femurs below about -82, and above it with both near 90
+// and the knees 68 or more past straight; within these femurs and knees they stay 16 mm apart, those of a corner and a
+// middle leg 9.9 (cad/check_travel.py of the main-board record, 2026-12-25). How far a knee folds depends on its femur
+// as well (foldLimit). A servo at its factory centre reaches less than some of it: ServoController holds every pulse
+// within the safe span.
+constexpr JointTravel COXA_TRAVEL[6] = {{-30, 35}, {-30, 30}, {-35, 30}, {-35, 30}, {-30, 30}, {-30, 35}};
+constexpr JointTravel FEMUR_TRAVEL = {-80, 90};
+constexpr JointTravel TIBIA_TRAVEL = {-155, 20};
+
+// How far a knee folds, in deg, with its femur at `femur`, before the foot meets its own coxa or, under a femur far
+// down, the tray: at least 3 deg short of either (cad/check_travel.py of the main-board record, 2026-12-25).
+constexpr float foldLimit(float femur) {
+    return std::min({-TIBIA_TRAVEL.min, 155 + 0.32f * (femur + 20), 139 + 0.8f * (femur + 70)});
+}
+
+// foldLimit the other way round: the lowest femur over a knee folded by `fold`.
+constexpr float lowestFemur(float fold) { return std::max((fold - 155) / 0.32f - 20, (fold - 139) / 0.8f - 70); }
 
 // Follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise seen from its spline,
 // which no document states: UNPROVEN until each joint has been moved.
@@ -51,6 +62,9 @@ constexpr float CENTRE_ANGLE[3] = {0, -25, 0};
 // The feet of the CAD's standing pose, femurs 25 deg up and tibias upright.
 constexpr float STANCE[6][4] = {{152.6f, 179.8f, -59.1f, 1},  {193, 0, -59.1f, 1},  {152.6f, -179.8f, -59.1f, 1},
                                 {-152.6f, 179.8f, -59.1f, 1}, {-193, 0, -59.1f, 1}, {-152.6f, -179.8f, -59.1f, 1}};
+
+// The hip axes above the floor while the robot lies on its skids.
+constexpr float RESTING_HIP_HEIGHT_MM = 25.2f;
 
 // Capsules around the links for leg_clearance.h: coxa and femur half a fork's width, the foot its TPU ball, and the
 // shin as wide as the ball.

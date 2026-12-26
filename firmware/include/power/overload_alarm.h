@@ -2,6 +2,7 @@
 
 #include <power/leg_supplies.h>
 #include <power/servo_supply.h>
+#include <power/step_rate_limit.h>
 #include <optional>
 
 // The current sensors' alarm pin, a hardware timer and the task that reads the sensors in answer: together they cut the
@@ -28,5 +29,8 @@ ServoBlock cause();
 // Any task: the legs' currents, each read every 0.12 s; none before all six were read since watch(), when a reading is
 // old, or while the servos are off.
 std::optional<LegSupplies::SixLegs> milliamps();
+
+// Control task: what the sensors showed since the last call, none when nothing was read.
+std::optional<ServoLoad> takeLoad();
 
 } // namespace overload_alarm

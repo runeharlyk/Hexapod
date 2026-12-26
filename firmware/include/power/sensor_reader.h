@@ -38,6 +38,7 @@ class SensorReader {
                 if (alarming && due) prove();
             });
         }
+        if (due) _legs.together([&] { readSums(); });
         int64_t next = OverloadGuard::NEVER;
         _machine.locked([&](OverloadWatch& watch) {
             if (alarming) watch.guard.roundEnded(_machine.now());
@@ -61,6 +62,7 @@ class SensorReader {
                 const std::optional<int> milliamps = _legs.side(reading->index).totalMilliamps();
                 _machine.locked([&](OverloadWatch& watch) {
                     watch.guard.sumRead(reading->index, startedAt, milliamps, _machine.now());
+                    watch.sensors.sumRead(reading->index, milliamps, _machine.now());
                 });
                 _machine.note(*reading, startedAt, milliamps);
             } else {
@@ -100,6 +102,18 @@ class SensorReader {
                                              ? readFlags(turn.side)
                                              : _legs.side(turn.side).check(turn.setting, LegSupplies::LIMITS);
             judge([&](SensorWatch& sensors) { return sensors.settingRead(turn.side, found); });
+        }
+    }
+
+    // Apart from the reading in turn, so that the servos' bus is held for two transfers at the most, and never while an
+    // alarm waits for its proofs, which read the sums themselves.
+    void readSums() {
+        for (int side = 0; side < 2; side++) {
+            bool alarming = false;
+            _machine.locked([&](OverloadWatch& watch) { alarming = watch.guard.alarming(); });
+            if (alarming) return;
+            const std::optional<int> milliamps = _legs.side(side).totalMilliamps();
+            _machine.locked([&](OverloadWatch& watch) { watch.sensors.sumRead(side, milliamps, _machine.now()); });
         }
     }
 

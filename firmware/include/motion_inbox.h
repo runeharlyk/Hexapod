@@ -18,6 +18,7 @@
 #include <goal_controller.h>
 #include <odometry.h>
 #include <message_types.h>
+#include <robot_gaits.h>
 #include <platform_shared/message.pb.h>
 
 /** A transport's client, its adapter and its id there: ids repeat across transports. */
@@ -228,7 +229,7 @@ class MotionInbox {
         }
         _modes.items[_modes.count++] = m;
         const ModeArbiterDecision d = decideMode({_applied.mode, _applied.borrowed, _applied.previous, m.mode, m.kind,
-                                                  busy, _applied.idleHeld, _crab, GAITS_FIT_LEGS});
+                                                  busy, _applied.idleHeld, _crab, POLICY_FITS_LEGS});
         if (d.action == ModeArbiterDecision::APPLY && d.mode != MOTION_STATE::WALK) cancelGoalLocked();
     }
 
@@ -461,7 +462,7 @@ class MotionInbox {
     std::optional<CommandMsg> _command;
     unsigned long _commandMs = 0;
     std::optional<GaitType> _gait;
-    GaitType _selection = GaitType::TRI_GATE; // the gait selected last, from the gait MotionService starts in
+    GaitType _selection = STARTING_GAIT; // the gait selected last, from the gait MotionService starts in
     std::optional<Stance> _stanceRequest;
     Stance _stance = Stance::DEFAULT; // the stance in force, as the control task noted it last
     bool _crab = false;               // the crab is in force, or the feet stand on or step from it
@@ -497,7 +498,7 @@ class MotionInbox {
     }
 
     bool gaitOfferedLocked(GaitType gait) const {
-        return !defaultStanceOnly(gait) || !(_crab || _stanceRequest == Stance::CRAB);
+        return robotWalks(gait) && (!defaultStanceOnly(gait) || !(_crab || _stanceRequest == Stance::CRAB));
     }
 
     // A poster reads its clock before the lock, so a frame posted after that read carries a later time: the difference

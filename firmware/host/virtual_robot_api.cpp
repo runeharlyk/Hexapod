@@ -8,6 +8,7 @@
 #include <leg_clearance.h>
 #include <host_api.h>
 #include <motion_state_wire.h>
+#include <robot_gaits.h>
 #include <pb_encode.h>
 #include <pb_decode.h>
 #include <vector>
@@ -44,16 +45,16 @@ API void setMode(int mode) {
 }
 
 // A gait by its GaitEnum value, as request_handlers.cpp's handler takes it: one out of range is ignored, and one the
-// crab does not walk refused; whether it was taken.
+// robot or its stance does not walk refused; whether it was taken.
 API bool setGait(int gait) {
-    if (gait < 0 || gait > static_cast<int>(GaitType::AUTO)) return false;
+    if (gait < 0 || gait > static_cast<int>(GaitType::SPRINT)) return false;
     return instance().setGait(static_cast<GaitType>(gait));
 }
 
 // The gait the robot reports on its gait topic, by its GaitEnum value: the last one taken, as transport_setup.cpp's
 // snapshot reads it, AUTO and not the gait AUTO walks.
 API int gait() {
-    GaitMsg gait {GaitType::TRI_GATE};
+    GaitMsg gait {STARTING_GAIT};
     EventBus<GaitMsg>::peek(gait);
     return static_cast<int>(gait.gait);
 }
@@ -125,6 +126,10 @@ API void setImu(float roll, float pitch, float yaw, float gx, float gy, float gz
     instance().setImu({{roll, pitch, yaw}, {gx, gy, gz}, {wx, wy, wz}});
 }
 
+// What the current sensors show from now to the next tick: the servos' highest total in mA, and whether a leg nears its
+// lasting limit. From the first call on the walk keeps the currents down, as on the robot that measures them.
+API void showLoad(int highestMa, int legLasts) { ServoController::showLoad({highestMa, legLasts != 0}); }
+
 // One 5 ms control tick.
 API void tick() { instance().tick(); }
 
@@ -169,6 +174,9 @@ API bool resetOdometry() { return instance().resetOdometry(); }
 // Whether the servos are driven, and the 18 joint angles they are driven to in degrees, three per leg (coxa, femur,
 // tibia) in leg order.
 API bool servosDriven() { return instance().servosDriven(); }
+
+// A bit per servo, in servo order, that is driven; the others are limp.
+API unsigned drivenServos() { return instance().servosAwake() ? instance().drivenServos() : 0; }
 
 API const float *servoAngles() { return instance().servoAngles(); }
 

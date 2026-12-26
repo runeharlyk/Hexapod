@@ -4,6 +4,7 @@
 
 #include <power/leg_supplies.h>
 #include <power/servo_supply.h>
+#include <power/step_rate_limit.h>
 #include <functional>
 #include <optional>
 
@@ -27,6 +28,7 @@ inline void release() {
 }
 inline ServoBlock cause() { return cutFor; }
 inline std::optional<LegSupplies::SixLegs> milliamps() { return measured; }
+inline std::optional<ServoLoad> takeLoad() { return std::nullopt; }
 
 inline void trip(ServoBlock why) {
     servo_supply::cut();

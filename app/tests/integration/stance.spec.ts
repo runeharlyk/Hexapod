@@ -37,6 +37,28 @@ const sent = (robot: StockRobot) =>
 const elsewhere = (robot: StockRobot, message: Partial<Message>) =>
   robot.take(Message.create(message))
 
+test("the main board's robot is offered its own gaits alone, and a sprint it refuses is not shown", async ({
+  page
+}) => {
+  await controller(page, ModesEnum.WALK, GaitEnum.GAIT_WALK)
+  const gait = selector(page, 'Gait')
+  await expect(gait).toHaveValue('Walk')
+  expect(await offered(gait)).toEqual(['Walk', 'Run', 'Sprint'])
+  expect(await offered(selector(page, 'Mode'))).not.toContain('walk nn')
+  await expect(selector(page, 'Stance')).toHaveCount(0)
+
+  await page.getByText('Adjustments', { exact: true }).click()
+  await expect(page.getByText('Hold heading while the turn stick is centred')).toBeVisible()
+  for (const label of ['Body height', 'Feet distance', 'Step height', 'Stride'])
+    await expect(page.getByLabel(label, { exact: true })).toHaveCount(0)
+
+  await gait.selectOption('Run')
+  await expect(gait).toHaveValue('Run')
+  await gait.selectOption('Sprint')
+  await expect(gait).toHaveValue('Run')
+  await expect(page.getByText('Sprint refused: its currents have not been measured')).toBeVisible()
+})
+
 test('the stance selector sends the stance and shows the one the robot reports', async ({
   page
 }) => {

@@ -87,7 +87,7 @@ void test_the_joints_of_the_cads_feet_are_the_cads_joints() {
 void test_it_stands_as_the_cad_stands() {
     VirtualRobot &robot = freshRobot();
     robot.setMode(MOTION_STATE::STAND);
-    run(robot, 2);
+    run(robot, 5.5f);
     TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
     for (int j = 0; j < 18; ++j) TEST_ASSERT_FLOAT_WITHIN(0.2f, CAD_POSES[1].angles[j], robot.servoAngles()[j]);
 }
@@ -95,7 +95,7 @@ void test_it_stands_as_the_cad_stands() {
 void test_it_sits_down_onto_its_belly_before_it_goes_limp() {
     VirtualRobot &robot = freshRobot();
     robot.setMode(MOTION_STATE::STAND);
-    run(robot, 2);
+    run(robot, 5.5f);
     robot.sitDown();
     for (int t = 0; t < 1000 && robot.mode() != MOTION_STATE::DEACTIVATED; ++t) robot.tick();
     TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::DEACTIVATED, (int)robot.mode());
@@ -110,7 +110,7 @@ void test_half_a_stick_poses_the_stand_within_travel() {
             for (const float deflection : {-0.5f, 0.5f}) {
                 VirtualRobot &robot = freshRobot();
                 robot.setMode(MOTION_STATE::STAND);
-                run(robot, 1);
+                run(robot, 5);
                 CommandMsg stick {0, 0, 0, 0, h, 0.5f, 0.5f, 0};
                 float *const axes[] = {&stick.lx, &stick.ly, &stick.rx, &stick.ry};
                 *axes[axis] = deflection;
@@ -122,20 +122,67 @@ void test_half_a_stick_poses_the_stand_within_travel() {
     }
 }
 
-void test_it_refuses_to_walk_on_the_other_legs_gaits() {
+// Asked for in any way and in any mode, each is refused, and what it stands in or walks stays its own.
+void test_it_refuses_the_first_robots_gaits_and_the_sprint() {
+    const CommandMsg forward {0, 1, 0, 0, 0, 0, 0, 0};
+    for (const GaitType own : {GaitType::WALK, GaitType::RUN}) {
+        for (const MOTION_STATE mode : {MOTION_STATE::STAND, MOTION_STATE::WALK}) {
+            VirtualRobot &robot = freshRobot();
+            robot.setMode(mode);
+            TEST_ASSERT_TRUE(robot.setGait(own));
+            run(robot, 4, &forward);
+            TEST_ASSERT_EQUAL_INT((int)own, (int)robot.gait());
+            for (int gait = 0; gait <= (int)GaitType::SPRINT; ++gait) {
+                if (gait == (int)GaitType::WALK || gait == (int)GaitType::RUN) continue;
+                TEST_ASSERT_FALSE(robot.setGait((GaitType)gait));
+                // As the handheld's button does, past the check of a client's.
+                EventBus<GaitMsg>::publish({(GaitType)gait});
+                run(robot, 0.1f, &forward);
+                TEST_ASSERT_EQUAL_INT((int)own, (int)robot.gait());
+                GaitMsg reported {};
+                TEST_ASSERT_TRUE(EventBus<GaitMsg>::peek(reported));
+                TEST_ASSERT_EQUAL_INT((int)own, (int)reported.gait);
+            }
+            TEST_ASSERT_EQUAL_INT((int)mode, (int)robot.mode());
+        }
+    }
+}
+
+void test_it_refuses_the_policy_and_the_crab() {
     VirtualRobot &robot = freshRobot();
     robot.setMode(MOTION_STATE::STAND);
-    run(robot, 2);
-    const CommandMsg forward {0, 1, 0, 0, 0, 0, 0, 0};
-    for (const MOTION_STATE walk : {MOTION_STATE::WALK, MOTION_STATE::WALK_NN}) {
-        robot.setMode(walk);
-        run(robot, 0.5f);
-        TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
-    }
-    TEST_ASSERT_EQUAL_INT(422, robot.goalMove(Goal {.distance = 0.2f, .speed = 0.5f}, forward, GaitType::TRI_GATE));
+    run(robot, 5.5f);
+    robot.setMode(MOTION_STATE::WALK_NN);
+    run(robot, 0.5f);
+    TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::STAND, (int)robot.mode());
     robot.setStance(Stance::CRAB);
     run(robot, 1);
     TEST_ASSERT_EQUAL_INT((int)Stance::DEFAULT, (int)robot.stance());
+    TEST_ASSERT_EQUAL_INT((int)GaitType::WALK, (int)robot.gait());
+}
+
+// As the checker and the player judge a clip, and as the robot's servos hold what it sends them.
+void test_a_clips_pose_that_folds_a_knee_onto_its_coxa_is_marked_and_held() {
+    Kinematics kinematics;
+    const struct {
+        float femur, asked, held;
+    } cases[] = {{-65, -155, -140.6f}, {-50, -155, -145.4f}, {-20, -155, -155}, {-65, -140, -140}};
+    for (const auto &c : cases) {
+        anim::Pose pose {};
+        for (auto &leg : pose.legs) leg = {true, {0, c.femur, c.asked}};
+        float angles[18];
+        const uint32_t mask = anim::poseToAngles(pose, kinematics, new_legs::STANCE, angles);
+        for (int leg = 0; leg < 6; ++leg) {
+            TEST_ASSERT_EQUAL((mask >> (leg * 3 + 2)) & 1, c.held != c.asked);
+            TEST_ASSERT_FLOAT_WITHIN(0.01f, c.held, angles[leg * 3 + 2]);
+        }
+        ServoController servos;
+        float sent[18];
+        for (int j = 0; j < 18; ++j) sent[j] = pose.legs[j / 3].v[j % 3];
+        servos.setAngles(sent, CoxaTravel::SERVO);
+        for (int leg = 0; leg < 6; ++leg)
+            TEST_ASSERT_FLOAT_WITHIN(0.01f, c.held, ServoController::output().angles[leg * 3 + 2]);
+    }
 }
 
 void test_a_calibration_from_the_first_robot_is_refused() {
@@ -157,7 +204,9 @@ int main(int, char **) {
     RUN_TEST(test_it_stands_as_the_cad_stands);
     RUN_TEST(test_it_sits_down_onto_its_belly_before_it_goes_limp);
     RUN_TEST(test_half_a_stick_poses_the_stand_within_travel);
-    RUN_TEST(test_it_refuses_to_walk_on_the_other_legs_gaits);
+    RUN_TEST(test_it_refuses_the_first_robots_gaits_and_the_sprint);
+    RUN_TEST(test_it_refuses_the_policy_and_the_crab);
+    RUN_TEST(test_a_clips_pose_that_folds_a_knee_onto_its_coxa_is_marked_and_held);
     RUN_TEST(test_a_calibration_from_the_first_robot_is_refused);
     return UNITY_END();
 }

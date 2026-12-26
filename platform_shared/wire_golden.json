@@ -42,7 +42,10 @@
    "WAVE": 2,
    "RIPPLE": 3,
    "TUNED": 4,
-   "AUTO": 5
+   "AUTO": 5,
+   "GAIT_WALK": 6,
+   "GAIT_RUN": 7,
+   "GAIT_SPRINT": 8
   },
   "socket_message.GoalKind": {
    "GOAL_FORWARD": 0,
@@ -571,7 +574,7 @@
    "ap_settings": "313 api.APSettings",
    "mdns_settings": "314 api.MDNSSettings",
    "camera_settings": "315 api.CameraSettings",
-   "power_status": "320 socket_message.PowerStatus"
+   "power_status": "322 socket_message.PowerStatus"
   },
   "socket_message.ModeData": {
    "mode": "1 socket_message.ModesEnum",

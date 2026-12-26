@@ -6,8 +6,8 @@ import { dataBroker } from '#lib/transport/databroker.ts'
 import { notifications } from '#lib/components/toasts/notifications.ts'
 import { inactiveModeWarning, playAnimation, requestGait, requestMode } from '#lib/control.ts'
 import { MotionModes, UNKNOWN_MODE_HINT } from '#lib/motion.ts'
-import { mode } from '#lib/robot/state.ts'
-import { ModeData, ModesEnum } from '#lib/platform_shared/message.ts'
+import { gaitState, mode } from '#lib/robot/state.ts'
+import { GaitData, GaitEnum, ModeData, ModesEnum } from '#lib/platform_shared/message.ts'
 import { GaitType } from '#lib/gait.ts'
 import { FakeRobot, fakeLink } from '../fake-robot/transport'
 
@@ -56,6 +56,31 @@ describe('the actions that move the robot', () => {
 
     expect(errors).toEqual([])
     expect(moves()).toHaveLength(2)
+  })
+
+  it('say why the robot answered a sprint with the gait it keeps, once, and nothing when it takes it', async () => {
+    await link.connect()
+    const settle = () => new Promise(resolve => setTimeout(resolve, 20))
+    robot.set(GaitData, { gait: GaitEnum.GAIT_WALK })
+    // The layout follows the gait on every page.
+    const stop = gaitState.subscribe(() => {})
+    await settle()
+
+    requestGait(GaitType.SPRINT)
+    robot.set(GaitData, { gait: GaitEnum.GAIT_WALK })
+    await settle()
+    expect(errors).toEqual([
+      'Sprint refused: its currents have not been measured, so only the measuring firmware takes it'
+    ])
+    robot.set(GaitData, { gait: GaitEnum.GAIT_RUN })
+    await settle()
+    expect(errors).toHaveLength(1)
+
+    requestGait(GaitType.SPRINT)
+    robot.set(GaitData, { gait: GaitEnum.GAIT_SPRINT })
+    await settle()
+    expect(errors).toHaveLength(1)
+    stop()
   })
 })
 

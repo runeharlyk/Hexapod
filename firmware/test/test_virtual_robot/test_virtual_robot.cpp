@@ -2888,6 +2888,22 @@ void test_servos_that_lose_their_power_leave_the_robot_deactivated_until_a_mode_
     TEST_ASSERT_TRUE(robot.servosDriven());
 }
 
+// This build has the first robot's legs, the sprint offered to the other robot or not.
+void test_the_main_boards_gaits_are_refused_standing_and_walking() {
+    for (const MOTION_STATE mode : {MOTION_STATE::STAND, MOTION_STATE::WALK}) {
+        VirtualRobot robot;
+        robot.setMode(mode);
+        TEST_ASSERT_TRUE(robot.setGait(GaitType::WAVE));
+        largestStep(robot, ticksFor(1.0f), &FORWARD);
+        for (const GaitType gait : {GaitType::WALK, GaitType::RUN, GaitType::SPRINT}) {
+            TEST_ASSERT_FALSE(robot.setGait(gait));
+            largestStep(robot, ticksFor(0.5f), &FORWARD);
+            TEST_ASSERT_EQUAL_INT((int)GaitType::WAVE, (int)robot.gait());
+            TEST_ASSERT_EQUAL_INT((int)GaitType::WAVE, (int)robot.gaitState().gait_type);
+        }
+    }
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_a_new_robot_is_deactivated);
@@ -2995,5 +3011,6 @@ int main(int, char **) {
     RUN_TEST(test_stand_translation_and_walking_tilt_keep_their_ranges);
     RUN_TEST(test_stand_self_levelling_keeps_the_larger_tilt_bounded);
     RUN_TEST(test_self_levelling_reaches_down_with_the_low_side);
+    RUN_TEST(test_the_main_boards_gaits_are_refused_standing_and_walking);
     return UNITY_END();
 }

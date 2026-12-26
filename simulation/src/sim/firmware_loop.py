@@ -10,7 +10,7 @@ import numpy as np
 
 from src.sim.firmware_policy import dmp_angles
 from src.sim.mj_runtime import HexapodSim
-from src.sim.virtual_robot import DEACTIVATED, STAND, WALK, VirtualRobot
+from src.sim.virtual_robot import DEACTIVATED, FIRST_ROBOT, STAND, WALK, VirtualRobot
 
 FIRMWARE_DT = 0.005  # control-task period (firmware/src/main.cpp)
 HEARTBEAT_TICKS = 4  # the app's 20 ms stick period
@@ -28,9 +28,9 @@ def imu_reading(quat: np.ndarray, gyro: np.ndarray):
 
 
 class FirmwareLoop:
-    def __init__(self, sim: HexapodSim, gait: int):
+    def __init__(self, sim: HexapodSim, gait: int, board: str = FIRST_ROBOT):
         self.sim = sim
-        self.robot = VirtualRobot()
+        self.robot = VirtualRobot(board)
         self.robot.set_gait(gait)
         self.ticks = 0
         self.physics_steps = 0
@@ -104,7 +104,7 @@ class FirmwareLoop:
         gyro = self.sim.mean_gyro(end - FIRMWARE_DT, end)
         self.robot.set_imu(*imu_reading(self.sim.base_quat(), gyro))
         self.robot.tick()
-        self.sim.set_powered(self.robot.servos_driven())
+        self.sim.set_powered(self.robot.driven_servos())
         # Only a tick that wrote a pose or a joint moves the targets: in IDLE a raw PWM write holds, as on the robot.
         writes = (self.robot.servo_writes(), self.robot.joint_writes())
         if writes != self._writes:

@@ -7,8 +7,10 @@ The library is compiled on first use and again whenever a firmware source is new
 or g++, and needs C++20. Like the robot it holds one Hexapod per process: a new VirtualRobot starts it over.
 The animation clips are not on the host's file system, so ANIMATE has nothing to play here.
 The library also holds the WALK_NN control path the training environment runs (firmware_policy.py).
+Each robot has a library of its own: the first robot's by default, and MAIN_BOARD's, whose sprint is offered here.
 """
 import ctypes
+import functools
 import os
 import re
 import subprocess
@@ -19,7 +21,9 @@ ROOT = Path(__file__).resolve().parents[3]
 FIRMWARE = ROOT / "firmware"
 GENERATED = FIRMWARE / "src" / "platform_shared"
 WINDOWS = sys.platform == "win32"
-LIBRARY = ROOT / ".pio" / "virtual_robot" / ("virtual_robot.dll" if WINDOWS else "libvirtual_robot.so")
+FIRST_ROBOT, MAIN_BOARD = "FREENOVE_S3_CAM", "MAIN_BOARD"  # firmware/include/board.h's names
+LIBRARIES = {board: ROOT / ".pio" / "virtual_robot" / (f"{name}.dll" if WINDOWS else f"lib{name}.so")
+             for board, name in ((FIRST_ROBOT, "virtual_robot"), (MAIN_BOARD, "virtual_main_board"))}
 SOURCES = [FIRMWARE / "host" / name for name in ("virtual_robot_api.cpp", "policy_api.cpp", "filesystem_host.cpp")]
 C_SOURCES = ([ROOT / "submodules" / "nanopb" / name for name in ("pb_common.c", "pb_decode.c", "pb_encode.c")]
              + [GENERATED / f"{name}.pb.c" for name in ("animation", "api", "message")])
@@ -48,15 +52,17 @@ def _inputs() -> list[Path]:
                                                                             Path(__file__)]
 
 
-def _build() -> None:
+def _build(board: str) -> None:
     if not all(p.exists() for p in C_SOURCES[3:]):
         subprocess.run([sys.executable, str(FIRMWARE / "scripts" / "compile_protos.py")], cwd=ROOT, check=True)
-    LIBRARY.parent.mkdir(parents=True, exist_ok=True)
+    library = LIBRARIES[board]
+    library.parent.mkdir(parents=True, exist_ok=True)
     cxx = os.environ.get("CXX", "g++")
     includes = [FIRMWARE / "host", FIRMWARE / "include", FIRMWARE / "src", GENERATED, ROOT / "submodules" / "nanopb"]
-    command = [cxx, "-std=gnu++2a", "-O2", "-shared", *_feature_flags(), *(f"-I{d}" for d in includes),
+    command = [cxx, "-std=gnu++2a", "-O2", "-shared", *_feature_flags(), f"-DHEXAPOD_BOARD={board}", "-DOFFER_SPRINT=1",
+               *(f"-I{d}" for d in includes),
                *(str(s) for s in SOURCES), "-x", "c", *(str(s) for s in C_SOURCES), "-x", "none",
-               *(["-static", "-static-libgcc", "-static-libstdc++"] if WINDOWS else ["-fPIC"]), "-o", str(LIBRARY)]
+               *(["-static", "-static-libgcc", "-static-libstdc++"] if WINDOWS else ["-fPIC"]), "-o", str(library)]
     try:
         subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
     except FileNotFoundError as error:
@@ -65,17 +71,21 @@ def _build() -> None:
         raise RuntimeError(f"building the virtual robot failed:\n{error.stderr}") from error
 
 
-def _library() -> ctypes.CDLL:
-    if not LIBRARY.exists() or max(p.stat().st_mtime for p in _inputs()) > LIBRARY.stat().st_mtime:
-        _build()
-    lib = ctypes.CDLL(str(LIBRARY))
+@functools.cache
+def native_library(board: str = FIRST_ROBOT) -> ctypes.CDLL:
+    """The firmware's host build for a board, compiled when it is missing or older than a firmware source."""
+    library = LIBRARIES[board]
+    if not library.exists() or max(p.stat().st_mtime for p in _inputs()) > library.stat().st_mtime:
+        _build(board)
+    lib = ctypes.CDLL(str(library))
     floats = lambda n: [ctypes.c_float] * n  # noqa: E731
     lib.setMode.argtypes = lib.setGait.argtypes = lib.setStance.argtypes = [ctypes.c_int]
     lib.command.argtypes = [*floats(9), ctypes.c_int, ctypes.c_int]
     lib.setImu.argtypes = floats(9)
-    lib.servosDriven.restype = lib.resetOdometry.restype = lib.setGait.restype = ctypes.c_bool
+    lib.showLoad.argtypes = [ctypes.c_int, ctypes.c_int]
+    lib.resetOdometry.restype = lib.setGait.restype = ctypes.c_bool
     lib.servoAngles.restype = ctypes.POINTER(ctypes.c_float)
-    lib.servoWrites.restype = lib.jointWrites.restype = ctypes.c_uint
+    lib.servoWrites.restype = lib.jointWrites.restype = lib.drivenServos.restype = ctypes.c_uint
     lib.setJoint.argtypes = [ctypes.c_int, ctypes.c_float]
     lib.telemetrySample.argtypes = [ctypes.POINTER(ctypes.c_uint8), ctypes.c_int]
     lib.telemetrySample.restype = ctypes.c_int
@@ -90,29 +100,20 @@ def _library() -> ctypes.CDLL:
     return lib
 
 
-_lib: ctypes.CDLL | None = None
-
-
-def native_library() -> ctypes.CDLL:
-    """The firmware's host build, compiled when it is missing or older than a firmware source."""
-    global _lib
-    _lib = _lib or _library()
-    return _lib
-
-
 class VirtualRobot:
     """One pass of main.cpp's 5 ms control loop per tick(); modes, gaits and commands reach the motion through its
     own EventBus subscriptions, as from a transport."""
 
-    def __init__(self):
-        self._lib = native_library()
+    def __init__(self, board: str = FIRST_ROBOT):
+        self._lib = native_library(board)
         self._lib.reset()
 
     def set_mode(self, mode: int) -> None:
         self._lib.setMode(mode)
 
     def set_gait(self, gait: int) -> bool:
-        """A GaitData message by its GaitEnum value; False when the robot refuses it, AUTO and TUNED in the crab."""
+        """A GaitData message by its GaitEnum value; False when the robot refuses it: AUTO and TUNED in the crab,
+        another robot's gait always."""
         return self._lib.setGait(gait)
 
     def set_stance(self, stance: int) -> None:
@@ -133,12 +134,18 @@ class VirtualRobot:
         body rates in rad/s."""
         self._lib.setImu(*rpy_rad, *gravity_up, *gyro_rad)
 
+    def show_load(self, highest_ma: int, leg_lasts: bool = False) -> None:
+        """What the current sensors show from now to the next tick: the servos' highest total, and whether a leg nears its
+        lasting limit. From the first call on the walk keeps the currents down (firmware/include/power/step_rate_limit.h)."""
+        self._lib.showLoad(highest_ma, int(leg_lasts))
+
     def tick(self) -> None:
         self._lib.tick()
 
-    def servos_driven(self) -> bool:
-        """Whether the servos are driven: the boards are awake and a pose has been sent since boot."""
-        return self._lib.servosDriven()
+    def driven_servos(self) -> list[bool]:
+        """Which of the 18 servos are driven: the boards are awake and a pulse was sent since. The others are limp."""
+        driven = self._lib.drivenServos()
+        return [bool(driven >> servo & 1) for servo in range(18)]
 
     def servo_angles(self) -> list[float]:
         """The 18 joint angles the servos are driven to, in degrees, coxa, femur and tibia per leg in leg order."""
