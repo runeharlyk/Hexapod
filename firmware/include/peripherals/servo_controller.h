@@ -187,10 +187,12 @@ class ServoController {
 
     // A joint angle held within its travel at this servo's calibration: a coxa within its leg's JOINT_LIMIT_DEG and
     // its pulses within the servo's safe span (and for TUNED and WALK_NN within the travel they were searched and
-    // trained in), a femur's and a tibia's within the travel its leg's other one leaves it, where that one is held.
+    // trained in), each within the travel its leg's other joints leave it, where those are held.
     float withinTravel(int servo, float angleDeg, CoxaTravel travel = CoxaTravel::SERVO) const {
         const float *leg = &target_angles[servo / 3 * 3];
-        return jointWithinLeg(angleDeg, servo, _coxaTravel[servo / 3], travel, leg[1], leg[2] - 90.0f);
+        const float held =
+            jointWithinLeg(angleDeg, servo, _coxaTravel[servo / 3], travel, leg[0], leg[1], leg[2] - 90.0f);
+        return servo % 3 == 0 ? coxaOverKnee(servo / 3, held, _driven) : held;
     }
 
     // The coxa angles of a leg within its JOINT_LIMIT_DEG whose pulses lie within its servo's safe span, at its own
@@ -226,6 +228,14 @@ class ServoController {
             if (!(servos & (1u << (leg * 3 + 2))) || target_angles[leg * 3 + 2] >= folded) continue;
             _clampedSinceLog[2]++;
             target_angles[leg * 3 + 2] = folded;
+        }
+        // Also where a coxa keeps its angle over a knee that stretches.
+        for (int leg = 0; leg < 6; leg++) {
+            float &coxa = target_angles[leg * 3];
+            const float held = coxaOverKnee(leg, coxa, _driven | servos);
+            if (!(servos & (1u << (leg * 3))) || coxa == held) continue;
+            _clampedSinceLog[0]++;
+            coxa = held;
         }
         reportJointTravel();
     }
@@ -298,11 +308,12 @@ class ServoController {
         writeServo(servo, toPwm(target_angles[servo], cfg[servo], joint));
     }
 
-    // The joint angle reported for a servo at its calibrated centre. A coxa's is held within its travel, though on the
-    // first robot, whose settings take any centre angle, its centre pulse may turn it further.
+    // The joint angle reported for a servo at its calibrated centre. A coxa's is held within its travel whatever its
+    // knee, which its pulse does not follow either; on the first robot, whose settings take any centre angle, its
+    // centre pulse may turn it further.
     float centreAngle(int servo) const {
         const float angle = angleAtCentre(servo, cfg[servo].centerAngle);
-        return servo % 3 == 0 ? withinTravel(servo, angle) : angle;
+        return servo % 3 == 0 ? jointWithinTravel(angle, servo, _coxaTravel[servo / 3], CoxaTravel::SERVO) : angle;
     }
 
     // Control task, IDLE: each of `servos` to its calibrated centre pulse, the pose the calibration page lines joints
@@ -379,6 +390,14 @@ class ServoController {
 
   private:
     static constexpr bool SWITCHED = board::BOARD.power.fitted();
+
+    // A coxa's angle within the travel its knee leaves it; a knee whose servo is not among `driven` may lie straight.
+    float coxaOverKnee(int leg, float coxa, uint32_t driven) const {
+        const bool held = driven & (1u << (leg * 3 + 2));
+        const JointTravel limit =
+            coxaTravelOver(leg, held ? target_angles[leg * 3 + 2] - 90.0f : jointTravel(leg, 2).max);
+        return CLIP(coxa, limit.min, limit.max);
+    }
 
     static constexpr uint32_t STILL_MS = 1000;
     static constexpr int STILL_COUNTS = 4; // some 2 deg of a servo

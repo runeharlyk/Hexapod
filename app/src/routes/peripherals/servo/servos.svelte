@@ -2,7 +2,7 @@
   import { MotorOutline } from '#lib/components/icons/index.ts'
   import Field from '#lib/components/layout/Field.svelte'
   import Section from '#lib/components/layout/Section.svelte'
-  import { onServosOff } from '#lib/robot/power.ts'
+  import { onServosOff, onServosSwitched } from '#lib/robot/power.ts'
   import { powerState } from '#lib/robot/state.ts'
   import { throttler as Throttler } from '#lib/utilities/index.ts'
   import { dataBroker } from '#lib/transport/databroker.ts'
@@ -13,6 +13,7 @@
   import { notifications } from '#lib/components/toasts/notifications.ts'
 
   let active = $state(false)
+  $effect(() => onServosSwitched(powerState, on => (active = on)))
   $effect(() => onServosOff(powerState, () => (active = false)))
 
   let { pwm = $bindable(), servoId = $bindable() } = $props()

@@ -25,7 +25,7 @@ struct RobotShape {
 
 /**
  * Mapping, place and way together, as one task runs them: it is told the body's motion, the lidar's packets and the
- * ground sensor's looks, and asks for goal moves in return. About 1.5 MB, for PSRAM.
+ * ground sensor's looks, and asks for goal moves in return. About 1.7 MB, for PSRAM.
  */
 class RoomNavigation {
   public:
@@ -89,22 +89,30 @@ class RoomNavigation {
         _work = Work::SCAN;
         _before = _navigator;
         const bool hazard = _navigator.hazard(_scan);
-        _localizer.add(_scan);
         const bool moving = motion == GoalState::RUNNING || motion == GoalState::SETTLING;
+        _localizer.add(_scan, moving ? Localizer::WALK_SLIP : Localizer::SLIP);
         if (_localizer.tracking() == Tracking::LOST && !moving && nowUs - _searchedUs >= SEARCH_US) {
             _searchedUs = nowUs;
             _work = Work::SEARCH;
             _lastSearch = _localizer.findPlace(_scan, _field, _rest);
         }
         const Pose robot = _localizer.pose(_scan.odometry);
-        // What it saw is only as good as its place on the map.
-        if (!_localizer.sure())
-            _low.forgetFloor(), _placed = true;
-        else
-            standOn(robot);
-        if (hazard) return _navigator.avoid(nowUs);
+        // What it saw is only as good as its place on the map, and so is the move under way.
+        const bool misplaced = _localizer.shifted();
+        _low.correct(_localizer.correction());
+        if (misplaced || !_localizer.sure()) _low.forgetFloor();
+        if (!misplaced && _localizer.sure()) standOn(robot);
+        // Its way led it along the direction in which nothing shows its place, or it would not have become unsure.
+        if (_localizer.unsure() && _navigator.active()) {
+            _navigator.stop(JourneyEnd::PLACE_UNSURE);
+            return {.start = {}, .cancel = moving, .bumped = false, .unseen = false};
+        }
+        if (hazard || (misplaced && _onSeenFloor)) return _navigator.avoid(nowUs);
+        if (_onSeenFloor &&
+            _navigator.leavesFloor(robot, [&](const Point& p) { return _low.floorSeen(Grid::cellAt(p)); }))
+            return _navigator.lookAgain(nowUs);
         const MotionRequest request = _navigator.update(
-            nowUs, robot, _localizer.tracking() == Tracking::TRACKING, motion,
+            nowUs, robot, _localizer.sure(), motion,
             [&](const Point& goal, Path& path) {
                 _work = Work::PLAN;
                 return _planner.plan(_localizer.map(), _low, _clearance, {robot.x, robot.y}, goal, _field, path);
@@ -148,6 +156,7 @@ class RoomNavigation {
         const Pose facing {robot.x, robot.y, metres < 0 ? robot.yaw + PI : robot.yaw};
         alongWalk(facing, std::fabs(metres), [&](Cell c, float s, const Point& at) {
             if (_low.floorSeen(c)) return;
+            if (_low.closed(c)) ahead.open = std::min(ahead.open, s);
             ahead.clear = std::min(ahead.clear, s);
             if (s > LOOK_M) return;
             const float bearing = std::atan2(-at.x, at.y);
@@ -167,8 +176,8 @@ class RoomNavigation {
         });
     }
 
-    // Under a robot that stands or walks there is floor. Where it was set down, that is taken for granted of all its
-    // feet reach: it cannot look there without turning. So it is where it lost its place, on floor it had seen.
+    // Under a robot that stands or walks there is floor. Where it is as it gets a goal, that is taken for granted of
+    // all its feet reach: it cannot look there without turning.
     void standOn(const Pose& robot) {
         inCircle(robot, std::exchange(_placed, false) ? _footprint.circle : _footprint.standing,
                  [&](Cell c) { _low.seeFloor(c); });

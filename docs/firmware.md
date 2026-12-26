@@ -491,7 +491,7 @@ While the servos run the sensors measure currents alone, so a leg whose voltage 
 
 When a block arrives while the servos run, the motion sits down first (`MotionService::sitDown`): it stands, lowers the body as far as the stance allows and goes limp, within 4 s, and hears nothing from a client meanwhile but a stop.
 A robot that was standing up is lowered from the height it had reached, one whose body still lies on the floor goes limp at once, and one whose servos are limp already wakes none.
-Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice; and what the charge does, below.
+Whoever holds the controller is told why: `PowerStatus` (`Message` 322, `include/power/power_status.h`) carries what blocks the servos, why the robot last refused them power or took it, and how often it did, so the same reason twice is news twice; whether they have power now, which the servo page's switch follows, through a restart too; and what the charge does, below.
 A reason or a change of the charge is pushed at once, the battery's voltage and the legs' currents once a second at the most and only if they moved; the app raises a notice with the reason on any page and shows the figures beside the servo page's switch.
 On the robot in use the message stays zero and the app shows nothing.
 A low battery on battery power then ends in deep sleep, half a second after its reason went out, without a wake-up source; the switch or the reset button starts the robot again.
@@ -581,7 +581,11 @@ Only the built robot can show the rest:
 - **Signs:** (+, -, +) for coxa, femur and tibia follows from the CAD's shaft directions if a rising pulse turns an MG92B counter-clockwise, which no document states.
   Move each joint alone, with the legs off the ground, before the first stand.
 - **Travel:** the femur's and the tibia's mechanical travel is wider than a servo's, so on this robot every joint's pulse, and not a coxa's alone, is held within the servos' safe span.
-  A coxa is held within 30 degrees of straight out towards a middle leg, and a middle leg's within 30 to either side, since the two meet in some poses of the other joints when both turn 33 towards each other and at 30 in none; a corner coxa turns 35 the other way.
+  A coxa is held within 30 degrees of straight out towards a middle leg, and a middle leg's within 30 to either side, and only with its own knee folded 75 or more; a corner coxa turns 35 the other way.
+  With the knee folded 60 or less it stops at 25, and between the two the limit rises evenly (`towardsNeighbour`): two straight legs at 30 towards each other leave 10 mm between their feet, at 25 34 mm, and under this limit no two come within 13.6 mm in the CAD.
+  A knee whose servo has no pulse counts as straight.
+  A pose that stretches the knee turns the coxa back, and a knee dragged straight stops where its coxa needs it folded.
+  No gait and no bundled clip meets the limit; a stand with the height or feet slider at an end and the sticks near theirs can, by up to 4.7 degrees, and drags that planted foot by up to about 16 mm.
   A knee folds at most 155 degrees, and less the lower its femur (`foldLimit`: 145 with the femur at -50, 139 at -70), before the foot meets its own coxa or the tray.
   A pose that asks for more has its knee held, a dragged knee stops there, and a femur dragged down stops where its knee begins to hold it; only the servo page's raw pulses, which know no angle, are free of it.
 - **Walking:** the robot walks `WALK`, `RUN` and `SPRINT`, tripods tuned in MuJoCo for these legs, and starts in `WALK`.
@@ -644,20 +648,28 @@ A scan is about 1.6 KB, so ten a second suit WiFi or USB; over BLE, where a chun
 
 `include/mapping/` draws a map of the room from the lidar, keeps the robot's place in it and walks it to a goal.
 All but `mapping_service.h` is headers without ESP-IDF, so the host tests and the simulation run the same code.
-`room_navigation.h` puts the parts together, `room_walk.h` runs them with the rules for walking by itself, and `mapping_service.h` gives them a task and some 1.6 MB of PSRAM when a client first starts the mapping.
+`room_navigation.h` puts the parts together, `room_walk.h` runs them with the rules for walking by itself, and `mapping_service.h` gives them a task and some 1.8 MB of PSRAM when a client first starts the mapping.
 
 - `scan.h` places every return by the odometry and the tilt at the moment it was measured, and leaves out the floor and the robot's own legs.
   A beam without return says nothing, least of all that the way is free.
 - `occupancy_map.h` holds 20 x 20 m in cells of 5 cm, a byte each.
 - `localizer.h` with `scan_matcher.h` corrects the odometry's pose by each scan.
-  What a scan does not show, such as the way along a bare corridor, stays as the odometry tells.
+  What a scan does not show, such as the way along a bare corridor, stays as the odometry tells, and the localizer keeps count of how far off that may be (`unsureBy`): 10 % of the way in a goal move's gait and 30 % when steered, both assumed.
+  Only walls across that way hold it: those within some 3 m, or farther off ones that the map knows from near or that stand ahead as well as behind.
+  Any other may be the floor, which a beam that points a little down meets there and which goes along with the robot.
+  From 0.30 m on the place counts as unsure, and a walk ends; it is sure again once a wall within some 3 m fits the map in one place only.
   While the scans keep pulling the pose away from the odometry, which is a robot that is carried or held, the odometry counts less and nothing is drawn.
   Once the robot has turned itself on the spot, all of a scan is drawn only every 10 s or after 5 cm, and the scans in between add only what was never seen: drawn as often as otherwise, a robot that looks to and fro makes its map and its place creep.
-  After the robot was blind, in a mode that neither stands nor walks or without scans, its place counts as in doubt: nothing is drawn and no goal taken until five scans in a row agree with the map, and where they do not the place is lost.
+  After the robot was blind, in a mode that neither stands nor walks or without scans, or once less than 80 % of the returns fit in five scans in a row, as when a hand moves it fast along a wall, its place counts as in doubt: nothing is drawn and no goal taken until five scans in a row agree with the map, and where they do not the place is lost.
+  A walk ends as soon as the place is in doubt.
 - `place_search.h` finds a robot that was set down elsewhere, and refuses to choose between places that look alike.
 - `path_planner.h` plans over cells seen free, with 0.30 m kept to everything else and 0.50 m to a drop; `obstacle_layer.h` adds what the lidar passes over: points from a sensor that looks at the ground, and places the robot bumped into.
-  It also knows on which cells that sensor saw the floor.
-- `navigator.h` walks the way with the robot's goal moves, plans again before each, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s for a bump, after which it goes back up to 0.15 m.
+  It also knows on which cells that sensor saw the floor, and forgets them whenever the place was in doubt, or one scan or a few in a row move it by more than 3 cm or 1 deg: seen from a wrong place, floor would lie on the map where a stair goes down.
+  Smaller corrections add up without fading: each cell of seen floor keeps the sum as it was seen (`ObstacleLayer::correct`), and is forgotten once that has moved on by 18 to 32 mm, as it falls on the steps of 5 mm that a stamp counts in.
+  What feet that slip explain does not count towards that sum: 10 % of the way and 50 mm a radian turned (`Localizer::addCorrection`), of which the simulated feet lost 3 %, and 46 mm on a rug.
+  Feet that push against something fall short by more and make the robot look at its floor again, as that cannot be told from a place that was wrong; only the 3 cm above leave out what a step falls short by.
+  A heading corrected slowly, by less than 1 deg in a few scans, is not noticed.
+- `navigator.h` walks the way with the robot's goal moves, plans again before each, starts it while the stop of the last one fades out, stops for what a scan shows in its way, and takes a walk that gains nothing for 1.5 s, or ends far short of its length on the map, for a bump, after which it goes back up to 0.15 m.
   It turns only while the lidar shows nothing within the circle its feet turn in; beside someone who stands there it first steps up to 0.15 m back the way it came, or ahead, or waits, for 30 s at most.
   `Footprint` holds what room the robot takes, for the robot in use and for the main board's; `simulation/tests/test_room_run.py` measures both.
 
@@ -683,11 +695,15 @@ Near the feet the sensor sees less than the robot's width, so the outer feet can
 An edge met at less than some 35 deg to the way would for that reason be seen only once the foot next to it had passed it, so the robot walks on no floor that it has not seen:
 
 - A walk goes only as far as all the floor its feet can touch, 0.24 m to either side of its middle or 0.27 m on the main board's robot, was seen by the sensor or stood on (`RoomNavigation::floorAhead`).
-  With less than 0.10 m of that ahead the robot turns to one side and the other to look, and goes on.
-- Floor seen stays known until the map is cleared or the place on it is in doubt, so the second way over it takes no longer than without the looks.
+  With less than 0.10 m of that ahead the robot turns to one side and the other to look, at most twice between two walks, and goes on.
+- Floor seen stays known until the map is cleared or the place on it turns out wrong, so the second way over it takes no longer than without the looks.
 - Floor that no look shows is closed, and another way sought.
+- A place that turns out wrong ends the move under way, and the walk plans anew from the floor it then sees.
+- A straight walk stops as soon as floor that its feet would touch before it could stop is no longer known, looks and goes on; that is no new way (`Navigator::leavesFloor`).
+  A robot that gains no ground, as before a pane of glass, is left to push until that counts as a bump.
 - Every move is judged by the floor known as it begins, one back from an edge and the second half of a look round included.
-- Where it is set down, the robot takes the circle of its feet for floor, as it cannot look there without turning: set it down with 0.30 m of floor all round.
+  Only the way back from what stopped a walk needs no floor seen: it goes no farther than that walk came, by its place on the map, and not over anything recorded there.
+- Where it is given a goal, the robot takes the circle of its feet for floor, once, as it cannot look there without turning: set it down with 0.30 m of floor all round.
   With a drop seen within that circle it does not turn; it first goes straight back, if it has seen the floor behind it.
 - `no_open_stairs` in the mapping settings switches all this off, for a home without a drop.
   Then an edge met at a flat angle is seen too late: the simulated robot tipped over a stair met at 20 deg.
@@ -702,7 +718,7 @@ To try one on the present board, wire a module to 3V3 and GND, SDA to GPIO 4 and
 
 - `MappingControl` starts, stops and clears the mapping; the map lies in RAM alone and is gone after a restart.
 - `mapping_status` is a state topic: whether the robot knows its place, the walk under way or why the last one ended, and the way in corners.
-- `map_pose` is a stream, once for each scan taken in: the place, the map's version and what the scan cost in time.
+- `map_pose` is a stream, once for each scan taken in: the place, the map's version, what the scan cost in time, and the widest gaps in the lidar's view since the mapping was switched on (Seeing the way, below).
   The task takes the newest scan whenever it is done with the one before, so its rate follows from its speed; `scans_missed` counts the revolutions it left out.
 - `MapTilesGet` answers with the tiles of the map that changed since a version, twelve at most, so the map never goes out unasked.
 - `mapping_settings` is a settings topic with two switches, `walk_without_app` and `no_open_stairs`.
@@ -710,7 +726,10 @@ To try one on the present board, wire a module to 3V3 and GND, SDA to GPIO 4 and
 ### Walking by itself
 
 A `RoomGoal` from a client is the only thing that starts a walk over the map; a restart, a reconnect or a place found again starts none.
-It is refused unless the robot stands or walks, has an IMU and is sure of its place, and while the handheld drives or an update runs.
+It is refused unless the robot stands or walks, has an IMU and knows its place, and while the handheld drives or an update runs.
+It is refused over the USB serial link too: the chip sees that a computer is there, not whether the app's port is open, so another program on that port within 2 s would keep the walk of a closed app going (`CommAdapterBase::reportsLeaving`).
+The map itself and the stop work over that link.
+A plain `GoalMove` is still taken there: a closed app falls silent, which ends the move after 2 s, and only a second program on the same port within that time could keep it going.
 It walks in the gait the robot starts in, the tripod gait or the main board robot's `WALK`, at the neutral posture, and ends for good, with the reason in `mapping_status`, on each of these:
 
 | End | What | Seen by |
@@ -721,8 +740,9 @@ It walks in the gait the robot starts in, the tripod gait or the main board robo
 | `TILTED` | the body tilts by more than 12 deg | control task |
 | `SERVOS` | the servo switch, a servo board that does not answer, or, on the main board, servos that lost their supply or are about to | control task, motion inbox |
 | `MAPPING_OFF` | the mapping is switched off, also if it is switched on again at once | motion inbox |
-| `NO_SCAN` | the last scan that showed the room ended more than 300 ms ago; one with fewer than 125 returns from beyond the robot shows only what covers the lidar | control task, mapping task |
-| `PLACE_LOST` | five scans in a row do not fit the map, or the map was cleared | mapping task, motion inbox |
+| `NO_SCAN` | the last scan that showed the room, and for a straight walk what lies where it leads, ended more than 300 ms ago (Seeing the way, below) | control task, mapping task |
+| `PLACE_LOST` | the place is in doubt, or the map was cleared | mapping task, motion inbox |
+| `PLACE_UNSURE` | the scans have shown only walls along the way for so long that the place may be 0.30 m off | mapping task |
 | `LINK_LOST` | the client that gave the goal left or sent nothing, 2 s after it was last heard and whoever has its id by then, unless `walk_without_app` is set | mapping task |
 | `GROUND_UNSEEN` | the ground sensor, seeing as the walk began, showed no floor for 0.5 s | mapping task |
 | `GOAL_CLOSED`, `NO_WAY`, `TOO_MANY_WAYS` | the goal is too near something, no way leads there, or more than ten new ways had to be found | mapping task |
@@ -730,6 +750,17 @@ It walks in the gait the robot starts in, the tripod gait or the main board robo
 
 Whatever the control task or the inbox sees stops the robot within a tick or a reading of the IMU, however long the mapping's task is at work.
 A scan that comes in while the task works on another is old by the time it is taken in, so the 300 ms also bound the task's time per scan (`scan_us`): in simulation all 36 goals were reached at 80 ms a scan, and one of 36 at 100 ms.
+
+**Seeing the way.**
+A scan with fewer than 125 returns from beyond the robot shows only what covers the lidar.
+For a straight walk the scan must also show the room in every direction in which the robot would have to stop: some 40 deg to either side of its front, or 53 deg of its rear when it backs off (`Navigator::gapsInWay`).
+A gap there of 32 deg without returns counts as covered, or of 12 deg if the lidar sees the robot itself in it, which is how a cable or a hand within 0.22 m of the body's middle looks (`Scan::shows`).
+In the simulated rooms the gaps ahead stay under 10 deg, and none of their goals ends by this.
+Black surfaces leave wider ones: round a black cupboard 2 m wide it ends 2 of 45 goals, along a black wall 2 of 114, and between two black walls nearly every one.
+What hides less than 32 deg without returning the beam goes unnoticed, and a thing of up to 0.24 m can then stand unseen behind it.
+A turn asks for the 125 returns alone.
+The widest gaps of either kind that lasted three scans, ahead and behind, whether the robot walked or not, stand under Timing on the map page (`gap_ahead_deg` and its three neighbours in `MapPose`): they tell what a real room does to a real lidar.
+
 The inbox counts these takeovers (`MotionInbox::takeovers`), and a move is refused when there was one since the goal was given, so none can slip in behind a stop.
 A move carries the end time of the scan it was planned by: later than 300 ms after that it is not begun, and the walk plans again on the next scan.
 The app pings every 4 s, so while a walk it asked for is under way it pings every 0.5 s (`DataBroker.keepAlive`), on whatever page the user is.

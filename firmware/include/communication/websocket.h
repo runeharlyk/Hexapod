@@ -13,6 +13,7 @@ class Websocket : public CommAdapterBase {
 
     void begin() override;
     bool hasClient() const override;
+    bool reportsLeaving() const override { return true; }
 
   private:
     WebServer& server_;

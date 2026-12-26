@@ -13,7 +13,7 @@ using namespace mapping;
 namespace {
 
 const int client = 0;
-const GoalOwner APP {&client, 0};
+const GoalOwner APP {&client, 0, true};
 std::unique_ptr<RoomWalk> walk;
 
 } // namespace
@@ -68,12 +68,12 @@ API int mappingGoTo(float x, float y) { return static_cast<int>(walk->goTo({x, y
 API void mappingClientHeard() { walk->clientHeard(APP); }
 
 // The robot on the map at the last scan (x, y, yaw), that scan's time, its returns on occupied and on free cells, then
-// Tracking, and MapState, RoomWalkState, RoomWalkEnd and the new ways of MappingStatus.
-API void mappingStatus(double out[11]) {
+// Tracking, and MapState, RoomWalkState, RoomWalkEnd and the new ways of MappingStatus, then what the place is off by.
+API void mappingStatus(double out[12]) {
     const Localizer& l = walk->navigation().localizer();
     const Pose& pose = l.atLastScan().pose;
     const socket_message_MappingStatus status = walk->status();
-    const double fields[11] = {pose.x,
+    const double fields[12] = {pose.x,
                                pose.y,
                                pose.yaw,
                                double(walk->navigation().scan().timeUs),
@@ -83,8 +83,9 @@ API void mappingStatus(double out[11]) {
                                double(status.map),
                                double(status.walk),
                                double(status.end),
-                               double(status.new_ways)};
-    std::copy(fields, fields + 11, out);
+                               double(status.new_ways),
+                               l.unsureBy()};
+    std::copy(fields, fields + 12, out);
 }
 
 // Grid::SIZE rows of as many cells, and beside them 1 where the other sensor's layer is closed.

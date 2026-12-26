@@ -24,6 +24,8 @@ export const MAP_STATES: Record<MapState, string> = {
     'The mapping waits until the robot stands or walks and has found its place on the map again.',
   [MapState.MAP_TRACKING]: 'The robot knows its place.',
   [MapState.MAP_LOST]: 'The robot does not know its place, and looks for it while it stands.',
+  [MapState.MAP_UNSURE]:
+    'The robot is unsure how far it has come: it sees only walls along its way. Steer it to within 3 m of a wall across the way, such as the end of a corridor.',
   [MapState.UNRECOGNIZED]: 'The mapping is in a state this app does not know.'
 }
 
@@ -40,8 +42,10 @@ export const WALK_ENDS: Record<RoomWalkEnd, string> = {
   [RoomWalkEnd.ROOM_WALK_SERVOS]:
     'Stopped: the servos were switched, or a servo board does not answer.',
   [RoomWalkEnd.ROOM_WALK_NO_SCAN]:
-    'Stopped: the last scan of the lidar was too old, or something covers it.',
-  [RoomWalkEnd.ROOM_WALK_PLACE_LOST]: 'Stopped: the robot lost its place on the map.',
+    'Stopped: the last scan of the lidar was too old, or showed nothing where the robot was to walk.',
+  [RoomWalkEnd.ROOM_WALK_PLACE_LOST]: 'Stopped: the robot lost its place on the map, or doubts it.',
+  [RoomWalkEnd.ROOM_WALK_PLACE_UNSURE]:
+    'Stopped: the robot saw only walls along its way, and is unsure how far it has come.',
   [RoomWalkEnd.ROOM_WALK_LINK_LOST]: 'Stopped: the robot heard nothing from the app for 2 s.',
   [RoomWalkEnd.ROOM_WALK_GOAL_CLOSED]:
     'No walk: the goal is too near something, or was never seen free.',

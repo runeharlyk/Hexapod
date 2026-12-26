@@ -53,11 +53,20 @@ static void replyOta(socket_message_CorrelationResponse &res, const OtaReply &re
     strncpy(res.error_message, reply.reason, sizeof(res.error_message) - 1);
 }
 
+// A reason that fits the reply whole; a longer one does not compile.
+struct Refusal {
+    const char *text;
+    template <size_t N>
+    constexpr Refusal(const char (&reason)[N]) : text(reason) {
+        static_assert(N <= sizeof(socket_message_CorrelationResponse::error_message));
+    }
+};
+
 // Why a goal was refused, for the app and the facade to show (MotionService::startGoal).
-static const char *goalRefusal(uint32_t status) {
+static Refusal goalRefusal(uint32_t status) {
     switch (status) {
         case 400: return "A malformed goal or style";
-        case 409: return "Only a standing or walking robot takes a goal, and not while updating";
+        case 409: return "A goal needs a standing or walking robot, and no update";
         case 422:
             if (NEW_LEGS) return "This robot walks goals in the gait WALK only";
             return "No goal walks in this style: TUNED, or no speed at its posture";
@@ -74,7 +83,7 @@ static constexpr int I2C_SCAN_POLLS = 100;
 static_assert(sizeof(socket_message_I2CScanData::devices) / sizeof(socket_message_I2CDevice) >= I2CScan::RANGE,
               "an I2C scan reply holds every address");
 
-static const char *i2cScanRefusal(I2CScan::Outcome outcome) {
+static Refusal i2cScanRefusal(I2CScan::Outcome outcome) {
     switch (outcome) {
         case I2CScan::Outcome::ALREADY_RUNNING: return "An I2C scan is already running";
         case I2CScan::Outcome::BUS_BUSY: return "The I2C bus is busy";
@@ -265,7 +274,7 @@ void registerHandlers(CommAdapterBase &c) {
                     i2cScan.request(found, [] { vTaskDelay(I2C_SCAN_POLL); }, I2C_SCAN_POLLS);
                 if (outcome != I2CScan::Outcome::DONE) {
                     res.status_code = 503;
-                    strncpy(res.error_message, i2cScanRefusal(outcome), sizeof(res.error_message) - 1);
+                    strncpy(res.error_message, i2cScanRefusal(outcome).text, sizeof(res.error_message) - 1);
                 }
                 for (size_t i = 0; i < found.count; i++)
                     scan.devices[scan.devices_count++].address = found.addresses[i];
@@ -546,7 +555,7 @@ void registerHandlers(CommAdapterBase &c) {
                     const CommandMsg style {0, 0, 0, 0, m.h, 0, m.s1, m.fd, m.stride};
                     res.status_code = robot.startGoal(goal, style, static_cast<GaitType>(m.gait), {adapter, clientId});
                 }
-                strncpy(res.error_message, goalRefusal(res.status_code), sizeof(res.error_message) - 1);
+                strncpy(res.error_message, goalRefusal(res.status_code).text, sizeof(res.error_message) - 1);
                 // A refused request has no goal: the status of the one before is not its.
                 if (res.status_code == 202) res.response.goal_status = robot.motion().goalStatus();
                 break;
@@ -573,9 +582,10 @@ void registerHandlers(CommAdapterBase &c) {
             case socket_message_CorrelationRequest_room_goal_tag: {
                 const auto &goal = req.request.room_goal;
                 res.which_response = socket_message_CorrelationResponse_mapping_status_tag;
-                const auto [status, reason] = ota_service::inProgress
-                                                  ? mapping::RoomWalk::Answer {409, "The robot is being updated"}
-                                                  : mappingService.goTo({goal.x, goal.y}, {adapter, clientId});
+                const auto [status, reason] =
+                    ota_service::inProgress()
+                        ? mapping::RoomWalk::Answer {409, "The robot is being updated"}
+                        : mappingService.goTo({goal.x, goal.y}, {adapter, clientId, adapter->reportsLeaving()});
                 res.status_code = status;
                 strncpy(res.error_message, reason, sizeof(res.error_message) - 1);
                 mappingService.status(res.response.mapping_status);
