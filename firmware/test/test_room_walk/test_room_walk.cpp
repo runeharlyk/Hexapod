@@ -514,8 +514,9 @@ void test_a_gap_ahead_as_a_black_cupboard_leaves_goes_on() {
 
 void test_the_page_gets_the_widest_gaps_since_the_mapping_started() {
     World& w = newWorld();
+    // Nothing covers it where a revolution begins, at the front, and still about every third scan has a hole of 6 deg.
     const auto shows = [&](unsigned ahead, unsigned selfAhead, unsigned behind, unsigned selfBehind) {
-        TEST_ASSERT_UINT_WITHIN(4, ahead, w.pose.gap_ahead_deg);
+        TEST_ASSERT_UINT_WITHIN(8, ahead, w.pose.gap_ahead_deg);
         TEST_ASSERT_UINT_WITHIN(2, selfAhead, w.pose.self_ahead_deg);
         TEST_ASSERT_UINT_WITHIN(4, behind, w.pose.gap_behind_deg);
         TEST_ASSERT_UINT_WITHIN(2, selfBehind, w.pose.self_behind_deg);
