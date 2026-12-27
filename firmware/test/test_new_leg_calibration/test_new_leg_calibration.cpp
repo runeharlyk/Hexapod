@@ -50,9 +50,28 @@ void test_a_centre_outside_the_joints_travel_is_refused() {
     }
 }
 
+// Hip straight out, femur level and knee square, which one sees without measuring.
+void test_every_joint_looks_straight_at_its_factory_centre() {
+    for (int servo = 0; servo < FACTORY_SERVO_COUNT; ++servo)
+        TEST_ASSERT_EQUAL_FLOAT(servo % 3 == 2 ? -90 : 0, angleAtCentre(servo, factoryCentreAngle(servo)));
+}
+
+// The pulse that drives a servo is held within them, so the angles counted from a centre outside would all be off.
+void test_a_centre_outside_the_safe_pulses_is_refused() {
+    for (int servo = 0; servo < FACTORY_SERVO_COUNT; ++servo) {
+        for (const float pulse : {102.0f, 513.0f, NAN}) {
+            ServoSettings asked = ServoSettings_defaults(), held = api_ServoSettings_init_zero;
+            asked.servos[servo].center_pwm = pulse;
+            TEST_ASSERT_EQUAL(StateUpdateResult::ERROR, ServoSettings_update(asked, held));
+        }
+    }
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_factory_calibration_is_taken);
     RUN_TEST(test_a_centre_outside_the_joints_travel_is_refused);
+    RUN_TEST(test_every_joint_looks_straight_at_its_factory_centre);
+    RUN_TEST(test_a_centre_outside_the_safe_pulses_is_refused);
     return UNITY_END();
 }

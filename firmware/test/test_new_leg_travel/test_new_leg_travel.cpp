@@ -23,11 +23,11 @@ constexpr float PULSE_DEG = 0.5f; // a count
 constexpr float SPARE_DEG = 3;    // the least room the CAD's limit leaves
 
 // Where a folding knee first touches with its femur at an angle, in deg: cad/check_travel.py of the main-board record,
-// 2026-12-25, wide forks. A femur at -78 is as low as its servo's safe pulses turn it.
+// 2026-12-25, wide forks; at -80 on 2026-12-27.
 constexpr struct {
     float femur, contact;
-} CONTACTS[] = {{-78, 138.4f}, {-70, 144}, {-60, 147}, {-50, 152}, {-40, 155},
-                {-30, 158},    {-20, 160}, {-10, 162}, {0, 166},   {25, 171}};
+} CONTACTS[] = {{-80, 136.25f}, {-78, 138.4f}, {-70, 144}, {-60, 147}, {-50, 152}, {-40, 155},
+                {-30, 158},     {-20, 160},    {-10, 162}, {0, 166},   {25, 171}};
 
 I2CBus& bus() { return I2CBus::instance(); }
 std::unique_ptr<ServoController> controller;
@@ -64,12 +64,11 @@ void writeLegs(float coxa, float femur, float tibia) {
     write(pose);
 }
 
-// Horns put on some teeth away from the centre, with which a femur turns to 90 deg either way and a knee past straight;
-// at the factory centre the pulses end a femur at -78 and a knee at 13.
+// A knee's horn put on some teeth away from the centre, with which it turns well past straight; at the factory centre
+// the pulses end it at 13.
 void calibrateForTheWholeTurn() {
     ServoSettings settings = {};
     settings.servos_count = NUM_SERVO;
-    centrePulse[1] = 240;
     centrePulse[2] = 150;
     for (int servo = 0; servo < NUM_SERVO; ++servo) {
         settings.servos[servo].center_pwm = centrePulse[servo % 3];
@@ -185,7 +184,7 @@ void test_a_joint_dragged_after_the_centring_starts_from_the_centre_pose() {
     controller->setCenterPwm();
     controller->endTick();
     drag(2, -155);
-    TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, 25, heldAngle(1));
+    TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, 0, heldAngle(1));
     TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, -155, heldAngle(2));
 }
 
@@ -329,6 +328,85 @@ void test_no_two_feet_meet_under_or_above_the_body() {
     check("dragged above the body");
 }
 
+// A pulse of the servo page, held over a few ticks of an idle robot.
+void page(int servo, int pulse) {
+    controller->servoEvent({servo, pulse});
+    for (int tick = 0; tick < 4; ++tick) {
+        host_clock::advance(5000);
+        controller->startTick();
+        controller->finishPose();
+        controller->endTick();
+    }
+}
+
+int heldPulse(int servo) {
+    return std::lround((heldAngle(servo) + factoryCentreAngle(servo) + (servo % 3 == 2 ? 90 : 0)) * FACTORY_CONVERSION *
+                       factoryDirection(servo)) +
+           static_cast<int>(centrePulse[servo % 3]);
+}
+
+void calibrate(int servo, float centre) {
+    ServoSettings asked = ServoSettings_defaults(), held = asked;
+    asked.servos[servo].center_pwm = centre;
+    TEST_ASSERT_EQUAL(StateUpdateResult::CHANGED, ServoSettings_update(asked, held));
+    ServoSettingsBus::publish(held);
+    host_bus::drainAll();
+}
+
+// The feet of two legs can meet under the body with their femurs below about -82.
+void test_the_servo_page_turns_no_femur_or_knee_past_its_travel() {
+    for (int leg = 0; leg < 6; ++leg) {
+        const int femur = leg * 3 + 1, knee = leg * 3 + 2;
+        for (const int pulse : {80, 103, 512, 600}) {
+            page(femur, pulse);
+            TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, pulse < 306 ? 90 : -80, heldAngle(femur));
+            page(knee, pulse);
+            TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, pulse < 306 ? -155 : 13, heldAngle(knee));
+        }
+    }
+}
+
+// A joint found to look straight away from the centre is calibrated there while its servo holds it.
+void test_saving_the_pulse_a_servo_holds_as_its_centre_moves_nothing() {
+    for (int servo = 0; servo < NUM_SERVO; ++servo) {
+        for (const int straight : {270, 342}) {
+            std::fill(std::begin(centrePulse), std::end(centrePulse), FACTORY_CENTER_PWM);
+            page(servo, straight);
+            TEST_ASSERT_EQUAL_INT(straight, heldPulse(servo));
+            bus().writes.clear();
+            calibrate(servo, straight);
+            for (int tick = 0; tick < 100; ++tick) {
+                host_clock::advance(5000);
+                controller->startTick();
+                controller->finishPose();
+                controller->endTick();
+            }
+            for (const auto& w : bus().writes)
+                TEST_ASSERT_FALSE((w.addr == RIGHT_BOARD || w.addr == LEFT_BOARD) && w.reg >= LED0_ON_L);
+            TEST_ASSERT_EQUAL_INT(straight, heldPulse(servo));
+            // And that pulse is now the centre: hip straight out, femur level, knee square.
+            centrePulse[servo % 3] = straight;
+            TEST_ASSERT_FLOAT_WITHIN(0.01f, servo % 3 == 2 ? -90 : 0, heldAngle(servo));
+        }
+    }
+}
+
+// A horn on the next tooth up stands 0 to 18 deg above level at the factory centre, so level is up to 36 counts away.
+void test_a_femur_with_its_horn_up_to_a_tooth_up_turns_all_its_travel() {
+    for (int up = 0; up <= 36; ++up) {
+        centrePulse[1] = FACTORY_CENTER_PWM - factoryDirection(1) * up;
+        ServoSettings asked = ServoSettings_defaults(), held = api_ServoSettings_init_zero;
+        for (int leg = 0; leg < 6; ++leg) asked.servos[leg * 3 + 1].center_pwm = centrePulse[1];
+        TEST_ASSERT_EQUAL(StateUpdateResult::CHANGED, ServoSettings_update(asked, held));
+        ServoSettingsBus::publish(held);
+        host_bus::drainAll();
+        for (const float femur : {-80.0f, -56.5f, 0.0f, 88.0f, 90.0f}) {
+            writeLegs(0, femur, -90);
+            for (int leg = 0; leg < 6; ++leg) TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, femur, heldAngle(leg * 3 + 1));
+        }
+    }
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_a_pose_folds_no_knee_onto_its_coxa_or_the_tray);
@@ -343,5 +421,8 @@ int main(int, char**) {
     RUN_TEST(test_a_coxa_turns_25_deg_beside_a_limp_knee);
     RUN_TEST(test_a_coxa_centred_beyond_25_deg_is_reported_where_its_pulse_holds_it);
     RUN_TEST(test_no_two_feet_meet_under_or_above_the_body);
+    RUN_TEST(test_the_servo_page_turns_no_femur_or_knee_past_its_travel);
+    RUN_TEST(test_saving_the_pulse_a_servo_holds_as_its_centre_moves_nothing);
+    RUN_TEST(test_a_femur_with_its_horn_up_to_a_tooth_up_turns_all_its_travel);
     return UNITY_END();
 }
