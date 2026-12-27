@@ -625,6 +625,9 @@ The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to
 
 A servo calibration carries the name of the robot it was made on (`ServoSettings.robot`, empty on the first robot), and a robot refuses another's: on the wrong legs it would turn joints the wrong way.
 The main board's robot also refuses a centre whose pulse is not a safe one or whose angle lies outside the joint's travel, since "Centre all servos" would drive the joint there; the first robot takes any of a femur or tibia, so that no calibration stored on it is dropped.
+The servo page calibrates by eye: it steps the chosen servo until its joint looks straight and saves that pulse as the servo's centre, which moves nothing.
+It does so only for a servo whose centre angle is 0, since at any other the centre stands for another pose; such a servo is calibrated in the table.
+Its step buttons are named for the joint's motion and follow the stored direction, so a joint that moves the other way shows a wrong direction.
 
 ## Lidar
 
