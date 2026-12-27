@@ -166,6 +166,7 @@ A robot on older firmware reports 2 when it is in `POSE`: the app shows that as 
   The inbox drops a joint on arrival unless the mode applied last is `IDLE` and keeps the newest per servo until the take; the control task writes the joints only if the modes taken before them leave the robot in `IDLE`, so a joint sent behind a mode leaving it moves nothing.
   The centring is answered at once, 200 when the mode applied last is `IDLE` and no mode is queued, 409 otherwise, and sends every servo to its calibrated centre pulse at the next tick (`setCenterPwm`), before the modes that tick takes, so a mode that arrives after it cannot drop it.
   On the main board's legs it sends them one after another, as a stand-up does, over 2.6 s; a mode that leaves `IDLE` or a servo that goes limp meanwhile ends it.
+  There the factory's centre of every joint is straight: the hip straight out, the femur level and the knee square, which ends the feet lower than the stand, so the robot is lifted for it.
   It replaces the joints posted before it, and a joint posted after it is written after it.
   IDLE publishes the angles its servos hold (`ServoAnglesMsg`, bridged to the `angles` topic) on change alone: as it is entered, within travel as the controller held the last pose, after each tick that writes a joint, with the joint held within its travel, and after the centring, as the centre pose in joint angles (`ServoController::centreAngle`, the calibration's centre angle negated, less the tibia's 90); never on a timer.
   A servo no pulse has driven since the boards woke has no known angle: it is published limp (`ServoAnglesMsg::limp`, from `ServoController::driven`), and crosses the wire as a bit of `AnglesData.limp` with the angle 0, or, while every servo is limp, as no angles at all (`include/servo_angles_wire.h`).
@@ -587,7 +588,8 @@ Only the built robot can show the rest:
   A pose that stretches the knee turns the coxa back, and a knee dragged straight stops where its coxa needs it folded.
   No gait and no bundled clip meets the limit; a stand with the height or feet slider at an end and the sticks near theirs can, by up to 4.7 degrees, and drags that planted foot by up to about 16 mm.
   A knee folds at most 155 degrees, and less the lower its femur (`foldLimit`: 145 with the femur at -50, 139 at -70), before the foot meets its own coxa or the tray.
-  A pose that asks for more has its knee held, a dragged knee stops there, and a femur dragged down stops where its knee begins to hold it; only the servo page's raw pulses, which know no angle, are free of it.
+  A pose that asks for more has its knee held, a dragged knee stops there, and a femur dragged down stops where its knee begins to hold it; only the servo page's raw pulses are free of it.
+  Those hold a coxa to its servo's safe pulses, and a femur or knee to its own travel at its calibration, whatever the other joints of the leg do (`ServoController::heldPulse`).
 - **Walking:** the robot walks `WALK`, `RUN` and `SPRINT`, tripods tuned in MuJoCo for these legs, and starts in `WALK`.
 
 ### Gaits of the main board's robot
@@ -622,7 +624,10 @@ The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to
 `test/test_new_gaits/` checks travel, reach, clearance and pulses in every direction, and `simulation/tests/test_new_gaits.py` compares the joints with the tuned paths.
 
 A servo calibration carries the name of the robot it was made on (`ServoSettings.robot`, empty on the first robot), and a robot refuses another's: on the wrong legs it would turn joints the wrong way.
-The main board's robot also refuses a centre whose angle lies outside the joint's travel, since "Centre all servos" would drive the joint there; the first robot takes any, so that no calibration stored on it is dropped.
+The main board's robot also refuses a centre whose pulse is not a safe one or whose angle lies outside the joint's travel, since "Centre all servos" would drive the joint there; the first robot takes any of a femur or tibia, so that no calibration stored on it is dropped.
+The servo page calibrates by eye: it steps the chosen servo until its joint looks straight and saves that pulse as the servo's centre, which moves nothing.
+It does so only for a servo whose centre angle is 0, since at any other the centre stands for another pose; such a servo is calibrated in the table.
+Its step buttons are named for the joint's motion and follow the stored direction, so a joint that moves the other way shows a wrong direction.
 
 ## Lidar
 

@@ -619,7 +619,7 @@ void test_a_sit_down_before_the_body_is_lifted_only_goes_limp() {
 void assertCentred(const VirtualRobot &robot) {
     TEST_ASSERT_TRUE(robot.servosDriven());
     for (int j = 0; j < 18; ++j) {
-        constexpr float CENTRE[3] = {0, 25, -90};
+        constexpr float CENTRE[3] = {0, 0, -90};
         TEST_ASSERT_EQUAL_FLOAT(CENTRE[j % 3], robot.servoAngles()[j]);
     }
 }

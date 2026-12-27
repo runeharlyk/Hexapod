@@ -36,8 +36,8 @@ constexpr HexapodConfig CONFIG = {
 // knee as well (towardsNeighbour), which keeps the two 13.6 mm apart. The feet of the front two, and of the rear two,
 // would meet under the body with both femurs below about -82, and above it with both near 90 and the knees 68 or more
 // past straight; within these femurs and knees they stay 16 mm apart (cad/check_travel.py of the main-board record,
-// 2026-12-25). How far a knee folds depends on its femur as well (foldLimit). A servo at its factory centre reaches
-// less than some of it: ServoController holds every pulse within the safe span.
+// 2026-12-25). How far a knee folds depends on its femur as well (foldLimit). A knee's servo at its factory
+// centre reaches less of it, 13 deg past straight: ServoController holds every pulse within the safe span.
 constexpr JointTravel COXA_TRAVEL[6] = {{-30, 35}, {-30, 30}, {-35, 30}, {-35, 30}, {-30, 30}, {-30, 35}};
 constexpr float NEIGHBOUR_DEG = COXA_TRAVEL[1].max; // a middle leg has a neighbour on either side
 constexpr JointTravel FEMUR_TRAVEL = {-80, 90};
@@ -71,9 +71,9 @@ constexpr float leastFold(float towards) {
 // which no document states: UNPROVEN until each joint has been moved.
 constexpr float DIRECTION[3] = {1, -1, 1};
 
-// The horns go on with the servos at their centre pulse, the femur 25 deg up and the knee folded square, which
-// ServoController counts from (assembly guide, step 9).
-constexpr float CENTRE_ANGLE[3] = {0, -25, 0};
+// At its calibrated centre pulse every joint looks straight, so that it can be calibrated by eye: the hip straight out,
+// the femur level and the knee square. A femur's horn goes on level, or on the next tooth up (assembly guide, step 9).
+constexpr float CENTRE_ANGLE[3] = {0, 0, 0};
 
 // The feet of the CAD's standing pose, femurs 25 deg up and tibias upright.
 constexpr float STANCE[6][4] = {{152.6f, 179.8f, -59.1f, 1},  {193, 0, -59.1f, 1},  {152.6f, -179.8f, -59.1f, 1},

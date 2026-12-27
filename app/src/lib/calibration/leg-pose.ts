@@ -1,5 +1,6 @@
 import type { HexapodConfig } from '#lib/kinematic.ts'
 import type { Servo } from '#lib/platform_shared/api.ts'
+import type { RobotDesign } from '#lib/robot-design.ts'
 
 /** Joint angles in degrees, in the firmware's inverse-kinematics terms: coxa, femur, tibia. */
 export type LegAngles = [number, number, number]
@@ -20,11 +21,14 @@ export const LEG_NAMES = [
 export const JOINT_NAMES = ['Coxa', 'Femur', 'Tibia'] as const
 
 /**
- * The pulses a coxa may be driven to and centred on, in PCA9685 counts: the MG92B's safe 500 to 2500 us at 50 Hz, the
- * full range of a 180 degree hobby servo, firmware/include/servo_travel.h's SERVO_SAFE_PULSE_MIN and MAX, which
- * tests/unit/leg-pose.spec.ts keeps equal.
+ * The pulses a coxa, and any servo of the main board's robot, may be driven to and centred on, in PCA9685 counts: the
+ * MG92B's safe 500 to 2500 us at 50 Hz, the full range of a 180 degree hobby servo,
+ * firmware/include/servo_travel.h's SERVO_SAFE_PULSE_MIN and MAX, which tests/unit/leg-pose.spec.ts keeps equal.
  */
 export const COXA_SAFE_PULSE = [103, 512] as const
+
+/** The app's own guard for a servo whose pulses the robot does not hold. */
+const UNHELD_PULSE = [80, 600] as const
 
 /** The pulse ServoController::toPwm drives a coxa to at angle 0, its angle in the stand. */
 export const coxaPulseAtZero = (servo: Servo) =>
@@ -53,6 +57,51 @@ export const jointAngleFromPwm = (servo: Servo, joint: number, pwm: number) =>
   (pwm - servo.centerPwm) / (servo.direction * servo.conversion) -
   servo.centerAngle -
   SERVO_ANGLE_OFFSET[joint]
+
+/** The pulses a servo may be centred on. */
+export const centrePulseRange = (joint: number, design: RobotDesign) =>
+  joint === 0 || design.holdsEveryServo ? COXA_SAFE_PULSE : UNHELD_PULSE
+
+/**
+ * The pulses the servo page drives a servo to, within those ServoController::heldPulse lets pass: a femur or tibia of
+ * a robot that holds them keeps to its joint's travel at its calibration.
+ */
+export const drivenPulseRange = (
+  servo: Servo | undefined,
+  servoId: number,
+  design: RobotDesign
+): readonly [number, number] => {
+  const { leg, joint } = servoJoint(servoId)
+  const range = centrePulseRange(joint, design)
+  if (joint === 0 || !design.holdsEveryServo || !servo) return range
+  const ends = design.travel[leg][joint].map(
+    angle =>
+      (angle + SERVO_ANGLE_OFFSET[joint] + servo.centerAngle) * servo.direction * servo.conversion +
+      servo.centerPwm
+  )
+  return [
+    Math.max(range[0], Math.ceil(Math.min(...ends))),
+    Math.min(range[1], Math.floor(Math.max(...ends)))
+  ]
+}
+
+/** What a joint looks like at angle 0 of its servo, and which way each pair of step buttons turns it. */
+export interface JointByEye {
+  straight: string
+  /** The motion of a growing joint angle, and of a falling one. */
+  up: string
+  down: string
+}
+
+export const jointByEye = (servoId: number): JointByEye => {
+  const { leg, joint } = servoJoint(servoId)
+  if (joint === 1) return { straight: 'the femur level with the coxa', up: 'Raise', down: 'Lower' }
+  if (joint === 2)
+    return { straight: 'the knee square, 90 degrees', up: 'Straighten', down: 'Fold' }
+  // A coxa's angle grows counter-clockwise from above, which swings a right leg forward and a left leg back.
+  const [up, down] = leg < 3 ? ['Forward', 'Back'] : ['Back', 'Forward']
+  return { straight: 'the hip straight out from the body', up, down }
+}
 
 /** The joint angle at the servo's centre PWM: the pose to line the real joint up with. */
 export const referenceAngle = (servo: Servo, joint: number) =>

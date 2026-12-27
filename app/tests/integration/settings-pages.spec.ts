@@ -240,7 +240,7 @@ test("the servo calibration holds a coxa's angle 0 to the servo's safe pulses, a
 })
 
 // The slider drives a coxa only within the servo's safe pulses, as the robot holds it, and a femur over the app's own
-// 80 to 600; a pulse beyond the coxa's is pulled in when a coxa is chosen.
+// 80 to 600. A chosen servo starts at its stored centre, not at the pulse of the one before.
 test("the servo page's pulse slider offers a coxa only its safe pulses", async ({ page }) => {
   await serveStockRobot(page)
   await page.goto(`${base}/peripherals/servo`)
@@ -255,8 +255,8 @@ test("the servo page's pulse slider offers a coxa only its safe pulses", async (
   await servo.fill('3')
   await expect(pulse).toHaveAttribute('min', '103')
   await expect(pulse).toHaveAttribute('max', '512')
-  await expect(pulse).toHaveValue('512')
-  await expect(pulse.locator('xpath=following-sibling::p[1]')).toHaveText('512')
+  await expect(pulse).toHaveValue('308')
+  await expect(pulse.locator('xpath=following-sibling::p[1]')).toHaveText('308')
 })
 
 test('the access point page holds an address to the IPv4 rule', async ({ page }) => {

@@ -624,7 +624,7 @@ void test_the_robot_is_still_when_no_pulse_has_moved_for_a_second() {
     TEST_ASSERT_FALSE(controller->still());
 }
 
-// The new legs' horns go on at the centre pulse with the femur 25 deg up and the knee square, so that is what the
+// The new legs are calibrated with the hip straight out, the femur level and the knee square, so that is what the
 // centre pulse means; the signs are the CAD's (+, -, +), alike on both sides, which the robot has yet to confirm. A
 // femur's and a tibia's travel is wider than a servo's, so their pulses end at the safe span as a coxa's do.
 void test_the_new_legs_pulses_count_from_their_horns_and_stay_within_the_safe_span() {
@@ -632,8 +632,8 @@ void test_the_new_legs_pulses_count_from_their_horns_and_stay_within_the_safe_sp
         float coxa, femur, tibia;
         int pulses[3];
     } poses[] = {
-        {0, 25, -90, {306, 306, 306}},  {0, 25, -115, {306, 306, 256}},   {10, 35, -80, {326, 286, 326}},
-        {25, -90, 90, {356, 512, 512}}, {-30, 90, -180, {246, 176, 176}},
+        {0, 0, -90, {306, 306, 306}},   {0, 25, -115, {306, 256, 256}},   {10, 35, -80, {326, 236, 326}},
+        {25, -90, 90, {356, 466, 512}}, {-30, 90, -180, {246, 126, 176}},
     };
     controller->activate();
     for (const auto& pose : poses) {

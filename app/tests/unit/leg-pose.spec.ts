@@ -5,15 +5,19 @@ import type { HexapodConfig, body_state_t } from '../../src/lib/kinematic'
 import { loadAnimationEngine, type AnimationEngine } from '../../src/lib/animation/engine'
 import { firmwareInverseKinematics } from './firmware-ik'
 import { config } from '../../src/lib/components/config'
+import { FIRST_ROBOT, MAIN_BOARD } from '../../src/lib/robot-design'
 import {
   COXA_SAFE_PULSE,
   JOINT_NAMES,
   LEG_NAMES,
   SERVO_ANGLE_OFFSET,
   calibrationLeg,
+  centrePulseRange,
   coxaHoldsZero,
   coxaPulseAtZero,
+  drivenPulseRange,
   jointAngleFromPwm,
+  jointByEye,
   kneeAngle,
   legPlanePoints,
   legPoints,
@@ -146,6 +150,57 @@ describe("a coxa's pulse at angle 0", () => {
     expect(coxaHoldsZero(coxa(-110, -1))).toBe(false)
     expect(coxaHoldsZero(coxa(100))).toBe(true)
     expect(coxaHoldsZero(coxa(100, -1))).toBe(true)
+  })
+})
+
+describe('the pulses the servo page drives', () => {
+  const servo = (direction: number, centerPwm = 306): Servo => ({
+    centerPwm,
+    direction,
+    centerAngle: 0,
+    conversion: 2,
+    name: ''
+  })
+
+  it("hold the first robot's coxas alone to the safe pulses", () => {
+    expect(drivenPulseRange(servo(1), 3, FIRST_ROBOT)).toEqual([103, 512])
+    expect(drivenPulseRange(servo(-1), 4, FIRST_ROBOT)).toEqual([80, 600])
+    expect(centrePulseRange(1, FIRST_ROBOT)).toEqual([80, 600])
+  })
+
+  // As firmware/test/test_new_leg_travel holds them: a femur at -80 to 90 degrees, a knee from -155 to the last safe
+  // pulse, wherever the centre was saved.
+  it("hold the main board's femurs and knees to their travel at their calibration", () => {
+    expect(drivenPulseRange(servo(-1), 1, MAIN_BOARD)).toEqual([126, 466])
+    expect(drivenPulseRange(servo(-1, 342), 1, MAIN_BOARD)).toEqual([162, 502])
+    expect(drivenPulseRange(servo(1), 2, MAIN_BOARD)).toEqual([176, 512])
+    expect(drivenPulseRange(servo(1), 0, MAIN_BOARD)).toEqual([103, 512])
+    expect(drivenPulseRange(undefined, 1, MAIN_BOARD)).toEqual([103, 512])
+    expect(centrePulseRange(1, MAIN_BOARD)).toEqual([103, 512])
+  })
+})
+
+describe('a joint lined up by eye', () => {
+  it('stands at the centre angle 0, which both robots leave the factory with', () => {
+    expect(firmware('settings/servo_factory.h')).toContain('FACTORY_CENTER_ANGLE = 0;')
+    expect(firmware('leg_design.h')).toContain('CENTRE_ANGLE[3] = {0, 0, 0};')
+  })
+
+  const forward = (leg: number, coxa: number) => legPoints(MAIN_BOARD.legs, leg, [coxa, 0, -90])
+
+  it.each([0, 1, 2, 3, 4, 5])('names the way a growing angle swings the hip of leg %i', leg => {
+    const swing = forward(leg, 10).foot[1] - forward(leg, 0).foot[1]
+    expect(jointByEye(3 * leg).up).toBe(swing > 0 ? 'Forward' : 'Back')
+    expect(jointByEye(3 * leg).down).toBe(swing > 0 ? 'Back' : 'Forward')
+  })
+
+  it('names the way a growing angle turns the femur and the knee', () => {
+    const { legs } = MAIN_BOARD
+    const knee = (femur: number) => legPoints(legs, 0, [0, femur, -90]).knee[2]
+    expect(knee(10)).toBeGreaterThan(knee(0))
+    expect(jointByEye(1).up).toBe('Raise')
+    expect(kneeAngle(-80)).toBeGreaterThan(kneeAngle(-90))
+    expect(jointByEye(2).up).toBe('Straighten')
   })
 })
 

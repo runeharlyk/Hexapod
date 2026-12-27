@@ -535,10 +535,18 @@ class ServoController {
         return socket_message_ServoWrite_SERVO_WRITE_NONE;
     }
 
-    // The servo page's slider drives a coxa within the servo's safe pulses, holding one beyond at the span's end.
-    static uint16_t heldPulse(int servo, int pulse) {
-        if (servo % 3 == 0 || NEW_LEGS) return CLIP(pulse, (int)SERVO_SAFE_PULSE_MIN, (int)SERVO_SAFE_PULSE_MAX);
-        return pulse;
+    // The servo page drives a coxa within the servo's safe pulses, holding one beyond at the span's end, and the new
+    // robot's femurs and tibias within their joint's travel too: a safe pulse turns a femur centred level down to -103
+    // deg, where the feet of two legs can meet (leg_design.h).
+    uint16_t heldPulse(int servo, int pulse) const {
+        const int joint = servo % 3;
+        if (joint == 0) return CLIP(pulse, (int)SERVO_SAFE_PULSE_MIN, (int)SERVO_SAFE_PULSE_MAX);
+        if constexpr (!NEW_LEGS) return pulse;
+        const JointTravel travel = jointTravel(servo);
+        const float square = joint == 2 ? 90.0f : 0.0f;
+        const auto [low, high] =
+            std::minmax({toPwm(travel.min + square, cfg[servo], joint), toPwm(travel.max + square, cfg[servo], joint)});
+        return CLIP(pulse, (int)low, (int)high);
     }
 
     static constexpr const char *TAG = "ServoController";
