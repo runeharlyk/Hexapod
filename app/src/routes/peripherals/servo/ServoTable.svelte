@@ -1,7 +1,13 @@
 <script lang="ts">
   import { RotateCcw, RotateCw, Settings as SettingsIcon } from '#lib/components/icons/index.ts'
   import LegDiagram from '#lib/components/LegDiagram.svelte'
-  import { COXA_SAFE_PULSE, coxaHoldsZero, coxaPulseAtZero } from '#lib/calibration/leg-pose.ts'
+  import {
+    COXA_SAFE_PULSE,
+    centrePulseRange,
+    coxaHoldsZero,
+    coxaPulseAtZero
+  } from '#lib/calibration/leg-pose.ts'
+  import { robotDesign } from '#lib/robot-design.ts'
   import Section from '#lib/components/layout/Section.svelte'
   import SettingsForm from '#lib/components/layout/SettingsForm.svelte'
   import ChangedNote from '#lib/components/layout/ChangedNote.svelte'
@@ -99,6 +105,7 @@
         </thead>
         <tbody>
           {#each form.servos as servo, index (index)}
+            {@const centre = centrePulseRange(index % 3, $robotDesign)}
             <tr class={index === servoId ? 'bg-base-200' : ''}>
               <td class="whitespace-nowrap font-medium">{servo.name || `Servo ${index}`}</td>
               <td>
@@ -108,10 +115,10 @@
                   name="servos.{index}.centerPwm"
                   aria-label="Servo {index} centre PWM"
                   aria-describedby="servo-limits"
-                  title={index % 3 === 0 ? COXA_SAFE_PULSE.join(' to ') : '80 to 600'}
+                  title={centre.join(' to ')}
                   required
-                  min={index % 3 === 0 ? COXA_SAFE_PULSE[0] : 80}
-                  max={index % 3 === 0 ? COXA_SAFE_PULSE[1] : 600}
+                  min={centre[0]}
+                  max={centre[1]}
                   step="any"
                   bind:value={servo.centerPwm}
                 />
@@ -173,9 +180,15 @@
       </table>
     </div>
     <p id="servo-limits" class="text-base-content/70 text-xs">
-      Centre PWM 80 to 600: the app's own guard, narrower than the 0 to 4095 the robot accepts; a
-      coxa's 103 to 512, the servo's safe 500 to 2500 us, which the robot holds it to, at its centre
-      and at angle 0. Centre angle -180 to 180. Conversion above 0, up to 100 pulses per degree.
+      {#if $robotDesign.holdsEveryServo}
+        Centre PWM 103 to 512, the servo's safe 500 to 2500 us, which the robot holds it to, a
+        coxa's at angle 0 as well.
+      {:else}
+        Centre PWM 80 to 600: the app's own guard, narrower than the 0 to 4095 the robot accepts; a
+        coxa's 103 to 512, the servo's safe 500 to 2500 us, which the robot holds it to, at its
+        centre and at angle 0.
+      {/if}
+      Centre angle -180 to 180. Conversion above 0, up to 100 pulses per degree.
     </p>
   {/snippet}
 </SettingsForm>

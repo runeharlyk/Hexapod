@@ -18,7 +18,7 @@
   import { goalLine } from '#lib/stores/goal.ts'
   import type { ControllerInput, vector } from '#lib/types/models.ts'
   import { MotionModes, UNKNOWN_MODE_HINT, servoCount } from '#lib/motion.ts'
-  import { headingHoldApplies, strideApplies } from '#lib/gait.ts'
+  import { headingHoldApplies, refusalReason, strideApplies } from '#lib/gait.ts'
   import { Stance, climbApplies, gaitsOffered, modesOffered } from '#lib/stance.ts'
   import { notifications } from '#lib/components/toasts/notifications.ts'
   import { gamepadAxes, gamepadButtons, hasGamepad } from '#lib/stores/gamepad.ts'
@@ -312,7 +312,10 @@
             onchange={e => choose(e, driveGait, () => $drivenGait)}
           >
             {#each gaitsOffered($drivenStance, $drivenGait) as gaitValue (gaitValue)}
-              <option value={gaitValue}>{capitalize(gaitValue.toString())}</option>
+              {@const refused = refusalReason(gaitValue)}
+              <option value={gaitValue} disabled={refused !== undefined}>
+                {capitalize(gaitValue)}{refused ? ` (${refused})` : ''}
+              </option>
             {/each}
           </select>
         {/if}

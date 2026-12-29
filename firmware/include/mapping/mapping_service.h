@@ -28,7 +28,7 @@
 
 /**
  * The robot's mapping on a task of its own, on core 0 below everything there but the idle task: a scan costs it far
- * more than a tick of the control loop lasts. The map, some 1.6 MB, and the task are made when a client first starts
+ * more than a tick of the control loop lasts. The map, some 1.8 MB, and the task are made when a client first starts
  * the mapping, in PSRAM, so the task must never touch flash.
  */
 class MappingService {

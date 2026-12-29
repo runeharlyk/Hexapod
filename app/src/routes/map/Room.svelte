@@ -154,6 +154,10 @@
           title="Last scan"
           description="{ms(pose.scanUs)}, at most {ms(pose.worstScanUs)}; {pose.scansMissed} missed"
         />
+        <StatusItem
+          title="Widest gap in its view"
+          description="ahead {pose.gapAheadDeg} deg, {pose.selfAheadDeg} deg with the robot itself in it; behind {pose.gapBehindDeg} deg, {pose.selfBehindDeg} deg with the robot itself in it"
+        />
         <StatusItem title="Last search for a way" description={ms(pose.planUs)} />
         <StatusItem title="Last search for its place" description={ms(pose.searchUs)} />
       </ul>

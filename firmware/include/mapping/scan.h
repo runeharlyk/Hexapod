@@ -6,6 +6,7 @@
 #include <mapping/motion_history.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -29,6 +30,12 @@ struct ScanPoint {
     Point across;       // a unit vector across the surface it lies on; none where its neighbours show no surface
 };
 
+/** The widest gaps in a part of the lidar's view, in Scan::SIGHTS. */
+struct Gaps {
+    int unseen = 0;     // that returned nothing at all
+    int selfFilled = 0; // in which the robot saw itself
+};
+
 /** One revolution, seen from where the robot stood at its end. */
 struct Scan {
     static constexpr size_t MAX_POINTS = 60 * ld500::POINTS; // 6.9 Hz; a slower revolution loses its last points
@@ -36,13 +43,44 @@ struct Scan {
     // gave 339 and more, a hall of 40 x 40 m with one wall near 217 (simulation/room_run.py).
     static constexpr size_t LEAST_SEEN = 125;
 
+    /** What a direction from the lidar showed; the robot itself only where nothing else did. */
+    enum class Sight : uint8_t { NOTHING, ITSELF, ROOM };
+    static constexpr int SIGHTS = 180; // clockwise from the body's front
+    static constexpr int SIGHT_DEG = 360 / SIGHTS;
+    // A wider gap without returns where the robot walks, and something may cover the lidar: 32 deg, or 12 deg where it
+    // sees itself instead. On straight walks in the simulated rooms the gaps stayed under 10 deg, as with a packet
+    // lost. A black cupboard 2 m wide across the way leaves some 30 deg, by which 2 of 45 goals round it ended; and
+    // only the robot in use, pressed against a pane of glass, saw itself ahead, in up to 10 deg.
+    static constexpr int MOST_UNSEEN = 15, MOST_SELF_SEEN = 5;
+
     int64_t timeUs = 0;
     Pose odometry; // the robot at timeUs, in the odometry's frame
     Point lidar;   // the lidar at timeUs, in the points' frame
     size_t count = 0;
     std::array<ScanPoint, MAX_POINTS> points {};
+    std::array<Sight, SIGHTS> sights {};
 
     bool covered() const { return count < LEAST_SEEN; }
+
+    /** Where it does not show the room round `bearing`, clockwise from the front, to `half` on either side, in rad. */
+    Gaps gaps(float bearing, float half) const {
+        constexpr float PER_RAD = SIGHTS / (2 * PI);
+        const int from = static_cast<int>(std::floor((bearing - half) * PER_RAD));
+        const int to = static_cast<int>(std::ceil((bearing + half) * PER_RAD));
+        Gaps widest;
+        int gap = 0;
+        bool itself = false;
+        for (int i = from; i < to; i++) {
+            const Sight sight = sights[(i + SIGHTS) % SIGHTS];
+            gap = sight == Sight::ROOM ? 0 : gap + 1;
+            itself = gap > 0 && (itself || sight == Sight::ITSELF);
+            int& most = itself ? widest.selfFilled : widest.unseen;
+            most = std::max(most, gap);
+        }
+        return widest;
+    }
+
+    static bool shows(const Gaps& gaps) { return gaps.unseen <= MOST_UNSEEN && gaps.selfFilled <= MOST_SELF_SEEN; }
 };
 
 /**
@@ -122,12 +160,16 @@ class ScanBuilder {
         scan.odometry = end.odometry;
         scan.lidar = LevelFrame(end).horizontal(_mount.x, _mount.y, _mount.z);
         scan.count = 0;
+        scan.sights.fill(Scan::Sight::NOTHING);
         const Pose toEnd = inverse(end.odometry);
         for (size_t i = 0; i < _count; i++) {
             const Return& r = _returns[i];
             const float dx = std::cos(r.angle), dy = std::sin(r.angle);
             const float x = _mount.x + r.range * dx, y = _mount.y + r.range * dy;
-            if (x * x + y * y < _mount.selfRadius * _mount.selfRadius) continue;
+            const bool itself = x * x + y * y < _mount.selfRadius * _mount.selfRadius;
+            Scan::Sight& sight = scan.sights[sightAt(r.angle)];
+            sight = std::max(sight, itself ? Scan::Sight::ITSELF : Scan::Sight::ROOM);
+            if (itself) continue;
             const MotionSample then = motion.interpolate(r.timeUs);
             const LevelFrame level(then);
             const float slope = level.rise(dx, dy, 0);
@@ -144,6 +186,12 @@ class ScanBuilder {
         }
         findSurfaces(scan);
         return true;
+    }
+
+    // Of an angle in the body frame, which counts counter-clockwise from the right and may lie a turn or two off.
+    static int sightAt(float angle) {
+        const int i = static_cast<int>(std::floor((PI / 2 - angle) * Scan::SIGHTS / (2 * PI))) % Scan::SIGHTS;
+        return i < 0 ? i + Scan::SIGHTS : i;
     }
 
     static void findSurfaces(Scan& scan) {

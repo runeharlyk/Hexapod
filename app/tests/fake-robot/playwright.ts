@@ -3,7 +3,7 @@ import { FakeRobot, type Client } from './robot'
 
 /**
  * Puts the fake robot behind the WebSocket the layout opens by itself on an http origin. `drop()` closes the link and
- * refuses every later one, as a robot that went out of reach.
+ * refuses every later one, as a robot that went out of reach; `cut()` closes it alone, as one that restarts.
  */
 export const serveRobot = async (page: Page, robot: FakeRobot) => {
   const open = new Set<WebSocketRoute>()
@@ -21,10 +21,12 @@ export const serveRobot = async (page: Page, robot: FakeRobot) => {
       hangUp()
     })
   })
+  const cut = () => open.forEach(socket => socket.close())
   return {
+    cut,
     drop: () => {
       reachable = false
-      open.forEach(socket => socket.close())
+      cut()
     }
   }
 }

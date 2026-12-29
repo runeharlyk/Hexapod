@@ -9,6 +9,7 @@ import {
   describeBlock,
   describeCharge,
   onServosOff,
+  onServosSwitched,
   onSwitchOffToCharge
 } from '#lib/robot/power.ts'
 import { robotState } from '#lib/robot/state.ts'
@@ -88,6 +89,37 @@ describe('the notice that the servos are off', () => {
     )
     expect(reasons).toHaveLength(14)
     for (const block of reasons) expect(describeBlock(block)).not.toContain('does not know')
+  })
+})
+
+describe("the servos' power", () => {
+  it('is told anew on every link, a restarted robot that never reported them on included', async () => {
+    vi.useFakeTimers()
+    const robot = new FakeRobot()
+    const link = fakeLink(robot)
+    const broker = new DataBroker()
+    broker.addTransport(link)
+    const told: boolean[] = []
+    const stop = onServosSwitched(robotState(broker).powerState, on => told.push(on))
+    await link.connect()
+    await settle()
+    expect(told).toEqual([])
+
+    robot.set(PowerStatus, PowerStatus.create({ switched: true }))
+    robot.set(PowerStatus, PowerStatus.create({ switched: true, batteryVolts: 7.1 }))
+    await settle()
+    expect(told).toEqual([false])
+
+    await link.disconnect()
+    await link.connect()
+    await settle()
+    expect(told).toEqual([false, false])
+
+    robot.set(PowerStatus, PowerStatus.create({ switched: true, servosOn: true }))
+    await settle()
+    expect(told).toEqual([false, false, true])
+    stop()
+    vi.useRealTimers()
   })
 })
 

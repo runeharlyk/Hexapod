@@ -30,7 +30,8 @@ struct Drawn {
         for (const Point& at : places) {
             lidar_room::Rig rig(room, MOUNT);
             rig.truth = [at](int64_t) { return Body {.x = at.x, .y = at.y}; };
-            for (int i = 0; i < 10; i++) map->write(rig.nextScan(), {at.x, at.y, 0});
+            for (int i = 0; i < 10; i++)
+                map->write(rig.nextScan(), {at.x, at.y, 0}, [](const ScanPoint&) { return false; }, true);
         }
     }
 

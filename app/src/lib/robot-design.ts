@@ -23,6 +23,11 @@ export interface RobotDesign {
   /** What the end of a leg stands off the floor, in mm: the radius of its foot. */
   footRadius: number
   /**
+   * Whether its firmware holds the servo page's pulses to every joint's travel and refuses any centre outside the
+   * servo's safe pulses (ServoController::heldPulse, Servo_isValid), or a coxa's alone.
+   */
+  holdsEveryServo: boolean
+  /**
    * The stand's joint angles in degrees, for a robot whose firmware the app has no build of
    * (simulation/virtual-robot.ts): the view then draws it still until it reports its angles.
    */
@@ -59,7 +64,8 @@ export const FIRST_ROBOT: RobotDesign = {
     eitherWay(femur),
     eitherWay(tibia)
   ]),
-  footRadius: 0
+  footRadius: 0,
+  holdsEveryServo: false
 }
 
 // The figures are firmware/include/leg_design.h's, which tests/unit/robot-design.spec.ts keeps equal; the model comes
@@ -89,6 +95,7 @@ export const MAIN_BOARD: RobotDesign = {
     ] as const
   ).map(coxa => [coxa, [-80, 90], [-155, 20]] as const),
   footRadius: 8,
+  holdsEveryServo: true,
   stand: sixLegs([0, 25, -115]).flat()
 }
 

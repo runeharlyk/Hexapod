@@ -69,6 +69,10 @@ class CommAdapterBase {
     // Whether a client is connected on this transport, whatever it subscribes to.
     virtual bool hasClient() const = 0;
 
+    // Whether onClientGone fires as soon as an app is closed. Not over USB: its host stays while the port changes
+    // hands.
+    virtual bool reportsLeaving() const { return false; }
+
     // Fired after a client has gone and its subscriptions are dropped, outside every adapter lock, with this adapter
     // and the client's id: a request is owned by both, since ids repeat across transports.
     void onClientGone(std::function<void(const CommAdapterBase*, int)> cb) { clientGoneCb_ = std::move(cb); }

@@ -35,6 +35,7 @@ class BLE : public CommAdapterBase {
 
     void begin() override;
     bool hasClient() const override { return _deviceConnected; }
+    bool reportsLeaving() const override { return true; }
 
   private:
     NimBLEServer *_server {nullptr};

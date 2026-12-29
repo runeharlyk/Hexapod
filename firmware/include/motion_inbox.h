@@ -25,6 +25,7 @@
 struct GoalOwner {
     const void *adapter = nullptr;
     int id = -1;
+    bool leavingIsReported = false; // CommAdapterBase::reportsLeaving()
     bool operator==(const GoalOwner &other) const { return adapter == other.adapter && id == other.id; }
 };
 

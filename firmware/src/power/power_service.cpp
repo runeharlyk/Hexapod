@@ -146,8 +146,8 @@ std::atomic<float> lastVolts {0.0f};
 void tellApp(ServoBlock block, const Charge &charge, int64_t nowMs) {
     static PowerStatusPushes pushes;
     const uint32_t offs = servo_supply::offs;
-    const socket_message_PowerStatus status =
-        powerStatus(block, servo_supply::lastOff, offs, lastVolts, charge.report(), overload_alarm::milliamps());
+    const socket_message_PowerStatus status = powerStatus(robot.servos().powered(), block, servo_supply::lastOff, offs,
+                                                          lastVolts, charge.report(), overload_alarm::milliamps());
     if (pushes.due(status, nowMs)) PowerStatusBus::publish(status);
 }
 

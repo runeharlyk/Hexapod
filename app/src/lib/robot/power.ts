@@ -90,3 +90,19 @@ export const onServosOff = (
     seen = value?.offs
   })
 }
+
+/**
+ * Tells whether the servos have power, as a link's first word and each time it changes; a robot that does not switch
+ * their supply never says. Returns the function that stops listening.
+ */
+export const onServosSwitched = (
+  power: Readable<Watched<PowerStatus>>,
+  tell: (on: boolean) => void
+) => {
+  let seen: boolean | undefined
+  return power.subscribe(({ value, stale }) => {
+    const on = !stale && value?.switched ? value.servosOn : undefined
+    if (on !== undefined && on !== seen) tell(on)
+    seen = on
+  })
+}

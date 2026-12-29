@@ -93,7 +93,8 @@ class ServoController {
     // full JOINT_LIMIT_DEG.
     static float withinTravel(int servo, float angleDeg, CoxaTravel travel = CoxaTravel::SERVO) {
         const float *leg = &state().angles[servo / 3 * 3];
-        return jointWithinLeg(angleDeg, servo, state().coxa[servo / 3], travel, leg[1], leg[2]);
+        const float held = jointWithinLeg(angleDeg, servo, state().coxa[servo / 3], travel, leg[0], leg[1], leg[2]);
+        return servo % 3 == 0 ? coxaOverKnee(servo / 3, held, state().driven) : held;
     }
     // As the robot's controller does: a pulse sent to sleeping boards drives no servo.
     void setCenterPwm(uint32_t servos = ALL_SERVOS) {
@@ -121,6 +122,9 @@ class ServoController {
             if (servos & (1u << (leg * 3 + 2)))
                 state().angles[leg * 3 + 2] =
                     std::max(state().angles[leg * 3 + 2], tibiaTravel(leg, state().angles[leg * 3 + 1]).min);
+        for (int leg = 0; leg < 6; ++leg)
+            if (servos & (1u << (leg * 3)))
+                state().angles[leg * 3] = coxaOverKnee(leg, state().angles[leg * 3], state().driven | servos);
         state().writes++;
         if (state().awake) state().driven |= servos;
         _right = _left = socket_message_ServoWrite_SERVO_WRITE_OK;
@@ -137,6 +141,12 @@ class ServoController {
     }
 
   private:
+    static float coxaOverKnee(int leg, float coxa, uint32_t driven) {
+        const bool held = driven & (1u << (leg * 3 + 2));
+        const JointTravel limit = coxaTravelOver(leg, held ? state().angles[leg * 3 + 2] : jointTravel(leg, 2).max);
+        return CLIP(coxa, limit.min, limit.max);
+    }
+
     static constexpr JointTravel factoryCoxa(int leg) {
         return coxaTravel(leg, FACTORY_CENTER_PWM, FACTORY_CONVERSION, factoryDirection(leg * 3),
                           factoryCentreAngle(leg * 3));

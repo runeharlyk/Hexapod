@@ -55,8 +55,8 @@ class PowerStatusPushes {
 
     bool due(const socket_message_PowerStatus& now, int64_t nowMs) {
         const bool reason = !_sent || now.blocked != _sent->blocked || now.last_off != _sent->last_off ||
-                            now.offs != _sent->offs || now.charge != _sent->charge ||
-                            now.input_milliamps != _sent->input_milliamps ||
+                            now.offs != _sent->offs || now.servos_on != _sent->servos_on ||
+                            now.charge != _sent->charge || now.input_milliamps != _sent->input_milliamps ||
                             now.switch_off_to_charge != _sent->switch_off_to_charge ||
                             now.leg_milliamps_count != _sent->leg_milliamps_count;
         if (!reason && (nowMs - _sentAtMs < FIGURES_MS || !figuresMoved(now))) return false;
@@ -83,11 +83,12 @@ struct ChargeReport {
     bool switchOff; // to charge
 };
 
-inline socket_message_PowerStatus powerStatus(ServoBlock blocked, ServoBlock lastOff, uint32_t offs, float batteryVolts,
-                                              const ChargeReport& charge,
+inline socket_message_PowerStatus powerStatus(bool servosOn, ServoBlock blocked, ServoBlock lastOff, uint32_t offs,
+                                              float batteryVolts, const ChargeReport& charge,
                                               const std::optional<LegSupplies::SixLegs>& milliamps) {
     socket_message_PowerStatus status = socket_message_PowerStatus_init_zero;
     status.switched = true;
+    status.servos_on = servosOn;
     status.blocked = static_cast<socket_message_ServoBlock>(blocked);
     status.last_off = static_cast<socket_message_ServoBlock>(lastOff);
     status.offs = offs;

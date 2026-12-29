@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <utility>
 #include "../../include/peripherals/servo_controller.h"
 
 namespace {
@@ -22,11 +23,11 @@ constexpr float PULSE_DEG = 0.5f; // a count
 constexpr float SPARE_DEG = 3;    // the least room the CAD's limit leaves
 
 // Where a folding knee first touches with its femur at an angle, in deg: cad/check_travel.py of the main-board record,
-// 2026-12-25, wide forks. A femur at -78 is as low as its servo's safe pulses turn it.
+// 2026-12-25, wide forks; at -80 on 2026-12-27.
 constexpr struct {
     float femur, contact;
-} CONTACTS[] = {{-78, 138.4f}, {-70, 144}, {-60, 147}, {-50, 152}, {-40, 155},
-                {-30, 158},    {-20, 160}, {-10, 162}, {0, 166},   {25, 171}};
+} CONTACTS[] = {{-80, 136.25f}, {-78, 138.4f}, {-70, 144}, {-60, 147}, {-50, 152}, {-40, 155},
+                {-30, 158},     {-20, 160},    {-10, 162}, {0, 166},   {25, 171}};
 
 I2CBus& bus() { return I2CBus::instance(); }
 std::unique_ptr<ServoController> controller;
@@ -63,12 +64,11 @@ void writeLegs(float coxa, float femur, float tibia) {
     write(pose);
 }
 
-// Horns put on some teeth away from the centre, with which a femur turns to 90 deg either way and a knee past straight;
-// at the factory centre the pulses end a femur at -78 and a knee at 13.
+// A knee's horn put on some teeth away from the centre, with which it turns well past straight; at the factory centre
+// the pulses end it at 13.
 void calibrateForTheWholeTurn() {
     ServoSettings settings = {};
     settings.servos_count = NUM_SERVO;
-    centrePulse[1] = 240;
     centrePulse[2] = 150;
     for (int servo = 0; servo < NUM_SERVO; ++servo) {
         settings.servos[servo].center_pwm = centrePulse[servo % 3];
@@ -101,6 +101,17 @@ void assertKneeClear(int leg, const char* how) {
     char msg[96];
     std::snprintf(msg, sizeof(msg), "%s, leg %d, femur %.1f folded %.1f", how, leg, femur, fold);
     TEST_ASSERT_LESS_OR_EQUAL_FLOAT_MESSAGE(contactAt(femur) - SPARE_DEG + PULSE_DEG, fold, msg);
+}
+
+// Where a coxa asked for more stops: 35 deg outwards of a corner leg, `towards` to a leg beside it.
+float furthestCoxa(int leg, float asked, float towards) {
+    const bool outwards = asked < 0 ? leg == 2 || leg == 3 : leg == 0 || leg == 5;
+    return std::copysign(outwards ? 35 : towards, asked);
+}
+
+void assertCoxas(float asked, float towards, const char* how) {
+    for (int leg = 0; leg < 6; ++leg)
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(PULSE_DEG, furthestCoxa(leg, asked, towards), heldAngle(leg * 3), how);
 }
 
 } // namespace
@@ -173,15 +184,15 @@ void test_a_joint_dragged_after_the_centring_starts_from_the_centre_pose() {
     controller->setCenterPwm();
     controller->endTick();
     drag(2, -155);
-    TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, 25, heldAngle(1));
+    TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, 0, heldAngle(1));
     TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, -155, heldAngle(2));
 }
 
-// A middle leg and a corner leg each turned 30 deg towards the other meet in no pose of theirs, and at 33 in some.
+// With its knee folded.
 void test_no_coxa_turns_more_than_30_deg_towards_the_leg_beside_it() {
-    constexpr float FURTHEST[2][6] = {{-30, -30, -35, -35, -30, -30}, {35, 30, 30, 30, 30, 35}};
     for (const float asked : {-60.0f, 60.0f}) {
-        const auto& furthest = FURTHEST[asked > 0];
+        float furthest[6];
+        for (int leg = 0; leg < 6; ++leg) furthest[leg] = furthestCoxa(leg, asked, 30);
         writeLegs(asked, 25, -115);
         for (int leg = 0; leg < 6; ++leg) TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, furthest[leg], heldAngle(leg * 3));
         writeLegs(0, 25, -115);
@@ -190,6 +201,98 @@ void test_no_coxa_turns_more_than_30_deg_towards_the_leg_beside_it() {
             TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, furthest[leg], heldAngle(leg * 3));
         }
     }
+}
+
+// Two legs side by side with straight knees, each turned 30 deg towards the other, leave 9.9 mm between their feet, and
+// with their knees folded 75 or more 13.6 (cad/check_travel.py's solids, 2026-12-25).
+void test_a_straight_leg_turns_25_deg_towards_the_leg_beside_it() {
+    for (const float asked : {-60.0f, 60.0f}) {
+        writeLegs(asked, 25, 0);
+        assertCoxas(asked, 25, "posed");
+        writeLegs(0, 25, 0);
+        for (int leg = 0; leg < 6; ++leg) drag(leg * 3, asked);
+        assertCoxas(asked, 25, "dragged");
+    }
+}
+
+void test_the_turn_towards_the_leg_beside_it_grows_evenly_with_the_fold() {
+    constexpr struct {
+        float fold, towards;
+    } POINTS[] = {{0, 25}, {60, 25}, {67.5f, 27.5f}, {75, 30}, {120, 30}};
+    for (const float asked : {-60.0f, 60.0f}) {
+        for (const auto& [fold, towards] : POINTS) {
+            writeLegs(asked, 25, -fold);
+            assertCoxas(asked, towards, "on the ramp");
+        }
+        writeLegs(asked, 25, 0);
+        float before[6];
+        for (int leg = 0; leg < 6; ++leg) before[leg] = heldAngle(leg * 3);
+        for (float fold = 0; fold <= 120; fold += 0.5f) {
+            writeLegs(asked, 25, -fold);
+            for (int leg = 0; leg < 6; ++leg) {
+                const float now = heldAngle(leg * 3);
+                TEST_ASSERT_LESS_OR_EQUAL_FLOAT(PULSE_DEG, std::fabs(now - before[leg]));
+                before[leg] = now;
+            }
+        }
+    }
+}
+
+void test_a_knee_that_stretches_brings_its_coxa_back() {
+    for (const float asked : {-60.0f, 60.0f}) {
+        for (const float coxa : {asked, NAN}) {
+            writeLegs(asked, 25, -100);
+            assertCoxas(asked, 30, "folded");
+            writeLegs(coxa, 25, 0);
+            assertCoxas(asked, 25, "stretched");
+            for (int leg = 0; leg < 6; ++leg) TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, 0, heldAngle(leg * 3 + 2));
+        }
+    }
+}
+
+// A dragged joint moves alone, so the knee stops where its coxa stands.
+void test_a_knee_dragged_straight_stops_where_its_coxa_needs_it_folded() {
+    for (const float side : {-1.0f, 1.0f}) {
+        for (const auto& [coxa, straightest] : {std::pair {30.0f, -75.0f}, {27.5f, -67.5f}, {24.5f, 0.0f}}) {
+            writeLegs(side * coxa, 25, -100);
+            for (int leg = 0; leg < 6; ++leg) {
+                drag(leg * 3 + 2, 0);
+                const bool outwards = std::fabs(furthestCoxa(leg, side, 25)) == 35;
+                TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, side * coxa, heldAngle(leg * 3));
+                TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, outwards ? 0 : straightest, heldAngle(leg * 3 + 2));
+            }
+        }
+    }
+}
+
+void test_a_coxa_turns_25_deg_beside_a_limp_knee() {
+    for (const float asked : {-60.0f, 60.0f}) {
+        controller->deactivate(); // the last pose folded the knees
+        TEST_ASSERT_TRUE(controller->activate());
+        for (int leg = 0; leg < 6; ++leg) drag(leg * 3, asked);
+        assertCoxas(asked, 25, "knee limp");
+        for (int leg = 0; leg < 6; ++leg) {
+            drag(leg * 3 + 2, -115);
+            drag(leg * 3, asked);
+        }
+        assertCoxas(asked, 30, "knee driven");
+    }
+}
+
+// The centring writes a calibration's own pulse, so the angle it reports is that pulse's.
+void test_a_coxa_centred_beyond_25_deg_is_reported_where_its_pulse_holds_it() {
+    ServoSettings settings = {};
+    settings.servos_count = NUM_SERVO;
+    for (int servo = 0; servo < NUM_SERVO; ++servo) {
+        settings.servos[servo].center_pwm = FACTORY_CENTER_PWM;
+        settings.servos[servo].direction = factoryDirection(servo);
+        settings.servos[servo].center_angle = servo % 3 ? factoryCentreAngle(servo) : -28;
+        settings.servos[servo].conversion = FACTORY_CONVERSION;
+    }
+    ServoSettingsBus::publish(settings);
+    host_bus::drainAll();
+    writeLegs(0, 25, 0);
+    for (int leg = 0; leg < 6; ++leg) TEST_ASSERT_FLOAT_WITHIN(0.01f, 28, controller->centreAngle(leg * 3));
 }
 
 // The front two legs' feet, and the rear two's, meet under the body with both femurs below about -82, and above it with
@@ -225,6 +328,85 @@ void test_no_two_feet_meet_under_or_above_the_body() {
     check("dragged above the body");
 }
 
+// A pulse of the servo page, held over a few ticks of an idle robot.
+void page(int servo, int pulse) {
+    controller->servoEvent({servo, pulse});
+    for (int tick = 0; tick < 4; ++tick) {
+        host_clock::advance(5000);
+        controller->startTick();
+        controller->finishPose();
+        controller->endTick();
+    }
+}
+
+int heldPulse(int servo) {
+    return std::lround((heldAngle(servo) + factoryCentreAngle(servo) + (servo % 3 == 2 ? 90 : 0)) * FACTORY_CONVERSION *
+                       factoryDirection(servo)) +
+           static_cast<int>(centrePulse[servo % 3]);
+}
+
+void calibrate(int servo, float centre) {
+    ServoSettings asked = ServoSettings_defaults(), held = asked;
+    asked.servos[servo].center_pwm = centre;
+    TEST_ASSERT_EQUAL(StateUpdateResult::CHANGED, ServoSettings_update(asked, held));
+    ServoSettingsBus::publish(held);
+    host_bus::drainAll();
+}
+
+// The feet of two legs can meet under the body with their femurs below about -82.
+void test_the_servo_page_turns_no_femur_or_knee_past_its_travel() {
+    for (int leg = 0; leg < 6; ++leg) {
+        const int femur = leg * 3 + 1, knee = leg * 3 + 2;
+        for (const int pulse : {80, 103, 512, 600}) {
+            page(femur, pulse);
+            TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, pulse < 306 ? 90 : -80, heldAngle(femur));
+            page(knee, pulse);
+            TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, pulse < 306 ? -155 : 13, heldAngle(knee));
+        }
+    }
+}
+
+// A joint found to look straight away from the centre is calibrated there while its servo holds it.
+void test_saving_the_pulse_a_servo_holds_as_its_centre_moves_nothing() {
+    for (int servo = 0; servo < NUM_SERVO; ++servo) {
+        for (const int straight : {270, 342}) {
+            std::fill(std::begin(centrePulse), std::end(centrePulse), FACTORY_CENTER_PWM);
+            page(servo, straight);
+            TEST_ASSERT_EQUAL_INT(straight, heldPulse(servo));
+            bus().writes.clear();
+            calibrate(servo, straight);
+            for (int tick = 0; tick < 100; ++tick) {
+                host_clock::advance(5000);
+                controller->startTick();
+                controller->finishPose();
+                controller->endTick();
+            }
+            for (const auto& w : bus().writes)
+                TEST_ASSERT_FALSE((w.addr == RIGHT_BOARD || w.addr == LEFT_BOARD) && w.reg >= LED0_ON_L);
+            TEST_ASSERT_EQUAL_INT(straight, heldPulse(servo));
+            // And that pulse is now the centre: hip straight out, femur level, knee square.
+            centrePulse[servo % 3] = straight;
+            TEST_ASSERT_FLOAT_WITHIN(0.01f, servo % 3 == 2 ? -90 : 0, heldAngle(servo));
+        }
+    }
+}
+
+// A horn on the next tooth up stands 0 to 18 deg above level at the factory centre, so level is up to 36 counts away.
+void test_a_femur_with_its_horn_up_to_a_tooth_up_turns_all_its_travel() {
+    for (int up = 0; up <= 36; ++up) {
+        centrePulse[1] = FACTORY_CENTER_PWM - factoryDirection(1) * up;
+        ServoSettings asked = ServoSettings_defaults(), held = api_ServoSettings_init_zero;
+        for (int leg = 0; leg < 6; ++leg) asked.servos[leg * 3 + 1].center_pwm = centrePulse[1];
+        TEST_ASSERT_EQUAL(StateUpdateResult::CHANGED, ServoSettings_update(asked, held));
+        ServoSettingsBus::publish(held);
+        host_bus::drainAll();
+        for (const float femur : {-80.0f, -56.5f, 0.0f, 88.0f, 90.0f}) {
+            writeLegs(0, femur, -90);
+            for (int leg = 0; leg < 6; ++leg) TEST_ASSERT_FLOAT_WITHIN(PULSE_DEG, femur, heldAngle(leg * 3 + 1));
+        }
+    }
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_a_pose_folds_no_knee_onto_its_coxa_or_the_tray);
@@ -232,6 +414,15 @@ int main(int, char**) {
     RUN_TEST(test_a_femur_that_moves_on_while_its_knees_angle_is_not_finite_unfolds_the_knee);
     RUN_TEST(test_a_joint_dragged_after_the_centring_starts_from_the_centre_pose);
     RUN_TEST(test_no_coxa_turns_more_than_30_deg_towards_the_leg_beside_it);
+    RUN_TEST(test_a_straight_leg_turns_25_deg_towards_the_leg_beside_it);
+    RUN_TEST(test_the_turn_towards_the_leg_beside_it_grows_evenly_with_the_fold);
+    RUN_TEST(test_a_knee_that_stretches_brings_its_coxa_back);
+    RUN_TEST(test_a_knee_dragged_straight_stops_where_its_coxa_needs_it_folded);
+    RUN_TEST(test_a_coxa_turns_25_deg_beside_a_limp_knee);
+    RUN_TEST(test_a_coxa_centred_beyond_25_deg_is_reported_where_its_pulse_holds_it);
     RUN_TEST(test_no_two_feet_meet_under_or_above_the_body);
+    RUN_TEST(test_the_servo_page_turns_no_femur_or_knee_past_its_travel);
+    RUN_TEST(test_saving_the_pulse_a_servo_holds_as_its_centre_moves_nothing);
+    RUN_TEST(test_a_femur_with_its_horn_up_to_a_tooth_up_turns_all_its_travel);
     return UNITY_END();
 }

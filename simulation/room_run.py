@@ -111,6 +111,10 @@ CASES = {
     "corridor": Case("a bare corridor of 30 x 1.4 m, its ends out of reach", walls(-0.7, -15, 0.7, 15),
                      [(0.0, 5.0), (0.0, 0.0)], by_hand=True),
     "corridor_goal": Case("the same, asked for a goal in it", walls(-0.7, -15, 0.7, 15), [(0.0, 1.5), (0.0, 5.0)]),
+    "corridor_ends": Case("a bare corridor of 9 x 1.4 m, walked in stages from near one end to the other and back",
+                          walls(-0.7, -1.5, 0.7, 7.5), [(0.0, 2.5), (0.0, 5.0), (0.0, 6.5), (0.0, 0.0)]),
+    "corridor_long": Case("the same, 16 m long",
+                          walls(-0.7, -5.5, 0.7, 10.5), [(0.0, 2.5), (0.0, 5.0), (0.0, 7.5), (0.0, 9.5), (0.0, 0.0)]),
     "black": Case("a black cupboard across the way that returns nothing",
                   ACROSS + [Box(-1.0, 1.0, 1.0, 1.4, 1.0, kind="black")],
                   [(1.7, 1.2), (0.0, 2.2), (0.0, 0.0)]),
@@ -264,6 +268,8 @@ class Run:
             if given == 0 or status.walk == Walk.ENDED:
                 if given and status.end not in (End.PLACE_LOST, End.GROUND_UNSEEN):
                     end = status.end
+                elif status.map == Map.UNSURE:
+                    end = End.PLACE_UNSURE
                 elif status.map == Map.TRACKING and self.nav.go_to(*on_map) == 202:
                     given += 1
             new_ways = max(new_ways, status.new_ways)

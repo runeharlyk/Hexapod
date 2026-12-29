@@ -88,11 +88,7 @@ class ScanMatcher {
             if (!scan.points[i].solid) continue;
             const Cell c = Grid::cellAt(pose * scan.points[i].at);
             if (!inside(c)) continue;
-            int most = OccupancyMap::FREE_LIMIT;
-            for (int row = -1; row <= 1; row++)
-                for (int column = -1; column <= 1; column++)
-                    most = std::max(most, map.value({c.column + column, c.row + row}));
-            if (most >= OccupancyMap::OCCUPIED)
+            if (onOccupied(map, c))
                 fit.onOccupied++;
             else if (map.free(c))
                 fit.onFree++;
@@ -100,6 +96,148 @@ class ScanMatcher {
                 fit.onUnseen++;
         }
         return fit;
+    }
+
+    /** Where along a line a scan fits the map, from where it was taken to be. */
+    struct Slide {
+        Point by;
+        bool clear = false;     // it fits there and nowhere else
+        bool elsewhere = false; // not clear, but something known stands where it would fit better than here
+    };
+
+    /** A direction of the map, of length 1, in the frame of a scan made at `pose`. */
+    static Point inScan(const Pose& pose, const Point& direction) {
+        const float c = std::cos(pose.yaw), s = std::sin(pose.yaw);
+        return {c * direction.x + s * direction.y, c * direction.y - s * direction.x};
+    }
+
+    /** Whether a return lies on a surface across `along`, a direction in the scan's frame, to within 30 deg. */
+    static bool across(const ScanPoint& p, const Point& along) {
+        return std::fabs(p.across.x * along.x + p.across.y * along.y) >= 0.87f;
+    }
+
+    /**
+     * Whether a return is above the floor however the beam is off, to 3 deg, which holds within some 3 m. Farther ahead
+     * a beam that points a little down draws the floor as a wall across the way, which goes along with the robot.
+     */
+    static bool surelyAboveFloor(const Scan& scan, const ScanPoint& p) {
+        constexpr float BEAM_OFF = 0.052f;
+        return p.height - BEAM_OFF * distance(p.at, scan.lidar) >= ScanBuilder::FLOOR_MARGIN_M;
+    }
+
+    /**
+     * Tells which returns of a scan lie on walls: those surely above the floor, and farther off those on a surface that
+     * faces the robot with another as far on the opposite side. The plane of a beam that is off meets the floor on one
+     * side only.
+     */
+    class Walls {
+      public:
+        explicit Walls(const Scan& scan) : _scan(scan) {
+            for (size_t i = 0; i < scan.count; i++) {
+                const ScanPoint& p = scan.points[i];
+                if (p.solid && !surelyAboveFloor(scan, p) && faces(p))
+                    _doubtful[sector(p)] += APART * distance(p.at, scan.lidar);
+            }
+        }
+
+        bool operator()(const ScanPoint& p) const {
+            if (!p.solid) return false;
+            if (surelyAboveFloor(_scan, p)) return true;
+            float opposite = 0; // m of surface
+            for (int beside = -1; beside <= 1; beside++)
+                opposite += _doubtful[(sector(p) + SECTORS / 2 + beside) % SECTORS];
+            return faces(p) && opposite >= CLEARLY_M;
+        }
+
+      private:
+        static constexpr int SECTORS = 12;
+
+        // To within 60 deg, as a wall beside the way does not.
+        bool faces(const ScanPoint& p) const {
+            const Point beam {p.at.x - _scan.lidar.x, p.at.y - _scan.lidar.y};
+            return std::fabs(p.across.x * beam.x + p.across.y * beam.y) >= 0.5f * std::hypot(beam.x, beam.y);
+        }
+        int sector(const ScanPoint& p) const {
+            const float bearing = std::atan2(p.at.y - _scan.lidar.y, p.at.x - _scan.lidar.x);
+            return std::clamp(static_cast<int>((bearing + PI) / (2 * PI) * SECTORS), 0, SECTORS - 1);
+        }
+
+        const Scan& _scan;
+        std::array<float, SECTORS> _doubtful {}; // m of facing surface that may be the floor
+    };
+
+    /**
+     * Whether surfaces that stand across `along`, or to within 60 deg of it, hold a scan made at `pose` in its place
+     * along it. The walls beside that way seem to as well where they lie aslant on the grid, by the steps they are
+     * drawn in. What may be the floor counts only where the map knows a wall.
+     */
+    static bool holds(const OccupancyMap& map, const Scan& scan, const Pose& pose, const Point& along) {
+        const Point inScansFrame = inScan(pose, along);
+        const Walls isWall(scan);
+        float surface = 0; // m
+        for (size_t i = 0; i < scan.count; i++) {
+            const ScanPoint& p = scan.points[i];
+            const float share = p.across.x * inScansFrame.x + p.across.y * inScansFrame.y;
+            if (!p.solid || std::fabs(share) < 0.5f) continue;
+            const Cell cell = Grid::cellAt(pose * p.at);
+            const bool onWall = isWall(p);
+            if (inside(cell) && besideAny(cell, [&](Cell c) { return map.occupied(c) && (onWall || map.isWall(c)); }))
+                surface += share * share * APART * distance(p.at, scan.lidar);
+        }
+        return surface >= CLEARLY_M;
+    }
+
+    /**
+     * Slides a scan made about `pose` by up to `reach` to either side. Only the surfaces across that way count, such as
+     * the end of a corridor: its long walls would tell only how evenly they are drawn.
+     */
+    static Slide slide(const OccupancyMap& map, const Scan& scan, const Pose& pose, const Point& reach) {
+        constexpr int MOST = 100; // cells to either side
+        constexpr int BESIDE = 3; // a return agrees with the cells beside the occupied one too
+        const float length = std::hypot(reach.x, reach.y);
+        const Point along {reach.x / length, reach.y / length}, inScansFrame = inScan(pose, along);
+        const int cells = std::min(static_cast<int>(std::ceil(length / Grid::CELL_M)), MOST);
+        std::array<float, 2 * MOST + 1> agree {}; // m of surface
+        const auto counts = [&](const ScanPoint& p) {
+            return p.solid && across(p, inScansFrame) && surelyAboveFloor(scan, p);
+        };
+        for (size_t i = 0; i < scan.count; i++) {
+            const ScanPoint& p = scan.points[i];
+            if (!counts(p)) continue;
+            const float surface = APART * distance(p.at, scan.lidar);
+            const Point at = pose * p.at;
+            for (int k = 0; k <= 2 * cells; k++) {
+                const float by = (k - cells) * Grid::CELL_M;
+                const Cell cell = Grid::cellAt({at.x + by * along.x, at.y + by * along.y});
+                if (inside(cell)) agree[k] += onOccupied(map, cell) ? surface : map.free(cell) ? -surface : 0;
+            }
+        }
+        int best = cells;
+        for (int k = 0; k <= 2 * cells; k++)
+            if (agree[k] > agree[best]) best = k;
+        int last = best; // of several alike, of which the middle one counts
+        if (best != cells)
+            while (last < 2 * cells && agree[last + 1] == agree[best]) last++;
+        float next = 0;
+        for (int k = 0; k <= 2 * cells; k++)
+            if (k < best - BESIDE || k > last + BESIDE) next = std::max(next, agree[k]);
+        const float by = ((best + last) / 2 - cells) * Grid::CELL_M;
+        bool clear = agree[best] - next >= CLEARLY_M;
+        if (clear) {
+            // Nor would it see there what stands behind something else, such as the like wall of another room.
+            const Pose there {pose.x + by * along.x, pose.y + by * along.y, pose.yaw};
+            float seen = 0;
+            for (size_t i = 0; i < scan.count; i++) {
+                const ScanPoint& p = scan.points[i];
+                if (counts(p) && inSight(map, there * scan.lidar, there * p.at))
+                    seen += APART * distance(p.at, scan.lidar);
+            }
+            clear = seen >= CLEARLY_M;
+        }
+        return {.by = {by * along.x, by * along.y},
+                .clear = clear,
+                .elsewhere = !clear && std::abs(best - cells) > BESIDE &&
+                             agree[best] - std::max(agree[cells], 0.0f) >= HARDLY_M};
     }
 
     /** How well a scan shows the place: along the direction it shows most clearly, and across that. */
@@ -114,6 +252,36 @@ class ScanMatcher {
     }
 
   private:
+    static constexpr float APART = 0.0126f; // rad, of two returns
+    // Of surface, by which a place fits better than any other to be clear, or than here to be a hint. A person's legs,
+    // which may go along as well, show less.
+    static constexpr float CLEARLY_M = 0.3f, HARDLY_M = 0.1f;
+
+    // Whether something occupied stands between, but for what the beam ends at.
+    static bool inSight(const OccupancyMap& map, const Point& from, const Point& to) {
+        const float length = distance(from, to), share = std::max(1 - 3 * Grid::CELL_M / length, 0.0f);
+        const Point before {from.x + share * (to.x - from.x), from.y + share * (to.y - from.y)};
+        bool open = true;
+        Grid::line(Grid::cellAt(from), Grid::cellAt(before), [&](Cell c) {
+            open = !Grid::contains(c) || !map.occupied(c);
+            return open;
+        });
+        return open;
+    }
+
+    // It, or a cell right beside it.
+    template <typename Is>
+    static bool besideAny(Cell c, Is is) {
+        for (int row = -1; row <= 1; row++)
+            for (int column = -1; column <= 1; column++)
+                if (is(Cell {c.column + column, c.row + row})) return true;
+        return false;
+    }
+
+    static bool onOccupied(const OccupancyMap& map, Cell c) {
+        return besideAny(c, [&](Cell at) { return map.occupied(at); });
+    }
+
     static bool inside(Cell c) {
         return c.column >= 1 && c.column < Grid::SIZE - 1 && c.row >= 1 && c.row < Grid::SIZE - 1;
     }

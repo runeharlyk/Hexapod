@@ -281,7 +281,7 @@ inline bool standFeasible(Kinematics& kin, float h, float fd, Stance stance) {
     float angles[18];
     kin.inverseKinematics(body, angles);
     for (int j = 0; j < 18; ++j) {
-        const JointTravel travel = j % 3 == 2 ? tibiaTravel(j / 3, angles[j - 1]) : jointTravel(j);
+        const JointTravel travel = travelInPose(angles, j);
         if (angles[j] < travel.min || angles[j] > travel.max) return false;
     }
     return legsClear(angles);
