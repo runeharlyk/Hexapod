@@ -10,10 +10,11 @@ export enum GaitType {
   AUTO = 'Auto',
   WALK = 'Walk',
   RUN = 'Run',
-  SPRINT = 'Sprint'
+  SPRINT = 'Sprint',
+  STEADY_RUN = 'Steady run'
 }
 
-const MAIN_BOARD_GAITS = [GaitType.WALK, GaitType.RUN, GaitType.SPRINT]
+const MAIN_BOARD_GAITS = [GaitType.WALK, GaitType.RUN, GaitType.SPRINT, GaitType.STEADY_RUN]
 
 /**
  * Whether a gait is one of the main board's robot, tuned for its legs on feet, a height and a step of its own
@@ -21,11 +22,9 @@ const MAIN_BOARD_GAITS = [GaitType.WALK, GaitType.RUN, GaitType.SPRINT]
  */
 export const isMainBoardGait = (gait: GaitType) => MAIN_BOARD_GAITS.includes(gait)
 
-/** Why a robot that walks the gait's neighbours refuses it, or undefined for a gait it takes. */
+/** Why the robot a gait was made for refuses it for now (firmware robot_gaits.h), or undefined for a gait it takes. */
 export const refusalReason = (gait: GaitType) =>
-  gait === GaitType.SPRINT ?
-    'its currents have not been measured, so only the measuring firmware takes it'
-  : undefined
+  gait === GaitType.SPRINT ? 'servo current not measured' : undefined
 
 // TUNED replays a searched joint trajectory at a fixed stroke and the main board's gaits have their own, so the stride
 // slider has no effect on them.

@@ -97,12 +97,14 @@ describe("the stock robot's motion", () => {
     gait(GaitEnum.GAIT_RUN)
     gait(GaitEnum.GAIT_SPRINT)
     gait(GaitEnum.WAVE)
+    gait(GaitEnum.GAIT_STEADY_RUN)
     stance(StanceEnum.STANCE_CRAB)
     mode(ModesEnum.WALK_NN)
     expect(await pushes()).toEqual([
       'gait GAIT_RUN',
       'gait GAIT_RUN',
       'gait GAIT_RUN',
+      'gait GAIT_STEADY_RUN',
       'stance STANCE_DEFAULT',
       'mode STAND'
     ])

@@ -76,7 +76,7 @@ struct GaitWalk {
         for (int t = 0; t < ticks; ++t) {
             gait.step(state, body, DT);
             std::array<bool, 6> stance;
-            for (int leg = 0; leg < 6; ++leg) stance[leg] = gait.inStance(state, leg);
+            for (int leg = 0; leg < 6; ++leg) stance[leg] = gait.inStance(leg);
             odometry.update(body, stance);
             if (gyro) dmpYaw = std::remainder(dmpYaw + *gyro * DT, TWO_PI);
             const bool read = ++ticksRun % SAMPLE_TICKS == 0 && gyro;
@@ -204,13 +204,13 @@ void test_every_foot_is_in_stance_once_the_gait_stops_cycling() {
     int down = 0;
     for (int leg = 0; leg < 6; ++leg) {
         const bool stance = std::fmod(walk.gait.getPhase() + walk.state.offset[leg], 1.0f) < walk.state.stand_frac;
-        TEST_ASSERT_EQUAL(stance, walk.gait.inStance(walk.state, leg));
+        TEST_ASSERT_EQUAL(stance, walk.gait.inStance(leg));
         down += stance;
     }
     TEST_ASSERT_EQUAL(3, down);
     walk.state.step_y = 0;
     walk.run(1);
-    for (int leg = 0; leg < 6; ++leg) TEST_ASSERT_TRUE(walk.gait.inStance(walk.state, leg));
+    for (int leg = 0; leg < 6; ++leg) TEST_ASSERT_TRUE(walk.gait.inStance(leg));
 }
 
 // Paused, the odometry is not shown the feet; where it finds them next is no travel.

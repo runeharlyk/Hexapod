@@ -1,4 +1,4 @@
-import { GaitType, refusalReason } from '#lib/gait.ts'
+import { GaitType } from '#lib/gait.ts'
 import { Stance, stanceToWire } from '#lib/stance.ts'
 import { MotionModes, UNKNOWN_MODE_HINT, modeToWire } from '#lib/motion.ts'
 import { mode as modeStore } from '#lib/robot/state.ts'
@@ -37,13 +37,7 @@ export const requestMode = (nextMode: MotionModes) => {
 }
 
 export const requestGait = (nextGait: GaitType) => {
-  const gait = Object.values(GaitType).indexOf(nextGait)
-  const reason = refusalReason(nextGait)
-  if (!act(GaitData, { gait }, 'Gait not changed') || !reason) return
-  const answered = dataBroker.on(GaitData, inForce => {
-    answered()
-    if (inForce.gait !== gait) notifications.error(`${nextGait} refused: ${reason}`)
-  })
+  act(GaitData, { gait: Object.values(GaitType).indexOf(nextGait) }, 'Gait not changed')
 }
 
 export const requestStance = (nextStance: Stance) => {

@@ -1,4 +1,4 @@
-"""The new robot's walk, run and sprint: the generated header is its source's, and the firmware's own motion
+"""The new robot's gaits: the generated header is its source's, and the firmware's own motion
 (firmware/host/virtual_robot.h, built for the main board) turns the joints as the tuned foot paths do."""
 import hashlib
 import json
@@ -13,7 +13,7 @@ from src.sim.firmware_loop import FIRMWARE_DT
 from src.sim.virtual_robot import MAIN_BOARD, STAND, WALK, VirtualRobot
 
 SOURCE = json.loads(export_new_gaits.SOURCE.read_text())
-WIRE = {"walk": 6, "run": 7, "sprint": 8}  # GaitEnum
+WIRE = {"walk": 6, "run": 7, "sprint": 8, "steady_run": 9}  # GaitEnum
 MOUNT_ANGLE = np.radians([35, 0, -35, 145, 180, 215])
 
 
@@ -22,20 +22,22 @@ def test_the_header_is_generated_from_its_source():
 
 
 def test_a_new_tuning_replaces_the_copy_with_its_own_figures_and_hash():
-    final = {f"new_leg_{name}": {export_new_gaits.DESIGN: {**gait, "stroke": 50.0}, "another design": {}}
-             for name, gait in SOURCE["gaits"].items()}
-    result = json.dumps(final).encode()
-    copy = export_new_gaits.tuned(result)
-    assert [copy["gaits"][name]["stroke"] for name in WIRE] == [50.0] * 3
-    assert copy["sha256"] == hashlib.sha256(result).hexdigest() in export_new_gaits.header(copy)
+    gaits = SOURCE["gaits"]
+    final = json.dumps({key: {export_new_gaits.DESIGN: {**gaits[name], "stroke": 50.0}, "another design": {}}
+                        for name, key in export_new_gaits.TRIPODS.items()}).encode()
+    legless = {key: value for key, value in gaits["run"].items() if key not in export_new_gaits.GEOMETRY}
+    runner = json.dumps({"run": {**legless, "stroke": 60.0}}).encode()
+    copy = export_new_gaits.tuned(final, runner)
+    assert {name: gait["stroke"] for name, gait in copy["gaits"].items()} == {
+        "walk": 50.0, "run": 60.0, "sprint": 50.0, "steady_run": 50.0}
+    for result in (final, runner):
+        assert hashlib.sha256(result).hexdigest() in export_new_gaits.header(copy)
 
 
-def test_a_gait_for_other_legs_or_another_leg_order_is_refused():
+def test_a_gait_for_other_legs_is_refused():
     gait = SOURCE["gaits"]["walk"]
     with pytest.raises(ValueError, match="different legs"):
         export_new_gaits.header({**SOURCE, "gaits": {**SOURCE["gaits"], "walk": {**gait, "femur": 80}}})
-    with pytest.raises(ValueError, match="no tripod"):
-        export_new_gaits.row("walk", {**gait, "offsets": [0, 1 / 3, 2 / 3, 2 / 3, 1 / 3, 0]})
 
 
 def kinematics(gait: dict) -> Kinematics:

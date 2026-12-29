@@ -493,6 +493,6 @@ def test_a_pwm_outside_the_boards_counts_is_refused_before_it_is_sent(sim):
 
 
 def test_the_main_boards_gaits_are_refused_for_their_legs(sim):
-    for gait in (Gait.GAIT_WALK, Gait.GAIT_RUN, Gait.GAIT_SPRINT):
+    for gait in (Gait.GAIT_WALK, Gait.GAIT_RUN, Gait.GAIT_SPRINT, Gait.GAIT_STEADY_RUN):
         with pytest.raises(RobotError, match="another robot's legs"):
             sim.set_gait(gait)

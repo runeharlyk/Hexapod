@@ -57,7 +57,8 @@
    "AUTO": 5,
    "GAIT_WALK": 6,
    "GAIT_RUN": 7,
-   "GAIT_SPRINT": 8
+   "GAIT_SPRINT": 8,
+   "GAIT_STEADY_RUN": 9
   },
   "socket_message.GoalKind": {
    "GOAL_FORWARD": 0,

@@ -25,7 +25,7 @@ describe('the stance', () => {
     expect(stanceFromWire(2)).toBeUndefined())
 
   it('offers each robot its own gaits on the default stance, told by the gait it reports', () => {
-    const mainBoard = [GaitType.WALK, GaitType.RUN, GaitType.SPRINT]
+    const mainBoard = [GaitType.WALK, GaitType.RUN, GaitType.SPRINT, GaitType.STEADY_RUN]
     const first = Object.values(GaitType).filter(gait => !mainBoard.includes(gait))
     for (const gait of first) expect(gaitsOffered(Stance.DEFAULT, gait)).toEqual(first)
     for (const gait of mainBoard) expect(gaitsOffered(Stance.DEFAULT, gait)).toEqual(mainBoard)

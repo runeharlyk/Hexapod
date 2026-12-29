@@ -590,16 +590,18 @@ Only the built robot can show the rest:
   A knee folds at most 155 degrees, and less the lower its femur (`foldLimit`: 145 with the femur at -50, 139 at -70), before the foot meets its own coxa or the tray.
   A pose that asks for more has its knee held, a dragged knee stops there, and a femur dragged down stops where its knee begins to hold it; only the servo page's raw pulses are free of it.
   Those hold a coxa to its servo's safe pulses, and a femur or knee to its own travel at its calibration, whatever the other joints of the leg do (`ServoController::heldPulse`).
-- **Walking:** the robot walks `WALK`, `RUN` and `SPRINT`, tripods tuned in MuJoCo for these legs, and starts in `WALK`.
+- **Walking:** the robot walks `WALK`, `RUN` and `STEADY_RUN`, tuned in MuJoCo for these legs as `SPRINT` is, and starts in `WALK`.
 
 ### Gaits of the main board's robot
 
-`include/gait_new_legs.h` holds each gait's feet, height, lift, duty, cadence and stroke.
-`simulation/export_new_gaits.py` generates it from `simulation/src/resources/new_leg_gaits.json`, a copy of the tuner's result, and a build for other legs than the gaits were tuned on fails.
+`include/gait_new_legs.h` holds each gait's feet, height, lift, duty, cadence, stroke and leg order.
+`simulation/export_new_gaits.py` generates it from `simulation/src/resources/new_leg_gaits.json`, a copy of the tuner's results, and a build for other legs than the gaits were tuned on fails.
 The sprint walks 92 % of its tuned stroke (`SHARE_OF_STROKE` there), which keeps its coxas within the 30 degrees they turn towards the middle legs; the figures of sprints below were taken at the full one.
-A new tuning is one command, `python simulation/export_new_gaits.py --tuned <final.json>`, which replaces the copy and the header.
-The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to be tuned again once that is measured.
+A new tuning is one command, `python simulation/export_new_gaits.py --tuned <final.json> <runner.json>`, which replaces the copy and the header.
+The `WALK` is settled for any stiffness of the servos; the others are to be tuned again once that is measured.
 
+- **Leg order:** `RUN` is a bi-gait: two legs opposite each other across the body step at a time, one pair after another a third of a cycle apart, and for a third of the time no foot stands.
+  The others are tripods: `STEADY_RUN` is the slower run, `WALK` always has three feet down.
 - **Swing:** the feet follow the tuner's own path: straight and even on the floor, and in the air a curve that leaves and meets the floor at the floor's speed.
 - **Speed:** a stick scales the stroke at the gait's own cadence, and the speed slider gives 60 % of the full stroke at its default and all of it at its end.
   In `main-board-measure` the slider sets the step rate at the full stroke instead, 60 % at its default and never under 40 % (`slowing`).
@@ -609,17 +611,18 @@ The `WALK` is settled for any stiffness of the servos; `RUN` and `SPRINT` are to
   A total over 17 A, or a leg over 5 A in five readings running, takes 15 % off and holds it there for 20 s.
   The rate reached is kept from one walk to the next, for each gait on its own.
   In MuJoCo `WALK` from rest to a full stick for 20 s stays under the alarm's 19 A with every servo assumed.
-  With the stiffest and strongest of them (full torque within 1 degree, 1.25 A stall) `RUN` and a sideways goal in `WALK` pass it for up to 2 ms, at 19.2 and 19.3 A, in 8 of 100 phases tried between the two servo chips and the control tick, so a cut is possible there.
+  With the stiffest and strongest of them (full torque within 1 degree, 1.25 A stall) the tripod run (now `STEADY_RUN`, then with a lift of 22 mm) and a sideways goal in `WALK` pass it for up to 2 ms, at 19.2 and 19.3 A, in 8 of 100 phases tried between the two servo chips and the control tick, so a cut is possible there.
   With all servos' pulses starting at once that goal passes it in 88 of the 100, at up to 19.7 A for up to 7 ms.
   It cannot answer a peak that is under way, so the alarm remains the protection; `main-board-measure` and robots without current sensors walk without it.
 - **Goals:** only `WALK` walks them, at the rate the limit allows, and a goal's clock runs at that rate too.
   In MuJoCo goals of 0.1 to 1 m, 10 to 90 degrees and two arcs ended in one pass at 5 and 20 ms between pulses, within 8 mm on the odometry and 35 mm in truth (49 with the stiffest and strongest servo assumed), as slip is not measured.
 - **Posture:** each gait walks on feet and a height of its own, so in `WALK` the height, feet distance, step height, stride and climb of a command change nothing, and the app hides them.
-- **Heading hold:** `RUN` and `SPRINT` veer, most of all sideways, and the feet's own yaw does not show it: with the simulated IMU the hold cut a sideways run's 18 degrees in 5 s to 1, and without one it cannot.
-- **Between gaits:** the robot steps to the gait's feet before it walks, on a duty of at least `WALK`'s, since `RUN` has moments with no foot on the floor.
-- **Refused:** the first robot's gaits, the crab and `WALK_NN` on this robot, and these three gaits on the first one (`include/robot_gaits.h`): their tables were made for the other legs.
-- **Sprint:** it may draw more than the supply gives, so until its currents are measured on the robot only `pio run -e main-board-measure` and the simulation take it (`OFFER_SPRINT`); any other build refuses it, with the reason in its log, and the app shows the reason.
-- **Odometry:** it counts no travel while no foot is on the floor and knows no slip, so it is only roughly right in `RUN` and `SPRINT`: in MuJoCo it read 1.57 m of a run of 2.13 m forward, and 3.83 m of a sideways sprint of 3.12 m, against 0.95 m of 0.96 m in `WALK`.
+- **Heading hold:** `STEADY_RUN` and `SPRINT` veer, most of all sideways, and the feet's own yaw does not show it: with the simulated IMU the hold cut a sideways run's 18 degrees in 5 s to 1, and without one it cannot.
+- **Between gaits:** the robot steps to the gait's feet before it walks, in `WALK`'s leg order and duty, since the runs have moments with no foot on the floor.
+- **Refused:** the first robot's gaits, the crab and `WALK_NN` on this robot, and these four gaits on the first one (`include/robot_gaits.h`): their tables were made for the other legs.
+- **Sprint:** it may draw more than the supply gives, so until a servo's stall current is measured no build for the robot takes it, `main-board-measure` included; the simulation and the tests do (`OFFER_SPRINT`).
+  A request for it is answered with the gait in force and the reason goes to the log; the app lists it with the reason and lets nobody choose it.
+- **Odometry:** it counts no travel while no foot is on the floor and knows no slip, so it is only roughly right in the runs and `SPRINT`: in MuJoCo it read 1.57 m of a `STEADY_RUN` of 2.13 m forward, and 3.83 m of a sideways sprint of 3.12 m, against 0.95 m of 0.96 m in `WALK`.
 
 `test/test_new_gaits/` checks travel, reach, clearance and pulses in every direction, and `simulation/tests/test_new_gaits.py` compares the joints with the tuned paths.
 

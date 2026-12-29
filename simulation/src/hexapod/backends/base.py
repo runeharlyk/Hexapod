@@ -26,8 +26,8 @@ class Mode(IntEnum):
 
 
 class Gait(IntEnum):
-    """firmware GaitType, by wire value (platform_shared/message.proto GaitEnum). GAIT_WALK, GAIT_RUN and GAIT_SPRINT
-    are the gaits of the robot on the main board, the others the first robot's; each robot refuses the other's."""
+    """firmware GaitType, by wire value (platform_shared/message.proto GaitEnum). GAIT_WALK and those after
+    it are the gaits of the robot on the main board, the others the first robot's; each robot refuses the other's."""
 
     TRI_GATE = 0
     BI_GATE = 1
@@ -38,6 +38,7 @@ class Gait(IntEnum):
     GAIT_WALK = 6
     GAIT_RUN = 7
     GAIT_SPRINT = 8
+    GAIT_STEADY_RUN = 9
 
 
 class Stance(IntEnum):

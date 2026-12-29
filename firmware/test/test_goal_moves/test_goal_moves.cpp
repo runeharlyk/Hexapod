@@ -996,7 +996,7 @@ void test_a_malformed_goal_is_refused() {
     TEST_ASSERT_EQUAL_INT(
         400, rig.robot.goalMove({static_cast<GoalKind>(9), 0.3f, 0.3f, 0.3f, 0.5f}, style(), GaitType::TRI_GATE));
     TEST_ASSERT_EQUAL_INT(400, rig.robot.goalMove(forward(0.3f), nanStyle, GaitType::TRI_GATE));
-    TEST_ASSERT_EQUAL_INT(400, rig.robot.goalMove(forward(0.3f), style(), static_cast<GaitType>(9)));
+    TEST_ASSERT_EQUAL_INT(400, rig.robot.goalMove(forward(0.3f), style(), static_cast<GaitType>((int)LAST_GAIT + 1)));
     rig.run(0.5f);
     TEST_ASSERT_EQUAL(MOTION_STATE::STAND, rig.robot.mode());
     TEST_ASSERT_EQUAL(GoalState::IDLE, rig.state());
@@ -1057,7 +1057,7 @@ void test_a_goal_in_another_robots_gait_is_refused_and_changes_nothing() {
     Rig &rig = newRig();
     TEST_ASSERT_TRUE(rig.robot.setGait(GaitType::WAVE));
     standUp(rig);
-    for (const GaitType gait : {GaitType::WALK, GaitType::RUN, GaitType::SPRINT}) {
+    for (const GaitType gait : {GaitType::WALK, GaitType::RUN, GaitType::SPRINT, GaitType::STEADY_RUN}) {
         TEST_ASSERT_EQUAL_INT(422, rig.robot.goalMove(forward(0.3f), style(), gait));
         rig.run(0.5f);
         TEST_ASSERT_EQUAL_INT((int)GaitType::WAVE, (int)rig.robot.gait());

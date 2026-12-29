@@ -125,15 +125,16 @@ void test_half_a_stick_poses_the_stand_within_travel() {
 // Asked for in any way and in any mode, each is refused, and what it stands in or walks stays its own.
 void test_it_refuses_the_first_robots_gaits_and_the_sprint() {
     const CommandMsg forward {0, 1, 0, 0, 0, 0, 0, 0};
-    for (const GaitType own : {GaitType::WALK, GaitType::RUN}) {
+    constexpr GaitType OWN[] = {GaitType::WALK, GaitType::RUN, GaitType::STEADY_RUN};
+    for (const GaitType own : OWN) {
         for (const MOTION_STATE mode : {MOTION_STATE::STAND, MOTION_STATE::WALK}) {
             VirtualRobot &robot = freshRobot();
             robot.setMode(mode);
             TEST_ASSERT_TRUE(robot.setGait(own));
             run(robot, 4, &forward);
             TEST_ASSERT_EQUAL_INT((int)own, (int)robot.gait());
-            for (int gait = 0; gait <= (int)GaitType::SPRINT; ++gait) {
-                if (gait == (int)GaitType::WALK || gait == (int)GaitType::RUN) continue;
+            for (int gait = 0; gait <= (int)LAST_GAIT; ++gait) {
+                if (std::find(std::begin(OWN), std::end(OWN), (GaitType)gait) != std::end(OWN)) continue;
                 TEST_ASSERT_FALSE(robot.setGait((GaitType)gait));
                 // As the handheld's button does, past the check of a client's.
                 EventBus<GaitMsg>::publish({(GaitType)gait});
