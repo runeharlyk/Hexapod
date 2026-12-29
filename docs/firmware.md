@@ -618,7 +618,9 @@ The `WALK` is settled for any stiffness of the servos; the others are to be tune
   In MuJoCo goals of 0.1 to 1 m, 10 to 90 degrees and two arcs ended in one pass at 5 and 20 ms between pulses, within 8 mm on the odometry and 35 mm in truth (49 with the stiffest and strongest servo assumed), as slip is not measured.
 - **Posture:** each gait walks on feet and a height of its own, so in `WALK` the height, feet distance, step height, stride and climb of a command change nothing, and the app hides them.
 - **Heading hold:** `STEADY_RUN` and `SPRINT` veer, most of all sideways, and the feet's own yaw does not show it: with the simulated IMU the hold cut a sideways run's 18 degrees in 5 s to 1, and without one it cannot.
-- **Between gaits:** the robot steps to the gait's feet before it walks, in `WALK`'s leg order and duty, since the runs have moments with no foot on the floor.
+- **Start:** from rest the robot walks at once: the swings of the first cycle bring the feet to the gait's places while the body rises at 60 mm/s (`takeGaitPosture` in `include/motion.h`).
+  In MuJoCo 90 % of the speed is reached in 0.3 to 0.8 s, against 1.6 to 2.3 s when the posture was settled first; where currents are measured, the first walk after a boot starts at 40 % of the step rate all the same.
+  With the stick centred it steps to those places on the spot, in `WALK`'s leg order and duty, since the runs have moments with no foot on the floor; a stick pushed meanwhile waits for that, about 1 s.
 - **Refused:** the first robot's gaits, the crab and `WALK_NN` on this robot, and these four gaits on the first one (`include/robot_gaits.h`): their tables were made for the other legs.
 - **Sprint:** it may draw more than the supply gives, so until a servo's stall current is measured no build for the robot takes it, `main-board-measure` included; the simulation and the tests do (`OFFER_SPRINT`).
   A request for it is answered with the gait in force and the reason goes to the log; the app lists it with the reason and lets nobody choose it.

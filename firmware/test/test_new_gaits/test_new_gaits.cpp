@@ -207,6 +207,80 @@ void test_a_lost_link_stops_the_walk_in_its_own_posture() {
     }
 }
 
+// The mm a foot moves in a tick: a walk at full stick is the most a change of gait or a start may come to.
+float fastestFoot(VirtualRobot &robot, float seconds, const CommandMsg *stick, Poses *poses = nullptr) {
+    float fastest = 0;
+    for (int t = 0; t < static_cast<int>(seconds * 200); ++t) {
+        float before[6][4];
+        std::copy_n(robot.bodyState().feet[0], 24, before[0]);
+        const Poses one = run(robot, 0.005f, t % 4 == 0 ? stick : nullptr);
+        if (poses) {
+            poses->reachable &= one.reachable;
+            poses->beyondTravel = std::max(poses->beyondTravel, one.beyondTravel);
+            poses->leastRoom = std::min(poses->leastRoom, one.leastRoom);
+            poses->fewestDown = std::min(poses->fewestDown, one.fewestDown);
+        }
+        for (int leg = 0; leg < 6; ++leg)
+            fastest = std::max(fastest, std::hypot(robot.bodyState().feet[leg][0] - before[leg][0],
+                                                   robot.bodyState().feet[leg][1] - before[leg][1],
+                                                   robot.bodyState().feet[leg][2] - before[leg][2]));
+    }
+    return fastest;
+}
+
+float walkedFoot(GaitType gait, const CommandMsg &stick) {
+    VirtualRobot &robot = standingRobot(gait);
+    run(robot, 4, &stick);
+    return fastestFoot(robot, 1, &stick);
+}
+
+// On the way to a gait's feet a swing goes up to 20 mm farther, in a third of a second at the least: 0.6 mm more in its
+// fastest tick.
+constexpr float FARTHER_MM = 1;
+
+bool walksFully(const VirtualRobot &robot, GaitType gait) {
+    const gait_state_t &walked = robot.gaitState(), &asked = robot.gaitCommand();
+    const float stroke = std::hypot(asked.step_x, asked.step_y);
+    return walked.gait_type == gait && stroke > newLegGait(gait).stroke / 2 &&
+           std::hypot(walked.step_x, walked.step_y) > 0.9f * stroke;
+}
+
+void test_a_walk_starts_at_once_while_the_body_rises() {
+    const CommandMsg forward = stickOf(0, 1, 0);
+    for (const GaitType gait : GAITS) {
+        const float walked = walkedFoot(gait, forward);
+        VirtualRobot &robot = standingRobot(gait);
+        TEST_ASSERT_LESS_THAN_FLOAT_MESSAGE(FARTHER_MM + walked, fastestFoot(robot, 0.4f, &forward),
+                                            describe(gait, forward));
+        TEST_ASSERT_TRUE_MESSAGE(walksFully(robot, gait), describe(gait, forward));
+        run(robot, 1.5f, &forward);
+        TEST_ASSERT_FLOAT_WITHIN(0.6f, -(newLegGait(gait).height + new_legs::STANCE[0][2]), robot.bodyState().zm);
+    }
+}
+
+// The stick let go before every foot is in its place, and pushed while the robot steps on the spot.
+void test_a_start_cut_short_or_late_drops_no_foot() {
+    const CommandMsg forward = stickOf(0, 1, 0), centred = stickOf(0, 0, 0);
+    for (const GaitType gait : GAITS) {
+        const float most = FARTHER_MM + walkedFoot(gait, forward);
+        for (float first = 0.05f; first < 1.2f; first += 0.05f) {
+            for (const bool pushed : {true, false}) {
+                VirtualRobot &robot = standingRobot(gait);
+                Poses poses;
+                float fastest = fastestFoot(robot, first, pushed ? &forward : &centred, &poses);
+                fastest = std::max(fastest, fastestFoot(robot, 3, pushed ? &centred : &forward, &poses));
+                char what[96];
+                std::snprintf(what, sizeof(what), "gait %d, %s for %.2f s", (int)gait, pushed ? "pushed" : "centred",
+                              first);
+                assertWalkable(poses, what);
+                TEST_ASSERT_LESS_THAN_FLOAT_MESSAGE(most, fastest, what);
+                TEST_ASSERT_EQUAL_MESSAGE(!pushed, walksFully(robot, gait), what);
+                TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.6f, robot.bodyCommand().zm, robot.bodyState().zm, what);
+            }
+        }
+    }
+}
+
 void test_a_gait_chosen_while_walking_waits_for_the_stop_and_takes_its_own_feet() {
     VirtualRobot &robot = standingRobot(GaitType::WALK);
     const CommandMsg forward = stickOf(0, 1, 0), centred = stickOf(0, 0, 0);
@@ -284,6 +358,8 @@ int main(int, char **) {
     RUN_TEST(test_each_gait_walks_its_own_leg_order);
     RUN_TEST(test_three_feet_stand_while_the_robot_steps_to_a_gaits_feet_and_back);
     RUN_TEST(test_a_lost_link_stops_the_walk_in_its_own_posture);
+    RUN_TEST(test_a_walk_starts_at_once_while_the_body_rises);
+    RUN_TEST(test_a_start_cut_short_or_late_drops_no_foot);
     RUN_TEST(test_a_gait_chosen_while_walking_waits_for_the_stop_and_takes_its_own_feet);
     RUN_TEST(test_measured_currents_set_the_step_rate_and_leave_the_stroke);
     RUN_TEST(test_a_walk_starts_at_the_step_rate_its_gait_had_reached);

@@ -171,7 +171,8 @@ class GaitController {
     // the swing progress the cycle started at, 0 for a swing begun inside the cycle.
     float swingEntry[6] = {0, 0, 0, 0, 0, 0};
     bool cycleRunning = false;
-    gait_state_t stepped {}; // the gait as the last step walked it
+    gait_state_t stepped {};        // the gait as the last step walked it
+    bool repositionRunning = false; // the cycle under way steps to a stance rather than walks
     // The ease home runs from easeFrom to easeTo. It starts over whenever the feet are not where it
     // last put them or the stance changed: the walk, the policy or an animation moved them meanwhile.
     float easeFrom[6][4] = {};
@@ -497,13 +498,19 @@ class GaitController {
         const bool isMoving = gaitIsCommanded(gait);
         const bool isRepositioning = !isMoving && hasPendingStanceChange();
 
-        if (!isMoving && !isRepositioning) {
+        // A walk stopped before it reached its stance is in the air on its own schedule, so the feet come down where
+        // they were going before they step on another.
+        const bool stopsShort =
+            NEW_LEGS && isRepositioning && !repositionRunning && !positionsMatch(body.feet, defaultPosition, 0.0f);
+        if ((!isMoving && !isRepositioning) || stopsShort) {
+            repositionRunning = false;
             easeFeetHome(body, dt);
             phase = 0;
             cycleRunning = false;
             return;
         }
 
+        repositionRunning = isRepositioning;
         stepped = gait;
         // A run has every foot in the air at once, or stands on two, which a robot stepping on the spot would only fall
         // through; in WALK's order three feet stand.
