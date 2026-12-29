@@ -29,8 +29,8 @@ const DEFAULT_STANCE_GAITS = [GaitType.AUTO, GaitType.TUNED]
 const DEFAULT_STANCE_MODES = [MotionModes.WALK_NN]
 
 /**
- * The gaits the gait selector offers a robot that reports `current` in a stance: those that robot walks it with. The
- * sprint is among them, though only the build that measures its currents takes it (firmware robot_gaits.h).
+ * The gaits the gait selector lists for a robot that reports `current` in a stance: those made for its legs that walk
+ * the stance. The one it refuses for now is among them, to be shown with its reason (refusalReason).
  */
 export const gaitsOffered = (stance: Stance, current: GaitType): GaitType[] =>
   Object.values(GaitType).filter(

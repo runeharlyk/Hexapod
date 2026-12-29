@@ -4,6 +4,7 @@ import {
   GaitType,
   headingHoldApplies,
   isMainBoardGait,
+  refusalReason,
   strideApplies
 } from '../../src/lib/gait'
 
@@ -31,6 +32,11 @@ describe('the gaits on the wire', () => {
     expect(wire).toHaveLength(names.length + mainBoard.length)
     expect(wire.filter(isMainBoardGait)).toEqual(mainBoard.map(name => GaitType[name]))
   })
+})
+
+describe('a gait refused for now', () => {
+  it('is the sprint alone', () =>
+    expect(Object.values(GaitType).filter(refusalReason)).toEqual([GaitType.SPRINT]))
 })
 
 describe('the heading hold', () => {

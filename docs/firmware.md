@@ -620,7 +620,8 @@ The `WALK` is settled for any stiffness of the servos; the others are to be tune
 - **Heading hold:** `STEADY_RUN` and `SPRINT` veer, most of all sideways, and the feet's own yaw does not show it: with the simulated IMU the hold cut a sideways run's 18 degrees in 5 s to 1, and without one it cannot.
 - **Between gaits:** the robot steps to the gait's feet before it walks, in `WALK`'s leg order and duty, since the runs have moments with no foot on the floor.
 - **Refused:** the first robot's gaits, the crab and `WALK_NN` on this robot, and these four gaits on the first one (`include/robot_gaits.h`): their tables were made for the other legs.
-- **Sprint:** it may draw more than the supply gives, so until its currents are measured on the robot only `pio run -e main-board-measure` and the simulation take it (`OFFER_SPRINT`); any other build refuses it, with the reason in its log, and the app shows the reason.
+- **Sprint:** it may draw more than the supply gives, so until a servo's stall current is measured no build for the robot takes it, `main-board-measure` included; the simulation and the tests do (`OFFER_SPRINT`).
+  A request for it is answered with the gait in force and the reason goes to the log; the app lists it with the reason and lets nobody choose it.
 - **Odometry:** it counts no travel while no foot is on the floor and knows no slip, so it is only roughly right in the runs and `SPRINT`: in MuJoCo it read 1.57 m of a `STEADY_RUN` of 2.13 m forward, and 3.83 m of a sideways sprint of 3.12 m, against 0.95 m of 0.96 m in `WALK`.
 
 `test/test_new_gaits/` checks travel, reach, clearance and pulses in every direction, and `simulation/tests/test_new_gaits.py` compares the joints with the tuned paths.

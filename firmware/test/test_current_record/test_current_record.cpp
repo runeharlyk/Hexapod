@@ -8,6 +8,7 @@
 
 #include <power/current_record.h>
 #include <power/leg_supplies.h>
+#include <robot_gaits.h>
 
 void setUp() {}
 void tearDown() {}
@@ -17,6 +18,12 @@ void test_the_sensors_call_from_8500_ma_a_side() {
     TEST_ASSERT_EQUAL(8500, LegSupplies::LIMITS.sum);
     TEST_ASSERT_EQUAL(7500, LegSupplies::LIMITS.channel);
     TEST_ASSERT_EQUAL(19000, OverloadGuard::LIMIT_MA);
+}
+
+void test_the_measuring_build_refuses_the_sprint_too() {
+    TEST_ASSERT_FALSE(robotWalks(GaitType::SPRINT));
+    for (const GaitType gait : {GaitType::WALK, GaitType::RUN, GaitType::STEADY_RUN})
+        TEST_ASSERT_TRUE(robotWalks(gait));
 }
 
 // What simulation/tests/test_main_board_currents.py reads.
@@ -44,6 +51,7 @@ void test_the_records_bytes_and_its_end() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_sensors_call_from_8500_ma_a_side);
+    RUN_TEST(test_the_measuring_build_refuses_the_sprint_too);
     RUN_TEST(test_the_records_bytes_and_its_end);
     return UNITY_END();
 }
