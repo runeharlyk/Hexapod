@@ -558,6 +558,7 @@ class MotionService {
                 updateAutoGait();
                 if constexpr (NEW_LEGS) limitStepRate(dt);
                 _commandRamp.step(gait_state, target_gait_state, dt, GAIT_COMMAND_TAU_S);
+                if constexpr (NEW_LEGS) sendFeetToPosture();
                 stepFeet(dt);
                 noteFeetOffCrab();
                 updateOdometry(dt, imuFresh);
@@ -888,6 +889,7 @@ class MotionService {
     // A posture is waiting for the gait to stop, then for the robot to settle; the walk is held at zero meanwhile.
     bool _posturePending = false;
     bool _postureSettling = false;
+    bool _feetWait = false; // the new robot's posture is taken and its feet not sent there yet
     // The stand posture last commanded, waiting until the feet are still (takeStandPosture).
     Posture _standPosture {};
     bool _standPosturePending = false;
@@ -954,6 +956,9 @@ class MotionService {
             gait.step(gait_state, body_state, dt);
     }
 
+    // The curve pushes the foot down where the tuned dip draws it up.
+    static float newLegStepDepth(GaitType gait) { return -newLegGait(gait).dip; }
+
     // Only safe while the gait is not stepping.
     void loadGait(GaitType next) {
         // The searched gait rides at its own height and lift, so the classic walk's posture is unknown either side.
@@ -968,6 +973,7 @@ class MotionService {
         target_gait_state.gait_type = gait_state.gait_type;
         target_gait_state.stand_frac = gait_state.stand_frac;
         for (int i = 0; i < 6; i++) target_gait_state.offset[i] = gait_state.offset[i];
+        if (NEW_LEGS) target_gait_state.step_depth = newLegStepDepth(next);
         // Top speeds differ several times between gaits, so a held stick's stroke and cadence are the
         // new gait's from this tick on, not from the next command.
         applyWalkTarget();
@@ -982,7 +988,10 @@ class MotionService {
         if (motionState != MOTION_STATE::WALK || gait_state.gait_type == GaitType::TUNED) return;
         const CommandMsg &c = lastWalkCommand_;
         if (!_walkPostureValid || postureOffset(c) > POSTURE_DEADBAND || _walkStance != _stance) _posturePending = true;
-        const bool held = _posturePending || _postureSettling;
+        // The new robot stops by itself for another gait, takes it standing (updateAutoGait) and walks on. The first
+        // one walks on until its stick centres.
+        const bool awaitsGait = NEW_LEGS && _requestedGait != gait_state.gait_type;
+        const bool held = _posturePending || _postureSettling || awaitsGait;
         const Posture p = held ? walkPostureOf(c) : _walkPosture;
         // Not held, the walk stands in the stance in force (_walkStance is _stance).
         const Stance stance = _stance;
@@ -1114,7 +1123,8 @@ class MotionService {
 
     // Control task, at the start of each tick from the power task's request until the servos are off: a stand is
     // lowered as far as the stance allows, then the servos go limp, and at the latest after SIT_DOWN_MS. A client's
-    // stop is heard meanwhile and nothing else of its is. IDLE drives no pose to lower, so it ends at once.
+    // stop is heard meanwhile, and the gait it asked for is kept, but nothing else. IDLE drives no pose to lower, so it
+    // ends at once.
     void sitDown(MotionInbox::Mail &mail) {
         const bool stop = std::any_of(mail.modes.items, mail.modes.items + mail.modes.count, [](const ModeMsg &m) {
             return m.kind == ModeMsgKind::REQUEST && m.mode == MOTION_STATE::DEACTIVATED;
@@ -1135,6 +1145,8 @@ class MotionService {
         MotionInbox::Mail own;
         own.goal = mail.goal; // answered as cancelled
         own.goalCancelled = mail.goalCancelled || mail.goal;
+        own.gait = mail.gait; // its request was published
+        own.gaitRefused = mail.gaitRefused;
         own.handheldDriving = mail.handheldDriving;
         own.goalDriveEnded = mail.goalDriveEnded;
         const bool limp = NEW_LEGS && _servoController->driven() == 0;
@@ -1266,6 +1278,37 @@ class MotionService {
         if constexpr (NEW_LEGS) body_state.zm = std::clamp(body_state.zm, now - most, now + most);
     }
 
+    // Control task, WALK, the new robot. From rest a gait takes its feet, height and lift all at once and walks into
+    // them: the swings of its first cycle bring the feet to their places while the body rises. With the stick centred
+    // the robot steps to them on the spot, and a stick pushed meanwhile waits for that, since the walk's schedule is
+    // another.
+    void takeGaitPosture() {
+        if (_posturePending && !gaitIsCommanded(gait_state) && feetAtRest()) {
+            _posturePending = false;
+            _walkPosture = walkPostureOf(lastWalkCommand_);
+            _walkStance = _stance;
+            _walkPostureValid = true;
+            target_body_state.zm = bodyHeightMm(_walkPosture.h);
+            target_gait_state.step_height = walkLiftMm(_walkPosture);
+            _feetWait = true;
+            applyWalkTarget();
+        } else if (_postureSettling && feetAtRest()) {
+            _postureSettling = false;
+            applyWalkTarget();
+        }
+    }
+
+    // Control task, WALK, the new robot, after the command ramp: the feet of the posture taken, once the walk steps.
+    // The ramp takes a few ticks to the first step of a short stroke, and feet sent off before it would begin a step on
+    // the spot, in another leg order than the walk's.
+    void sendFeetToPosture() {
+        const bool walks = gaitIsCommanded(gait_state);
+        if (!_feetWait || (!walks && gaitIsCommanded(target_gait_state))) return;
+        _feetWait = false;
+        _postureSettling = !walks;
+        updateFeetTarget(_walkPosture.fd, _walkStance);
+    }
+
     // Control task, classic walk. Takes a pending posture once the gait has stopped stepping, as a stand takes one,
     // and releases the walk once the robot has settled into it. Each stage waits for the one before to arrive:
     // - the lift comes down to the stand's, since the walk's own, up to 40 mm or the climb's higher LIFT_MM, leaves
@@ -1275,6 +1318,7 @@ class MotionService {
     //   legs could not stand through that order;
     // - the lift goes up to the walk's.
     void settleWalkPosture() {
+        if constexpr (NEW_LEGS) return takeGaitPosture();
         if (gait_state.gait_type == GaitType::TUNED) return;
         if (_posturePending && !gaitIsCommanded(gait_state)) {
             // Settling holds the walk at zero throughout (applyWalkTarget).
@@ -1527,8 +1571,7 @@ class MotionService {
     void walkClassic(const CommandMsg &c) {
         target_body_state.xm = target_body_state.ym = 0;
         target_body_state.phi = target_body_state.omega = 0;
-        // The curve pushes the foot down where the tuned dip draws it up.
-        target_gait_state.step_depth = NEW_LEGS ? -newLegGait(gait_state.gait_type).dip : 0.002f;
+        target_gait_state.step_depth = NEW_LEGS ? newLegStepDepth(gait_state.gait_type) : DEFAULT_STEP_DEPTH;
         target_gait_state.step_speed = 1.f;
         takeRestPosture(c);
         applyWalkTarget();
@@ -1647,6 +1690,7 @@ class MotionService {
         _walkPostureValid = false;
         _posturePending = false;
         _postureSettling = false;
+        _feetWait = false;
     }
 
     // Zeroes the locomotion command. `snap` collapses the live gait state onto it as well, for modes
