@@ -621,10 +621,14 @@ The `WALK` is settled for any stiffness of the servos; the others are to be tune
 - **Start:** from rest the robot walks at once: the swings of the first cycle bring the feet to the gait's places while the body rises at 60 mm/s (`takeGaitPosture` in `include/motion.h`).
   In MuJoCo 90 % of the speed is reached in 0.3 to 0.8 s, against 1.6 to 2.3 s when the posture was settled first; where currents are measured, the first walk after a boot starts at 40 % of the step rate all the same.
   With the stick centred it steps to those places on the spot, in `WALK`'s leg order and duty, since the runs have moments with no foot on the floor; a stick pushed meanwhile waits for that, about 1 s.
+- **Another gait in mid-walk:** two gaits' leg orders cannot be exchanged under feet in the air, so the robot stops by itself, takes the gait standing and walks on, about 1.5 s in all; the stick may stay where it is.
 - **Refused:** the first robot's gaits, the crab and `WALK_NN` on this robot, and these four gaits on the first one (`include/robot_gaits.h`): their tables were made for the other legs.
 - **Sprint:** it may draw more than the supply gives, so until a servo's stall current is measured no build for the robot takes it, `main-board-measure` included; the simulation and the tests do (`OFFER_SPRINT`).
   A request for it is answered with the gait in force and the reason goes to the log; the app lists it with the reason and lets nobody choose it.
 - **Odometry:** it counts no travel while no foot is on the floor and knows no slip, so it is only roughly right in the runs and `SPRINT`: in MuJoCo it read 1.57 m of a `STEADY_RUN` of 2.13 m forward, and 3.83 m of a sideways sprint of 3.12 m, against 0.95 m of 0.96 m in `WALK`.
+  `RUN` is read as 0.38 to 0.40 m/s whatever the servos make of it, 0.40 to 0.57 in MuJoCo.
+  For 38 % of its time the gait has no foot in stance and the odometry stands still, while the body goes on as fast as before; in the rest the feet are commanded back at 0.62 m/s, of which the servos follow 0.42 to 0.55.
+  The distance is therefore 1.03 to 1.5 times the one read, depending on the servo, the direction and the speed, so no factor corrects it, and goals stay with `WALK`.
 
 `test/test_new_gaits/` checks travel, reach, clearance and pulses in every direction, and `simulation/tests/test_new_gaits.py` compares the joints with the tuned paths.
 
