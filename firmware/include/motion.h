@@ -988,7 +988,10 @@ class MotionService {
         if (motionState != MOTION_STATE::WALK || gait_state.gait_type == GaitType::TUNED) return;
         const CommandMsg &c = lastWalkCommand_;
         if (!_walkPostureValid || postureOffset(c) > POSTURE_DEADBAND || _walkStance != _stance) _posturePending = true;
-        const bool held = _posturePending || _postureSettling;
+        // The new robot stops by itself for another gait, takes it standing (updateAutoGait) and walks on. The first
+        // one walks on until its stick centres.
+        const bool awaitsGait = NEW_LEGS && _requestedGait != gait_state.gait_type;
+        const bool held = _posturePending || _postureSettling || awaitsGait;
         const Posture p = held ? walkPostureOf(c) : _walkPosture;
         // Not held, the walk stands in the stance in force (_walkStance is _stance).
         const Stance stance = _stance;
@@ -1120,7 +1123,8 @@ class MotionService {
 
     // Control task, at the start of each tick from the power task's request until the servos are off: a stand is
     // lowered as far as the stance allows, then the servos go limp, and at the latest after SIT_DOWN_MS. A client's
-    // stop is heard meanwhile and nothing else of its is. IDLE drives no pose to lower, so it ends at once.
+    // stop is heard meanwhile, and the gait it asked for is kept, but nothing else. IDLE drives no pose to lower, so it
+    // ends at once.
     void sitDown(MotionInbox::Mail &mail) {
         const bool stop = std::any_of(mail.modes.items, mail.modes.items + mail.modes.count, [](const ModeMsg &m) {
             return m.kind == ModeMsgKind::REQUEST && m.mode == MOTION_STATE::DEACTIVATED;
@@ -1141,6 +1145,8 @@ class MotionService {
         MotionInbox::Mail own;
         own.goal = mail.goal; // answered as cancelled
         own.goalCancelled = mail.goalCancelled || mail.goal;
+        own.gait = mail.gait; // its request was published
+        own.gaitRefused = mail.gaitRefused;
         own.handheldDriving = mail.handheldDriving;
         own.goalDriveEnded = mail.goalDriveEnded;
         const bool limp = NEW_LEGS && _servoController->driven() == 0;

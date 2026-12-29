@@ -281,18 +281,95 @@ void test_a_start_cut_short_or_late_drops_no_foot() {
     }
 }
 
-void test_a_gait_chosen_while_walking_waits_for_the_stop_and_takes_its_own_feet() {
-    VirtualRobot &robot = standingRobot(GaitType::WALK);
+void test_a_gait_asked_for_in_mid_walk_is_walked_without_letting_go_of_the_stick() {
+    for (const CommandMsg &stick : {stickOf(0, 1, 0), stickOf(1, 0, 0), stickOf(-0.7f, 0.7f, 0)}) {
+        float walked[std::size(GAITS)];
+        for (size_t i = 0; i < std::size(GAITS); ++i) walked[i] = walkedFoot(GAITS[i], stick);
+        for (size_t a = 0; a < std::size(GAITS); ++a) {
+            for (size_t b = 0; b < std::size(GAITS); ++b) {
+                if (a == b) continue;
+                const GaitType from = GAITS[a], to = GAITS[b];
+                const float most = FARTHER_MM + std::max(walked[a], walked[b]);
+                VirtualRobot &robot = standingRobot(from);
+                run(robot, 3, &stick);
+                TEST_ASSERT_TRUE(robot.setGait(to));
+                Poses poses;
+                const float fastest = fastestFoot(robot, 2, &stick, &poses);
+                assertWalkable(poses, describe(to, stick));
+                TEST_ASSERT_LESS_THAN_FLOAT_MESSAGE(most, fastest, describe(to, stick));
+                TEST_ASSERT_TRUE_MESSAGE(walksFully(robot, to), describe(to, stick));
+            }
+        }
+    }
+}
+
+void test_a_gait_is_taken_only_once_every_foot_stands() {
+    const CommandMsg forward = stickOf(0, 1, 0);
+    for (const GaitType to : {GaitType::WALK, GaitType::STEADY_RUN}) {
+        VirtualRobot &robot = standingRobot(GaitType::RUN);
+        run(robot, 3, &forward);
+        robot.setGait(to);
+        const float height = robot.bodyCommand().zm;
+        for (int t = 0; t < 400 && robot.bodyCommand().zm == height; ++t)
+            run(robot, 0.005f, t % 4 == 0 ? &forward : nullptr);
+        TEST_ASSERT_TRUE(robot.bodyCommand().zm != height);
+        for (int leg = 0; leg < 6; ++leg)
+            TEST_ASSERT_FLOAT_WITHIN(1, new_legs::STANCE[leg][2], robot.bodyState().feet[leg][2]);
+    }
+}
+
+// The goal sends no stick of a client's, whose arrival sets the dip of the gait in force too.
+void test_a_goal_asked_for_in_mid_run_walks_without_the_runs_dip() {
+    const CommandMsg forward = stickOf(0, 1, 0);
+    VirtualRobot &robot = standingRobot(GaitType::RUN);
+    run(robot, 3, &forward);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, -new_leg_gaits::RUN.dip, robot.gaitState().step_depth);
+    TEST_ASSERT_EQUAL_INT(202, robot.goalMove({GoalKind::FORWARD, 0.5f, 0, 0, 1}, {}, GaitType::WALK));
+    run(robot, 3);
+    TEST_ASSERT_TRUE(walksFully(robot, GaitType::WALK));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0, robot.gaitState().step_depth);
+}
+
+// Whatever the robot is doing when it is asked: the last gait asked for is the one it walks.
+void test_no_gait_asked_for_is_lost() {
     const CommandMsg forward = stickOf(0, 1, 0), centred = stickOf(0, 0, 0);
-    run(robot, 4, &forward);
+    for (float after = 0; after < 2; after += 0.1f) {
+        VirtualRobot &robot = standingRobot(GaitType::WALK);
+        run(robot, 3, &forward);
+        robot.setGait(GaitType::RUN);
+        run(robot, after, &forward);
+        robot.setGait(GaitType::STEADY_RUN);
+        run(robot, 3, &forward);
+        TEST_ASSERT_TRUE(walksFully(robot, GaitType::STEADY_RUN));
+        robot.setGait(GaitType::RUN);
+        run(robot, after, &forward);
+        robot.setGait(GaitType::STEADY_RUN);
+        run(robot, 3, &forward);
+        TEST_ASSERT_TRUE(walksFully(robot, GaitType::STEADY_RUN));
+        robot.setGait(GaitType::WALK);
+        run(robot, after, &centred);
+        robot.setMode(MOTION_STATE::STAND);
+        run(robot, 0.3f, &centred);
+        robot.setMode(MOTION_STATE::WALK);
+        run(robot, 3, &forward);
+        TEST_ASSERT_TRUE(walksFully(robot, GaitType::WALK));
+    }
+}
+
+void test_a_gait_asked_for_while_the_robot_sits_down_is_walked_after() {
+    const CommandMsg forward = stickOf(0, 1, 0);
+    VirtualRobot &robot = standingRobot(GaitType::WALK);
+    run(robot, 3, &forward);
+    robot.sitDown();
+    run(robot, 0.5f);
     TEST_ASSERT_TRUE(robot.setGait(GaitType::RUN));
-    assertWalkable(run(robot, 1, &forward), "still walking");
-    TEST_ASSERT_EQUAL_INT((int)GaitType::WALK, (int)robot.gait());
-    assertWalkable(run(robot, 2, &centred), "stopped");
-    TEST_ASSERT_EQUAL_INT((int)GaitType::RUN, (int)robot.gait());
-    assertWalkable(run(robot, 4, &forward), "running");
-    TEST_ASSERT_FLOAT_WITHIN(0.1f, new_leg_gaits::RUN.stroke, robot.gaitState().step_y);
-    TEST_ASSERT_FLOAT_WITHIN(0.6f, -(new_leg_gaits::RUN.height + new_legs::STANCE[0][2]), robot.bodyState().zm);
+    run(robot, 5);
+    TEST_ASSERT_EQUAL_INT((int)MOTION_STATE::DEACTIVATED, (int)robot.mode());
+    robot.setMode(MOTION_STATE::STAND);
+    run(robot, 5);
+    robot.setMode(MOTION_STATE::WALK);
+    run(robot, 3, &forward);
+    TEST_ASSERT_TRUE(walksFully(robot, GaitType::RUN));
 }
 
 // What the current sensors show on every tick.
@@ -360,7 +437,11 @@ int main(int, char **) {
     RUN_TEST(test_a_lost_link_stops_the_walk_in_its_own_posture);
     RUN_TEST(test_a_walk_starts_at_once_while_the_body_rises);
     RUN_TEST(test_a_start_cut_short_or_late_drops_no_foot);
-    RUN_TEST(test_a_gait_chosen_while_walking_waits_for_the_stop_and_takes_its_own_feet);
+    RUN_TEST(test_a_gait_asked_for_in_mid_walk_is_walked_without_letting_go_of_the_stick);
+    RUN_TEST(test_a_gait_is_taken_only_once_every_foot_stands);
+    RUN_TEST(test_a_goal_asked_for_in_mid_run_walks_without_the_runs_dip);
+    RUN_TEST(test_no_gait_asked_for_is_lost);
+    RUN_TEST(test_a_gait_asked_for_while_the_robot_sits_down_is_walked_after);
     RUN_TEST(test_measured_currents_set_the_step_rate_and_leave_the_stroke);
     RUN_TEST(test_a_walk_starts_at_the_step_rate_its_gait_had_reached);
     return UNITY_END();
