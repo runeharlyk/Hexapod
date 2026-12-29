@@ -142,11 +142,14 @@ class GaitCommandRamp {
     gait_state_t stage {}; // the first of the stroke's two stages
 };
 
-// Of WALK, RUN and SPRINT.
+// Of WALK and the gaits after it.
 constexpr const new_leg_gaits::Gait& newLegGait(GaitType gait) {
-    return gait == GaitType::SPRINT ? new_leg_gaits::SPRINT
-           : gait == GaitType::RUN  ? new_leg_gaits::RUN
-                                    : new_leg_gaits::WALK;
+    switch (gait) {
+        case GaitType::RUN: return new_leg_gaits::RUN;
+        case GaitType::SPRINT: return new_leg_gaits::SPRINT;
+        case GaitType::STEADY_RUN: return new_leg_gaits::STEADY_RUN;
+        default: return new_leg_gaits::WALK;
+    }
 }
 
 class GaitController {
@@ -168,7 +171,7 @@ class GaitController {
     // the swing progress the cycle started at, 0 for a swing begun inside the cycle.
     float swingEntry[6] = {0, 0, 0, 0, 0, 0};
     bool cycleRunning = false;
-    float steppedStandFrac = default_stand_frac; // of the last step
+    gait_state_t stepped {}; // the gait as the last step walked it
     // The ease home runs from easeFrom to easeTo. It starts over whenever the feet are not where it
     // last put them or the stance changed: the walk, the policy or an animation moved them meanwhile.
     float easeFrom[6][4] = {};
@@ -251,6 +254,11 @@ class GaitController {
     }
 
     void advancePhase(float dt, float velocity) { phase = std::fmod(phase + dt * velocity, 1.0f); }
+
+    static void setSchedule(gait_state_t& gait, const new_leg_gaits::Gait& of) {
+        std::copy_n(of.offset, 6, gait.offset);
+        gait.stand_frac = of.duty;
+    }
 
     float legPhase(const gait_state_t& gait, int leg) const { return std::fmod(phase + gait.offset[leg], 1.0f); }
 
@@ -419,9 +427,7 @@ class GaitController {
             case GaitType::WALK:
             case GaitType::RUN:
             case GaitType::SPRINT:
-                std::copy_n(new_leg_gaits::OFFSET, 6, gait.offset);
-                gait.stand_frac = newLegGait(gait.gait_type).duty;
-                break;
+            case GaitType::STEADY_RUN: setSchedule(gait, newLegGait(gait.gait_type)); break;
             default: break;
         }
     }
@@ -485,9 +491,7 @@ class GaitController {
 
     // Whether the leg's foot is in the stance part of the cycle the last step walked. A step that ran no cycle eased
     // the feet home and swung none; a foot it lowers is still in the air for a while (KinematicOdometry::LIFTED_MM).
-    bool inStance(const gait_state_t& gait, int leg) const {
-        return !cycleRunning || legPhase(gait, leg) < steppedStandFrac;
-    }
+    bool inStance(int leg) const { return !cycleRunning || legPhase(stepped, leg) < stepped.stand_frac; }
 
     void step(gait_state_t& gait, BodyStateMsg& body, float dt) {
         const bool isMoving = gaitIsCommanded(gait);
@@ -500,10 +504,10 @@ class GaitController {
             return;
         }
 
-        gait_state_t stepped = gait;
-        // A run has every foot in the air at once, which a robot stepping on the spot would only fall through.
-        if (NEW_LEGS && isRepositioning) stepped.stand_frac = std::max(gait.stand_frac, new_leg_gaits::WALK.duty);
-        steppedStandFrac = stepped.stand_frac;
+        stepped = gait;
+        // A run has every foot in the air at once, or stands on two, which a robot stepping on the spot would only fall
+        // through; in WALK's order three feet stand.
+        if (NEW_LEGS && isRepositioning) setSchedule(stepped, new_leg_gaits::WALK);
 
         const float length = std::hypot(gait.step_x, gait.step_y) * (gait.step_x < 0 ? -1 : 1);
         const float speed_factor = std::max(std::abs(length) / 25.f, std::abs(gait.step_angle) * 1.5f);

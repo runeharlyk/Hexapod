@@ -49,7 +49,7 @@ API void setMode(int mode) {
 // A gait by its GaitEnum value, as request_handlers.cpp's handler takes it: one out of range is ignored, and one the
 // robot or its stance does not walk refused; whether it was taken.
 API bool setGait(int gait) {
-    if (gait < 0 || gait > static_cast<int>(GaitType::SPRINT)) return false;
+    if (gait < 0 || gait > static_cast<int>(LAST_GAIT)) return false;
     return instance().setGait(static_cast<GaitType>(gait));
 }
 

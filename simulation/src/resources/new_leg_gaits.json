@@ -1,6 +1,8 @@
 {
-  "source": "gaits/final.json of the main-board record, keys new_leg_<gait> / 95 mm tibia, tripod",
-  "sha256": "178b8c6da7c2d01a97bcaefe8e13acb4ffb32a02cd68375feb6468c271260855",
+  "sources": {
+    "gaits/final.json, keys new_leg_<gait> / 95 mm tibia, tripod": "2c019b033b9865f47b6e42e420f208b12f187a790c6f661caa9280b2ec6ec749",
+    "gaits/runner.json, key run": "58037ab17e363fe67d9be30d1c671d36710096143fcfdc01ee220b8730c7f517"
+  },
   "gaits": {
     "walk": {
       "middle_x": 80,
@@ -34,21 +36,21 @@
       "coxa": 36,
       "femur": 85,
       "tibia": 95,
+      "radius": 102.513,
+      "height": 109.6034,
+      "stroke": 57.312,
+      "cadence": 2.451,
+      "lift": 43.7534,
+      "duty": 0.2207,
+      "dip": 1.0796,
       "offsets": [
         0.0,
-        0.5,
-        0.0,
-        0.5,
-        0.0,
-        0.5
-      ],
-      "radius": 111.05084541082074,
-      "height": 86.2999943256722,
-      "stroke": 74.8172855891043,
-      "cadence": 2.2348706158561162,
-      "lift": 21.81899555986801,
-      "duty": 0.3221958875823947,
-      "dip": 0.19967588708311812
+        0.3333333333333333,
+        0.6666666666666666,
+        0.6666666666666666,
+        0.3333333333333333,
+        0.0
+      ]
     },
     "sprint": {
       "middle_x": 80,
@@ -73,6 +75,30 @@
       "lift": 51.67139156603048,
       "duty": 0.480031854127337,
       "dip": 0.0
+    },
+    "steady_run": {
+      "middle_x": 80,
+      "corner_x": 60,
+      "corner_y": 115,
+      "corner_angle_deg": 35,
+      "coxa": 36,
+      "femur": 85,
+      "tibia": 95,
+      "offsets": [
+        0.0,
+        0.5,
+        0.0,
+        0.5,
+        0.0,
+        0.5
+      ],
+      "radius": 111.05084541082074,
+      "height": 86.2999943256722,
+      "stroke": 74.8172855891043,
+      "cadence": 2.2348706158561162,
+      "lift": 38.0,
+      "duty": 0.3221958875823947,
+      "dip": 0.19967588708311812
     }
   }
 }

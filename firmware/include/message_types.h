@@ -26,9 +26,10 @@ struct ModeMsg {
 };
 
 // TUNED is the CMA-ES-searched gait from simulation/src/resources/gait_library.json, emitted into
-// gait_tuned.h by simulation/export_gait.py. WALK, RUN and SPRINT are the new robot's (gait_new_legs.h), the others the
-// first one's (robot_gaits.h). Gaits are appended, never reordered, so the wire values stay stable.
-enum class GaitType { TRI_GATE, BI_GATE, WAVE, RIPPLE, TUNED, AUTO, WALK, RUN, SPRINT };
+// gait_tuned.h by simulation/export_gait.py. WALK and those after it are the new robot's (gait_new_legs.h), the others
+// the first one's (robot_gaits.h). Gaits are appended, never reordered, so the wire values stay stable.
+enum class GaitType { TRI_GATE, BI_GATE, WAVE, RIPPLE, TUNED, AUTO, WALK, RUN, SPRINT, STEADY_RUN };
+constexpr GaitType LAST_GAIT = GaitType::STEADY_RUN;
 
 struct GaitMsg {
     GaitType gait;

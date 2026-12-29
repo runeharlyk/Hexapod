@@ -10,10 +10,11 @@ export enum GaitType {
   AUTO = 'Auto',
   WALK = 'Walk',
   RUN = 'Run',
-  SPRINT = 'Sprint'
+  SPRINT = 'Sprint',
+  STEADY_RUN = 'Steady run'
 }
 
-const MAIN_BOARD_GAITS = [GaitType.WALK, GaitType.RUN, GaitType.SPRINT]
+const MAIN_BOARD_GAITS = [GaitType.WALK, GaitType.RUN, GaitType.SPRINT, GaitType.STEADY_RUN]
 
 /**
  * Whether a gait is one of the main board's robot, tuned for its legs on feet, a height and a step of its own

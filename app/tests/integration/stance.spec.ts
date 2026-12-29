@@ -43,7 +43,7 @@ test("the main board's robot is offered its own gaits alone, and a sprint it ref
   await controller(page, ModesEnum.WALK, GaitEnum.GAIT_WALK)
   const gait = selector(page, 'Gait')
   await expect(gait).toHaveValue('Walk')
-  expect(await offered(gait)).toEqual(['Walk', 'Run', 'Sprint'])
+  expect(await offered(gait)).toEqual(['Walk', 'Run', 'Sprint', 'Steady run'])
   expect(await offered(selector(page, 'Mode'))).not.toContain('walk nn')
   await expect(selector(page, 'Stance')).toHaveCount(0)
 

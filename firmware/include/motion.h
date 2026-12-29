@@ -653,7 +653,7 @@ class MotionService {
     int startGoal(const Goal &goal, const CommandMsg &style, GaitType gait, GoalOwner owner,
                   std::optional<RoomMove> move = std::nullopt) {
         CommandMsg s = style;
-        if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || gait > GaitType::SPRINT) return 400;
+        if (!GoalController::valid(goal) || !s.sanitize() || (int)gait < 0 || gait > LAST_GAIT) return 400;
         if (!walksGoals(gait)) return 422;
         // The mode the robot reports: a script waits for the stand it asked for to be reported before it sends a goal.
         const MOTION_STATE mode = _inbox.appliedMode();
@@ -797,8 +797,8 @@ class MotionService {
     HeadingHold _headingHold;     // control task
     float _headingTurn = 0;       // control task: the turn stick the hold adds to the client's walk
 
-    // Control task: of WALK, RUN and SPRINT, each kept from one walk to the next.
-    std::array<StepRateLimit, 3> _stepRates {};
+    // Control task: of WALK and each gait after it, each kept from one walk to the next.
+    std::array<StepRateLimit, static_cast<size_t>(LAST_GAIT) - static_cast<size_t>(GaitType::WALK) + 1> _stepRates {};
 
     // What the other tasks post for the control task to take. A goal is asked for on an adapter task and walked by the
     // control task; whoever ends it early, on any task, asks the control task to through the inbox.
@@ -1034,6 +1034,7 @@ class MotionService {
     float stepRateShare() const {
         return NEW_LEGS && _servoController->limitsLoad() ? _stepRates[stepRateOf(gait_state.gait_type)].share() : 1.f;
     }
+
     static size_t stepRateOf(GaitType gait) { return static_cast<size_t>(gait) - static_cast<size_t>(GaitType::WALK); }
 
     // Control task, WALK, on the new robot.
@@ -1545,8 +1546,7 @@ class MotionService {
     // Control task: which legs the gait has in stance after its last step.
     std::array<bool, 6> stanceFlags() const {
         std::array<bool, 6> stance;
-        for (int leg = 0; leg < 6; ++leg)
-            stance[leg] = _morph.running() ? _morph.inStance(leg) : gait.inStance(gait_state, leg);
+        for (int leg = 0; leg < 6; ++leg) stance[leg] = _morph.running() ? _morph.inStance(leg) : gait.inStance(leg);
         return stance;
     }
 
@@ -1574,7 +1574,7 @@ class MotionService {
                 for (int leg = 0; leg < 6; ++leg) stance[leg] = morph.inStance(leg);
             } else {
                 walk.step(live, body, STOP_PREDICTION_DT_S);
-                for (int leg = 0; leg < 6; ++leg) stance[leg] = walk.inStance(live, leg);
+                for (int leg = 0; leg < 6; ++leg) stance[leg] = walk.inStance(leg);
             }
             odometry.update(body, stance, std::nullopt, STOP_PREDICTION_DT_S);
         }

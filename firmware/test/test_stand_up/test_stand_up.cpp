@@ -335,7 +335,7 @@ float hipsStanding(const VirtualRobot &robot) {
 }
 
 void test_the_body_goes_to_a_gaits_height_and_back_slowly() {
-    for (const GaitType gait : {GaitType::WALK, GaitType::RUN}) {
+    for (const GaitType gait : {GaitType::WALK, GaitType::RUN, GaitType::STEADY_RUN}) {
         VirtualRobot &robot = risingRobot(5.5f);
         robot.setGait(gait);
         const float stood = hipsStanding(robot);
@@ -358,7 +358,7 @@ void test_the_body_goes_to_a_gaits_height_and_back_slowly() {
 }
 
 void test_a_sit_down_from_a_walk_ends_on_the_floor() {
-    for (const GaitType gait : {GaitType::WALK, GaitType::RUN}) {
+    for (const GaitType gait : {GaitType::WALK, GaitType::RUN, GaitType::STEADY_RUN}) {
         VirtualRobot &robot = risingRobot(5.5f);
         Run run;
         robot.setGait(gait);

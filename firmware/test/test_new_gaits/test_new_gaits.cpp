@@ -1,4 +1,4 @@
-// Host tests of the new robot's walk, run and sprint (gait_new_legs.h) on the firmware's own motion
+// Host tests of the new robot's gaits (gait_new_legs.h) on the firmware's own motion
 // (firmware/host/virtual_robot.h). simulation/tests/test_new_gaits.py compares their joints with the tuned ones.
 
 #define HEXAPOD_BOARD MAIN_BOARD
@@ -17,7 +17,7 @@
 
 namespace {
 
-constexpr GaitType GAITS[] = {GaitType::WALK, GaitType::RUN, GaitType::SPRINT};
+constexpr GaitType GAITS[] = {GaitType::WALK, GaitType::RUN, GaitType::SPRINT, GaitType::STEADY_RUN};
 constexpr float FULL_SPEED = 1;
 
 // Held here and deleted by the next one or by tearDown: a failed assertion jumps out of a test past its destructors.
@@ -148,7 +148,35 @@ void test_the_sticks_shorten_the_stroke_and_keep_the_cadence() {
     }
 }
 
-// The run's own feet are all in the air at once, on which nothing can step to another stance.
+// The legs that rise and land together: three of a tripod, two of the run.
+void test_each_gait_walks_its_own_leg_order() {
+    for (const GaitType gait : GAITS) {
+        VirtualRobot &robot = standingRobot(gait);
+        const CommandMsg forward = stickOf(0, 1, 0);
+        run(robot, 4, &forward);
+        bool together[6][6];
+        std::fill_n(together[0], 36, true);
+        bool lifted[6] = {};
+        for (int t = 0; t < 400; ++t) {
+            run(robot, 0.005f, t % 4 == 0 ? &forward : nullptr);
+            bool up[6];
+            for (int leg = 0; leg < 6; ++leg) {
+                up[leg] = robot.bodyState().feet[leg][2] > new_legs::STANCE[leg][2] + 1;
+                lifted[leg] |= up[leg];
+            }
+            for (int a = 0; a < 6; ++a)
+                for (int b = 0; b < 6; ++b) together[a][b] &= up[a] == up[b];
+        }
+        for (int a = 0; a < 6; ++a) {
+            TEST_ASSERT_TRUE(lifted[a]);
+            for (int b = 0; b < 6; ++b)
+                TEST_ASSERT_EQUAL_MESSAGE(gait == GaitType::RUN ? b == a || b == 5 - a : (a - b) % 2 == 0,
+                                          together[a][b], describe(gait, forward));
+        }
+    }
+}
+
+// The runs' own feet are all in the air at once, on which nothing can step to another stance.
 void test_three_feet_stand_while_the_robot_steps_to_a_gaits_feet_and_back() {
     for (const GaitType gait : GAITS) {
         VirtualRobot &robot = standingRobot(gait);
@@ -253,6 +281,7 @@ int main(int, char **) {
     RUN_TEST(test_every_direction_stays_in_reach_in_travel_and_clear);
     RUN_TEST(test_no_pulse_leaves_the_servos_safe_span);
     RUN_TEST(test_the_sticks_shorten_the_stroke_and_keep_the_cadence);
+    RUN_TEST(test_each_gait_walks_its_own_leg_order);
     RUN_TEST(test_three_feet_stand_while_the_robot_steps_to_a_gaits_feet_and_back);
     RUN_TEST(test_a_lost_link_stops_the_walk_in_its_own_posture);
     RUN_TEST(test_a_gait_chosen_while_walking_waits_for_the_stop_and_takes_its_own_feet);

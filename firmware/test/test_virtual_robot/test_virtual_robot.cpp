@@ -2895,7 +2895,7 @@ void test_the_main_boards_gaits_are_refused_standing_and_walking() {
         robot.setMode(mode);
         TEST_ASSERT_TRUE(robot.setGait(GaitType::WAVE));
         largestStep(robot, ticksFor(1.0f), &FORWARD);
-        for (const GaitType gait : {GaitType::WALK, GaitType::RUN, GaitType::SPRINT}) {
+        for (const GaitType gait : {GaitType::WALK, GaitType::RUN, GaitType::SPRINT, GaitType::STEADY_RUN}) {
             TEST_ASSERT_FALSE(robot.setGait(gait));
             largestStep(robot, ticksFor(0.5f), &FORWARD);
             TEST_ASSERT_EQUAL_INT((int)GaitType::WAVE, (int)robot.gait());

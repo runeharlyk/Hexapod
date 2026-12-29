@@ -151,7 +151,7 @@ void test_a_goal_is_reached_while_the_step_rate_falls() {
 void test_a_goal_walks_in_no_other_gait() {
     VirtualRobot &robot = standingRobot();
     const Goal goal {GoalKind::FORWARD, 0.5f, 0, 0, 1};
-    for (int gait = 0; gait <= (int)GaitType::SPRINT; ++gait)
+    for (int gait = 0; gait <= (int)LAST_GAIT; ++gait)
         TEST_ASSERT_EQUAL_INT(gait == (int)GaitType::WALK ? 202 : 422, robot.goalMove(goal, {}, (GaitType)gait));
 }
 
